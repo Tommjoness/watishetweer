@@ -706,6 +706,9 @@
     "Officiële tekst van de National Weather Service (ingekort)": "Official text from the National Weather Service (shortened)",
     "Automatisch vertaald (niet officieel):": "Machine translated (not official):",
     "Bekijk officiële oorspronkelijke tekst": "View original official text",
+    /* Compacte waarschuwingkaart (30 november 2026): uitklap met de volledige officiële tekst. */
+    "Volledige officiële tekst": "Full official text",
+    "Officiële weerwaarschuwingen": "Official weather warnings",
     "Bekijk deze waarschuwing bij de officiële bron": "View this warning at the official source",
     "Officiële tekst van de National Weather Service": "Official text from the National Weather Service",
     "Officiële titel hierboven ongewijzigd. Bron: National Weather Service.": "Official title above unchanged. Source: National Weather Service.",
@@ -1595,6 +1598,21 @@
     [/^Officiële titel:$/, () => "Official title:"],
     [/^Uitleg van watishetweer\.nl:$/, () => "Explanation from watishetweer.nl:"],
     [/^Officiële titel: (.+?)[.·]? ?·? Bron: (.+?)\.?$/, (m) => `Official title: ${m[1]} · Source: ${m[2]}`],
+    /* Compacte waarschuwingkaart: reikwijdte en bron als losse zinnen in de metaregel. */
+    [/^Gebied: (.+)\.$/, (m) => `Area: ${m[1]}.`],
+    [/^Bron: (.+)\.$/, (m) => `Source: ${m[1]}.`],
+    [/^Volledige officiële tekst van (.+)$/, (m) => `Full official text from ${m[1]}`],
+    /* Statusregel bovenaan (optie 1, 30 november 2026). */
+    [/^Code (geel|oranje|rood)$/, (m) => `Code ${({ geel: "yellow", oranje: "orange", rood: "red" })[m[1]]}`],
+    [/^(\d+) officiële waarschuwing(en)?(?:: (.+))?\.$/, (m) => {
+      const soorten = m[3] ? m[3].replace(/ en (\d+) (ander type|andere types)$/, (_, n, t) => `|${n}|${t === "ander type" ? "1" : "n"}`) : "";
+      const [lijst, rest, enkel] = soorten.split("|");
+      const namen = lijst ? lijst.split(", ").map((x) => WAARSCHUWING[x.toLowerCase()] || x) : [];
+      const meer = rest ? ` and ${rest} other type${enkel === "1" ? "" : "s"}` : "";
+      return `${m[1]} official warning${m[2] ? "s" : ""}${namen.length ? `: ${namen.join(", ")}${meer}` : ""}.`;
+    }],
+    [/^Bekijk de waarschuwing$/, () => "View the warning"],
+    [/^Bekijk de waarschuwingen$/, () => "View the warnings"],
     [/^Geldig tot (morgen |vandaag )?(\d{1,2}:\d{2})\.$/, (m) => `Valid until ${m[1] ? vandaagMorgen(m[1].trim()) + " " : ""}${m[2]}.`],
     /* Een einde na morgen toont de app als "za 25 jul, 22:00" (nl-NL, korte weekdag en maand). Zonder dit patroon bleef de hele alinea Nederlands. */
     [/^Geldig tot (ma|di|wo|do|vr|za|zo) (\d{1,2}) (jan|feb|mrt|apr|mei|jun|jul|aug|sep|okt|nov|dec), (\d{1,2}:\d{2})\.$/, (m) => `Valid until ${dagKort(m[1])} ${m[2]} ${maand(m[3])}, ${m[4]}.`],

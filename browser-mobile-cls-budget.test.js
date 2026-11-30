@@ -68,9 +68,31 @@ function clsUit(entries){
   return max;
 }
 
+/* Actieve officiële waarschuwingen (MeteoAlarm-vorm) die pas na de eerste render binnenkomen: de productie-smoke
+   faalde op 29 november 2026 met CLS 0,106 door zo'n late waarschuwing (#waarschuwingen, .stats, #gladheid). */
+const LANG_MIST="Plaatselijk komt dichte mist voor met zichtwaarden van minder dan 200 meter. Het verkeer kan hierdoor hinder ondervinden. Wees voorbereid op slecht zicht en pas je rijgedrag aan. Houd rekening met langere reistijden.";
+const LANG_GLAD="Plaatselijk kan het spiegelglad worden door bevriezing van natte weggedeelten en ijzel. Houd rekening met gladde wegen, fietspaden en voetpaden, vooral op bruggen en viaducten. Pas je reisplannen aan.";
+const LANG_WIND="Er komen zware windstoten voor van 75 tot 90 km/u, aan de kust mogelijk meer. Losliggende voorwerpen kunnen wegwaaien en er kan hinder zijn voor verkeer en buitenactiviteiten. Blijf uit de buurt van bomen.";
+function melding(titel,niveau,type,tekst,van,tot,extra){
+  return Object.assign({landelijk:false,plaatsSpecifiek:true,scope:"gebied",kleur:niveau,type,titel,titelIsVertaling:true,tekst,tekstIngekort:false,taal:"nl-NL",niveau,niveauIsOfficieel:true,van,tot,gebied:"Flevoland"},extra||{});
+}
+const MIST=melding("Code geel: mist","geel","mist",LANG_MIST,"2026-07-22T10:00:00Z","2026-07-22T20:00:00Z");
+const MIST_LATER=melding("Code geel: mist","geel","mist",LANG_MIST,"2026-07-22T19:00:00Z","2026-07-23T08:00:00Z");
+const GLAD=melding("Code geel: gladheid","geel","sneeuw-ijzel",LANG_GLAD,"2026-07-22T10:00:00Z","2026-07-22T20:00:00Z");
+const WIND=melding("Code oranje: windstoten","oranje","wind",LANG_WIND,"2026-07-22T10:00:00Z","2026-07-22T20:00:00Z");
+const KUST=melding("Code geel: kustgevaar","geel","kust","Hoge waterstanden en hoge golven langs de kust. Blijf weg van dijken, pieren en havenhoofden.","2026-07-22T10:00:00Z","2026-07-22T20:00:00Z");
+const ONWEER=melding("Code rood: onweer","rood","onweer","Zware onweersbuien met hagel en zeer zware windstoten. Zoek binnen beschutting.","2026-07-22T10:00:00Z","2026-07-22T20:00:00Z");
+const actief=lijst=>({bron:"MeteoAlarm netherlands",dekking:true,land:"NL",plaatsSpecifiek:true,lijst});
 const scenarioLijst=[
   {naam:"normale koude load",waarschuwingDelay:250,waarschuwing:{bron:"test",dekking:true,land:"NL",lijst:[]}},
-  {naam:"trage waarschuwingfallback",waarschuwingDelay:1400,waarschuwing:{bron:"test",dekking:false,land:"NL",reden:"bron onbereikbaar",lijst:[]}}
+  {naam:"trage waarschuwingfallback",waarschuwingDelay:1400,waarschuwing:{bron:"test",dekking:false,land:"NL",reden:"bron onbereikbaar",lijst:[]}},
+  {naam:"één lange officiële waarschuwing, laat",waarschuwingDelay:1400,waarschuwing:actief([MIST]),kaarten:["Code geel: mist"]},
+  {naam:"drie verschillende lange waarschuwingen, laat",waarschuwingDelay:1400,waarschuwing:actief([MIST,GLAD,WIND]),kaarten:["Code oranje: windstoten","Code geel: mist","Code geel: gladheid"]},
+  {naam:"exact duplicaat plus dezelfde inhoud met een andere periode, laat",waarschuwingDelay:1400,waarschuwing:actief([MIST,MIST,MIST_LATER]),kaarten:["Code geel: mist","Code geel: mist"]},
+  {naam:"twee verschillende lange waarschuwingen, laat",waarschuwingDelay:1400,waarschuwing:actief([MIST,GLAD]),kaarten:["Code geel: mist","Code geel: gladheid"]},
+  {naam:"vier lange waarschuwingen, laat",waarschuwingDelay:1400,waarschuwing:actief([MIST,GLAD,WIND,KUST]),kaarten:["Code oranje: windstoten","Code geel: mist","Code geel: gladheid","Code geel: kustgevaar"]},
+  {naam:"vijf waarschuwingen, laat",waarschuwingDelay:1400,waarschuwing:actief([MIST,GLAD,WIND,KUST,ONWEER]),kaarten:["Code rood: onweer","Code oranje: windstoten","Code geel: mist","Code geel: gladheid","Code geel: kustgevaar"]},
+  {naam:"drie lange waarschuwingen, zeer laat",waarschuwingDelay:3000,waarschuwing:actief([MIST,GLAD,WIND]),kaarten:["Code oranje: windstoten","Code geel: mist","Code geel: gladheid"]}
 ];
 
 async function meetScenario(browser,scenario){
@@ -107,6 +129,38 @@ async function meetScenario(browser,scenario){
       assert(cls<CLS_BUDGET,`${scenario.naam} ronde ${ronde+1}: CLS ${cls.toFixed(3)} overschrijdt budget < ${CLS_BUDGET}; shifts ${JSON.stringify(meting.entries)}`);
       assert.equal(meting.finalScrollY,meting.initialScrollY,`${scenario.naam} ronde ${ronde+1}: initiële scrollY veranderde van ${meting.initialScrollY} naar ${meting.finalScrollY}`);
       assert.deepEqual(fouten,[],`${scenario.naam} ronde ${ronde+1}: geen runtime-/consolefouten verwacht`);
+      if(scenario.kaarten){
+        /* Officiële inhoud blijft volledig: elke kaart toont kop, ernst, geldigheid, reikwijdte en bron; de
+           volledige officiële tekst staat in een native <details>; geen dubbele kaarten. */
+        const kaarten=await page.evaluate(()=>[...document.querySelectorAll("#waarschuwingen .waarsch")].map(k=>({
+          kop:k.querySelector(":scope > h3")?.textContent.trim(),ernst:k.getAttribute("data-ui-severity"),
+          meta:k.querySelector(":scope > .waarsch-meta")?.textContent.replace(/\s+/g," ").trim()||"",
+          kern:k.querySelector(":scope > .waarsch-kern")?.textContent.trim()||"",
+          details:k.querySelector(":scope > details.waarsch-volledig > summary")?.textContent.trim()||"",
+          volledig:k.querySelector(":scope > details.waarsch-volledig")?.textContent.replace(/\s+/g," ")||""})));
+        assert.deepEqual(kaarten.map(k=>k.kop),scenario.kaarten,`${scenario.naam}: kaarten/volgorde ${JSON.stringify(kaarten.map(k=>k.kop))}`);
+        kaarten.forEach(k=>{
+          assert(/^(geel|oranje|rood)$/.test(k.ernst),`${scenario.naam}: ernst ontbreekt (${k.ernst})`);
+          assert(/Geldig tot /.test(k.meta)&&/Gebied: Flevoland\./.test(k.meta),`${scenario.naam}: geldigheid/reikwijdte niet direct zichtbaar (${k.meta})`);
+          assert.equal(k.details,"Volledige officiële tekst van MeteoAlarm",`${scenario.naam}: uitklap met volledige officiële tekst en bron ontbreekt`);
+          assert(k.kern&&/[.!?]$/.test(k.kern),`${scenario.naam} ${k.kop}: korte officiële gevaarsomschrijving ontbreekt`);
+          assert(k.volledig.includes(k.kern),`${scenario.naam} ${k.kop}: korte omschrijving is niet letterlijk uit de officiële tekst`);
+        });
+        /* Statusregel bovenaan: zwaarste ernst, aantal, soorten en een link naar de kaarten, die lager staan. */
+        const st=await page.evaluate(()=>{const r=document.querySelector("#waarschuwingstatus .waarsch-status-regel"),w=document.getElementById("waarschuwingen"),stats=document.querySelector(".final-top-grid > .stats")||document.querySelector(".stats"),l=r&&r.querySelector("a.waarsch-status-link");
+          return {tekst:r?r.textContent.replace(/\s+/g," ").trim():"",ernst:r&&r.getAttribute("data-ui-severity"),href:l&&l.getAttribute("href"),statusTop:document.getElementById("waarschuwingstatus")?.getBoundingClientRect().top,
+            kaartenTop:w.getBoundingClientRect().top,statsOnder:stats.getBoundingClientRect().bottom,zichtbaar:!w.hidden};});
+        const ernsten=scenario.waarschuwing.lijst.map(x=>x.niveau),zwaarste=["rood","oranje","geel"].find(n=>ernsten.includes(n));
+        assert.equal(st.ernst,zwaarste,`${scenario.naam}: statusregel toont niet de zwaarste ernst`);
+        assert(st.tekst.startsWith("Code "+zwaarste+" "+scenario.kaarten.length+" officiële waarschuwing"),`${scenario.naam}: statusregel (${st.tekst})`);
+        const soorten=scenario.kaarten.map(t=>t.replace(/^Code \w+: /,""));
+        for(const s of soorten.slice(0,3))assert(st.tekst.includes(s),`${scenario.naam}: soort ${s} ontbreekt in de statusregel (${st.tekst})`);
+        if(soorten.length>3)assert(st.tekst.includes(" en "+(soorten.length-3)+" "),`${scenario.naam}: aantal overige soorten ontbreekt (${st.tekst})`);
+        assert.equal(st.href,"#waarschuwingen",`${scenario.naam}: link naar de volledige waarschuwingen ontbreekt`);
+        assert(st.zichtbaar&&st.kaartenTop>=st.statsOnder-1,`${scenario.naam}: de kaarten staan niet onder de kerncijfers (${st.kaartenTop} < ${st.statsOnder})`);
+        const opvallend=await page.evaluate(()=>document.getElementById("modelrisico")?.textContent||"");
+        assert(!/Geen officiële waarschuwing/.test(opvallend),`${scenario.naam}: "Geen officiële waarschuwing" naast een actieve waarschuwing`);
+      }
       runs.push(cls);
     }finally{await context.close();}
   }

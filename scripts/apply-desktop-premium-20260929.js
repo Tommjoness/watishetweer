@@ -64,6 +64,8 @@ const CSS=`
   html body #app .stat .ssub${NIET},html body #app p.hint${NIET},html body #waarschuwingen .msg${NIET},
   html body #app footer .bron${NIET},html body #app footer a${NIET},html body #app footer summary${NIET},html body #app footer .footer-contact${NIET},html body #app footer .footer-contact span${NIET},
   html body .seo-plaatsnav-links a${NIET},html body #nights .perc${NIET},html body #nights .nacht-meer${NIET},html body .chip${NIET}{font-size:14px!important}
+  /* Statusregel bovenaan (30 november 2026): zelfde maat als de waarschuwingsmelding. */
+  html body #waarschuwingstatus .msg${NIET},html body #waarschuwingstatus .waarsch-status-regel${NIET}{font-size:14px!important}
   /* Tabelwaarden */
   html body #nights .nachtoordeel${NIET},html body #nights .nachtvenster${NIET},
   html body #days .dlang${NIET},html body #nights .nachtlabel-lang${NIET},html body #feels${NIET},
@@ -78,6 +80,7 @@ const CSS=`
   html body #app .stat .ssub${NIET},html body #app p.hint${NIET},html body #waarschuwingen .msg${NIET},
   html body #app footer .bron${NIET},html body #app footer a${NIET},html body #app footer summary${NIET},html body #app footer .footer-contact${NIET},html body #app footer .footer-contact span${NIET},
   html body .seo-plaatsnav-links a${NIET},html body #nights .perc${NIET},html body #nights .nacht-meer${NIET},html body .chip${NIET}{font-size:15px!important}
+  html body #waarschuwingstatus .msg${NIET},html body #waarschuwingstatus .waarsch-status-regel${NIET}{font-size:15px!important}
   html body #nights .nachtoordeel${NIET},html body #nights .nachtvenster${NIET},
   html body #days .dlang${NIET},html body #nights .nachtlabel-lang${NIET},html body #feels${NIET},
   html body #days .row:not(.kop)>.dcond${NIET},html body #days .row:not(.kop)>.dwind${NIET},html body #days .row:not(.kop)>.dmin${NIET},html body #days .row:not(.kop)>.dmax${NIET},html body #days .row:not(.kop)>.drain${NIET}{font-size:16px!important}
