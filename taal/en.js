@@ -1600,6 +1600,7 @@
     [/^Officiële titel: (.+?)[.·]? ?·? Bron: (.+?)\.?$/, (m) => `Official title: ${m[1]} · Source: ${m[2]}`],
     /* Compacte waarschuwingkaart: reikwijdte en bron als losse zinnen in de metaregel. */
     [/^Gebied: (.+)\.$/, (m) => `Area: ${m[1]}.`],
+    [/^Bron: (.+)\.$/, (m) => `Source: ${m[1]}.`],
     [/^Volledige officiële tekst van (.+)$/, (m) => `Full official text from ${m[1]}`],
     /* Statusregel bovenaan (optie 1, 30 november 2026). */
     [/^Code (geel|oranje|rood)$/, (m) => `Code ${({ geel: "yellow", oranje: "orange", rood: "red" })[m[1]]}`],

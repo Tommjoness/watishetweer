@@ -160,13 +160,14 @@ const EIND_PRODUCTIE=`    const bronNaam=/^MeteoAlarm\\b/i.test(String(d.bron||"
       if(geldig)metaDelen.push("Geldig tot "+esc(geldig)+".");
       if(w.landelijk)metaDelen.push("Geldt voor een groter gebied, niet per se voor deze plaats.");
       else if(String(w.gebied||"").trim())metaDelen.push("Gebied: "+esc(String(w.gebied).trim())+".");
-      const meta=metaDelen.length?'<p class="waarsch-meta">'+metaDelen.map(x=>"<span>"+x+"</span>").join(" ")+"</p>":"";
+      const metaHtml=delen=>delen.length?'<p class="waarsch-meta">'+delen.map(x=>"<span>"+x+"</span>").join(" ")+"</p>":"";
       const ernst=esc(String(w.niveau||"").toLowerCase());
       const sleutel=weatherNowWaarschuwingKaartSleutel(w),open=geopendeKaarten.has(sleutel)?" open":"";
-      /* De bron staat zichtbaar in het label van de uitklap ("… van MeteoAlarm"). */
+      /* De bron staat zichtbaar in het label van de uitklap ("… van MeteoAlarm"). Een kaart zonder uitklap (korte
+         officiële tekst) noemt de bron in de metaregel, zodat iedere kaart een zichtbare bronvermelding heeft. */
       const vanBron=bronNaam?" van "+esc(bronNaam):"";
       const kaart=(kop,kern,volledig,samenvatting)=>'<div class="waarsch" data-ui-severity="'+ernst+'" data-waarsch-sleutel="'+esc(sleutel)+'" data-waarsch-kop="'+esc(String(w.titel||""))+'">'
-        +kop+kern+meta
+        +kop+kern+metaHtml(!volledig&&bronNaam?metaDelen.concat("Bron: "+esc(bronNaam)+"."):metaDelen)
         +(volledig?'<details class="waarsch-details waarsch-volledig"'+open+"><summary>"+samenvatting+"</summary>"+volledig+"</details>":"")
         +"</div>";
       const nl=document.documentElement.getAttribute("data-taal")!=="en";

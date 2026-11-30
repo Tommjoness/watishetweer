@@ -9,13 +9,18 @@
    - "Geen officiële waarschuwing." onder Opvallend alleen bij een gecontroleerde, lege officiële bron;
    - verversen van dezelfde waarschuwing laat geen laadmelding tussendoor zien en houdt een geopende uitklap open;
    - een late waarschuwing voor een vorige plaats verschijnt nooit bij de nieuwe plaats;
-   - de vroege waarschuwingrequest wordt hergebruikt (één request per cold load). */
+   - de vroege waarschuwingrequest wordt hergebruikt (één request per cold load);
+   - wissel van een plaats met een lege, gecontroleerde bron naar een plaats met een vertraagde waarschuwingrequest:
+     zolang het antwoord van de nieuwe plaats er niet is, staat er nooit "Geen officiële waarschuwing." onder Opvallend;
+   - een kaart zonder uitklap (korte officiële tekst, Nederlands of anderstalig) noemt de bron zichtbaar in de
+     metaregel (NL "Bron: MeteoAlarm.", EN "Source: MeteoAlarm."); een kaart met uitklap noemt hem in het uitklaplabel.
+   Alles draait in Chromium en WebKit. */
 
 const fs=require("fs");
 const path=require("path");
 const http=require("http");
 const assert=require("assert");
-const {chromium}=require("playwright");
+const {chromium,webkit}=require("playwright");
 const {bouw}=require("../data.js");
 
 const ROOT=path.join(__dirname,"..","public");
@@ -86,7 +91,8 @@ const ververs=async(page,instellen)=>{await page.evaluate(instellen);await page.
 (async()=>{
   await new Promise(r=>server.listen(0,"127.0.0.1",r));
   const url=`http://127.0.0.1:${server.address().port}/?lat=52.35&lon=5.26&plaats=Statustest&land=NL`;
-  const browser=await chromium.launch({headless:true});
+  for(const [bnaam,btype] of [["Chromium",chromium],["WebKit",webkit]]){
+  const browser=await btype.launch({headless:true});
   try{
     /* 1. Statusovergangen en Opvallend */
     {
@@ -126,9 +132,14 @@ const ververs=async(page,instellen)=>{await page.evaluate(instellen);await page.
         scrollTo(0,0);
         return {grof,aantal:v.length,minHoogte:Math.min(...v.map(x=>x.hoogte)),overlap};
       });
-      assert.equal(vlakken.grof,true,"testcontext emuleert een aanraakscherm (pointer:coarse)");
-      assert(vlakken.aantal>=2&&vlakken.minHoogte>=44,"aanraakvlakken minstens 44px: "+JSON.stringify(vlakken));
-      assert.deepEqual(vlakken.overlap,[],"vergrote aanraakvlakken overlappen niet: "+JSON.stringify(vlakken.overlap));
+      /* Chromium emuleert een aanraakscherm altijd met pointer:coarse; de 44px-vlakken worden daar verplicht getoetst.
+         Of Playwright-WebKit pointer:coarse emuleert, hangt af van de engine; zonder emulatie geldt de coarse-CSS daar
+         niet en is er niets om te meten. Dat wordt dan expliciet gemeld, niet stil overgeslagen. */
+      if(bnaam==="Chromium"||vlakken.grof){
+        assert.equal(vlakken.grof,true,bnaam+": testcontext emuleert een aanraakscherm (pointer:coarse)");
+        assert(vlakken.aantal>=2&&vlakken.minHoogte>=44,bnaam+": aanraakvlakken minstens 44px: "+JSON.stringify(vlakken));
+        assert.deepEqual(vlakken.overlap,[],bnaam+": vergrote aanraakvlakken overlappen niet: "+JSON.stringify(vlakken.overlap));
+      }else console.log(bnaam+": pointer:coarse wordt niet geëmuleerd; 44px-aanraakvlakken alleen in Chromium getoetst.");
       await page.click("#waarschuwingstatus a.waarsch-status-link");
       await page.waitForTimeout(300);
       const naLink=await page.evaluate(()=>({hash:location.hash,top:document.getElementById("waarschuwingen").getBoundingClientRect().top}));
@@ -252,6 +263,80 @@ const ververs=async(page,instellen)=>{await page.evaluate(instellen);await page.
         }
       }
     }
-    console.log("Waarschuwingstatus groen: kolommen 1/2/3 per breedte en aantal zonder lege cel of overflow; actief/leeg/geen dekking/onbereikbaar volgen briefing en Opvallend zonder onnodige hertekening; verversen houdt uitklap open zonder laadmelding; late waarschuwing van een vorige plaats verschijnt niet; vroege request hergebruikt.");
-  }finally{await browser.close();server.close();}
+    /* 4. Bronvermelding: korte officiële tekst zonder uitklap (NL en anderstalig, NL- en EN-weergave) noemt de bron
+       zichtbaar in de metaregel; een lange tekst noemt hem in het uitklaplabel en niet dubbel in de metaregel. */
+    for(const geval of [
+      {naam:"kort NL",taal:null,w:{tekst:"Er worden zware windstoten verwacht.",taal:"nl-NL"},details:false,bron:"Bron: MeteoAlarm."},
+      {naam:"kort NL, Engelse weergave",taal:"en",w:{tekst:"Er worden zware windstoten verwacht.",taal:"nl-NL"},details:false,bron:"Source: MeteoAlarm."},
+      {naam:"kort Frans",taal:null,w:{tekst:"Rafales dangereuses possibles.",taal:"fr-FR",titelIsVertaling:false,titel:"Vents violents"},details:false,bron:"Bron: MeteoAlarm.",label:"Officiële brontekst (niet vertaald):"},
+      {naam:"kort Frans, Engelse weergave",taal:"en",w:{tekst:"Rafales dangereuses possibles.",taal:"fr-FR",titelIsVertaling:false,titel:"Vents violents"},details:false,bron:"Source: MeteoAlarm.",label:"Official source text (not translated):"},
+      {naam:"lang NL",taal:null,w:{tekst:"Er worden zware windstoten verwacht. Blijf binnen.",taal:"nl-NL"},details:true,samenvatting:"Volledige officiële tekst van MeteoAlarm"}
+    ]){
+      const {context,page,fouten}=await nieuwePagina(browser);
+      await page.addInitScript(({w,taal})=>{window.__w.payload.lijst=[Object.assign({},window.__w.payload.lijst[0],w)];
+        if(taal)try{localStorage.setItem("weerbriefing.taal.v1",taal);}catch(e){}},{w:geval.w,taal:geval.taal});
+      await page.goto(url,{waitUntil:"domcontentloaded"});
+      await page.waitForFunction(()=>document.querySelectorAll("#waarschuwingen .waarsch").length===1,null,{timeout:8000});
+      if(geval.taal)await page.waitForFunction(()=>document.documentElement.getAttribute("data-taal")==="en",null,{timeout:8000});
+      await page.waitForTimeout(300);
+      const k=await page.evaluate(()=>{const c=document.querySelector("#waarschuwingen .waarsch"),meta=c.querySelector(".waarsch-meta");
+        return {details:!!c.querySelector("details"),samenvatting:(c.querySelector("summary")||{}).innerText||"",
+          meta:meta?meta.innerText.replace(/\s+/g," ").trim():"",metaZichtbaar:!!(meta&&meta.getClientRects().length),
+          label:(c.querySelector(".waarsch-bronlabel")||{}).innerText||"",tekst:c.innerText.replace(/\s+/g," ")};});
+      const t=`${bnaam} ${geval.naam}`;
+      assert.equal(k.details,geval.details,`${t}: uitklap ${geval.details?"verwacht":"niet verwacht"} (${k.tekst})`);
+      if(geval.details){
+        assert.equal(k.samenvatting.trim(),geval.samenvatting,`${t}: bron in het uitklaplabel`);
+        assert(!/Bron:|Source:/.test(k.meta),`${t}: bron niet dubbel in de metaregel (${k.meta})`);
+      }else{
+        assert(k.metaZichtbaar&&k.meta.endsWith(geval.bron),`${t}: zichtbare bron in de metaregel ("${k.meta}")`);
+        assert(k.tekst.includes(geval.w.tekst),`${t}: officiële tekst zichtbaar (${k.tekst})`);
+      }
+      if(geval.label)assert.equal(k.label.trim(),geval.label,`${t}: label anderstalige brontekst zichtbaar`);
+      assert.deepEqual(fouten,[],`${t}: geen runtime-/consolefouten`);
+      await context.close();
+    }
+    /* 5. Wissel van een plaats met een lege, gecontroleerde bron (Opvallend: "Geen officiële waarschuwing.") naar een
+       plaats met een vertraagde waarschuwingrequest (3 s), met en zonder vertraagde weerdata. Bij elke DOM-wijziging
+       en elk frame: de notitie staat nooit onder Opvallend terwijl de status niet "leeg" is, en nooit bij de nieuwe
+       plaats voordat haar antwoord binnen is. */
+    for(const weerVertraging of [0,1500])for(const uitkomst of ["actief","leeg"]){
+      const {context,page,fouten}=await nieuwePagina(browser);
+      await page.addInitScript(()=>{const f=window.fetch;window.fetch=async function(u){if(String(u).includes("api.open-meteo.com/v1/forecast")&&window.__weerVertraging)await new Promise(r=>setTimeout(r,window.__weerVertraging));return f.apply(this,arguments);};});
+      await page.goto(url,{waitUntil:"domcontentloaded"});
+      await page.waitForSelector("#app",{state:"visible",timeout:8000});
+      await ververs(page,()=>{window.__w.payload={bron:"MeteoAlarm netherlands",dekking:true,land:"NL",plaatsSpecifiek:true,lijst:[]};});
+      await page.waitForTimeout(200);
+      const voor=await toestand(page);
+      assert.equal(voor.wstatus,"leeg",`${bnaam}: uitgangssituatie lege bron`);
+      assert(/Geen officiële waarschuwing\./.test(voor.opvallend),`${bnaam}: uitgangssituatie heeft de notitie onder Opvallend`);
+      await page.evaluate(({uitkomst,weerVertraging})=>{
+        const w=Object.assign({},window.__w.payload.lijst[0]||{},{landelijk:false,plaatsSpecifiek:true,scope:"gebied",kleur:"oranje",type:"wind",titel:"Code oranje: windstoten",titelIsVertaling:true,
+          tekst:"Zware windstoten verwacht.",tekstIngekort:false,taal:"nl-NL",niveau:"oranje",niveauIsOfficieel:true,van:"2026-07-22T10:00:00Z",tot:"2026-07-22T20:00:00Z",gebied:"Groningen"});
+        window.__w.perLat={"53.2":{payload:{bron:"MeteoAlarm netherlands",dekking:true,land:"NL",plaatsSpecifiek:true,lijst:uitkomst==="actief"?[w]:[]},delay:3000}};
+        window.__weerVertraging=weerVertraging;window.__afwijking=[];window.__waarnemingen=0;const t0=performance.now();
+        const kijk=bron=>{window.__waarnemingen++;const m=document.getElementById("modelrisico"),dt=performance.now()-t0;
+          const noot=!!(m&&!m.hidden&&m.textContent.includes("Geen officiële waarschuwing"));
+          if(noot&&S.waarschuwingStatus!=="leeg")window.__afwijking.push({t:Math.round(dt),bron,status:S.waarschuwingStatus,lat:S.lat});
+          if(noot&&S.lat===53.2&&dt<2900)window.__afwijking.push({t:Math.round(dt),bron:"nieuwe plaats vóór antwoord ("+bron+")",status:S.waarschuwingStatus,lat:S.lat});};
+        window.__mo=new MutationObserver(()=>kijk("mutatie"));window.__mo.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true});
+        const raf=()=>{kijk("frame");if(performance.now()-t0<3700)requestAnimationFrame(raf);};requestAnimationFrame(raf);
+        load(53.2,6.5,"Plaats B",false,false,"NL");
+      },{uitkomst,weerVertraging});
+      await page.waitForTimeout(4000+weerVertraging);
+      const r=await page.evaluate(()=>{window.__mo.disconnect();return {afwijking:window.__afwijking,n:window.__waarnemingen,status:S.waarschuwingStatus,lat:S.lat,
+        opvallend:document.getElementById("modelrisico")?.hidden?"":(document.getElementById("modelrisico")?.textContent||"")};});
+      const t=`${bnaam} wissel leeg → ${uitkomst} (weerdata +${weerVertraging} ms)`;
+      assert(r.n>20,`${t}: te weinig waarnemingen (${r.n})`);
+      assert.deepEqual(r.afwijking,[],`${t}: "Geen officiële waarschuwing." ten onrechte zichtbaar: ${JSON.stringify(r.afwijking.slice(0,3))}`);
+      assert.equal(r.lat,53.2,`${t}: nieuwe plaats actief`);
+      assert.equal(r.status,uitkomst,`${t}: eindstatus`);
+      assert.equal(/Geen officiële waarschuwing\./.test(r.opvallend),uitkomst==="leeg",`${t}: notitie alleen bij een lege, gecontroleerde bron`);
+      assert.deepEqual(fouten,[],`${t}: geen runtime-/consolefouten`);
+      await context.close();
+    }
+    console.log(bnaam+": waarschuwingstatus groen: kolommen 1/2/3 per breedte en aantal zonder lege cel of overflow; actief/leeg/geen dekking/onbereikbaar volgen briefing en Opvallend zonder onnodige hertekening; verversen houdt uitklap open zonder laadmelding; late waarschuwing van een vorige plaats verschijnt niet; vroege request hergebruikt.");
+  }finally{await browser.close();}
+  }
+  server.close();
 })().catch(e=>{console.error(e);server.close();process.exit(1);});

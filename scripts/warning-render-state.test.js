@@ -99,6 +99,8 @@ for(const zichtbaar of [
   "<summary>+ '+overig.length+' andere waarschuwing'+(overig.length===1?\"\":\"en\")+'</summary><div class=\"waarsch-meer-raster\">'+overig.map(kaartHtml).join(\"\")+'</div></details>'",
   '<h2 class="waarsch-sectiekop"><span>Officiële weerwaarschuwingen</span></h2>',
   'el.setAttribute("data-waarsch-kolommen",String(Math.min(lijst.length,3)));',
+  /* Kaart zonder uitklap (korte officiële tekst): bron zichtbaar in de metaregel (eigenaar, 30 november 2026). */
+  'metaHtml(!volledig&&bronNaam?metaDelen.concat("Bron: "+esc(bronNaam)+"."):metaDelen)',
   'const meerGeopend=!!(el.querySelector&&el.querySelector(".waarsch-meer[open]"));'
 ])assert(uit.includes(zichtbaar),"finale waarschuwingpresentatie ontbreekt: "+zichtbaar);
 
