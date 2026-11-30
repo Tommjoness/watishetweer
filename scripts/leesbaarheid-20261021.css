@@ -145,6 +145,9 @@ html body #app .sval>s:not(#wiw-leesbaarheid){font-size:var(--wiw-t-eenheid)!imp
 html body #waarschuwingen .waarsch h3:not(#wiw-leesbaarheid){font-size:var(--wiw-t-wt)!important;line-height:1.3!important}
 html body #waarschuwingen .waarsch p:not(#wiw-leesbaarheid),
 html body #waarschuwingen .msg:not(#wiw-leesbaarheid){font-size:var(--wiw-t-wp)!important;line-height:1.5!important}
+/* Statusregel bovenaan (optie 1, 30 november 2026): dezelfde maat als de melding en de waarschuwingstekst. */
+html body #waarschuwingstatus .msg:not(#wiw-leesbaarheid),
+html body #waarschuwingstatus .waarsch-status-regel:not(#wiw-leesbaarheid){font-size:var(--wiw-t-wp)!important;line-height:1.5!important}
 /* Modelcontext ("Opvallend / Geen officiële waarschuwing"): betekenisdragend onderscheid met de officiële waarschuwing. */
 html body #modelrisico .modelrisico-label:not(#wiw-leesbaarheid),
 html body #modelrisico .modelrisico-note:not(#wiw-leesbaarheid){font-size:var(--wiw-t-model)!important;line-height:1.45!important}

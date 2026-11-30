@@ -192,6 +192,8 @@ function verrijkNwsWaarschuwingen(){
     const w=items[i];if(!w||!isNwsWaarschuwing(w))return;
     const tekst=String(w.tekst||"").trim(),titel=String(w.titel||"").trim(),kop=A.nwsKop(w),u=A.nwsUitleg(titel,tekst,w);
     const geldig=w.tot&&typeof waarschuwingGeldigTot==="function"?waarschuwingGeldigTot(w.tot):null;
+    /* Een geopende uitklap van dezelfde waarschuwing blijft bij verversen geopend (de basisrenderer zet hem op open). */
+    const wasOpen=!!card.querySelector(":scope > details[open]");
     const niveau=card.getAttribute("data-ui-severity");card.replaceChildren();if(niveau)card.setAttribute("data-ui-severity",niveau);
     /* De kop is altijd de specifieke gebeurtenis: Nederlands bij een zekere vertaling, anders (en voor Engelstalige
        bezoekers altijd) de officiële Engelse naam. Nooit een algemene kop die de gebeurtenis verbergt. */
@@ -217,7 +219,7 @@ function verrijkNwsWaarschuwingen(){
     const summary=document.createElement("summary");summary.textContent="Officiële tekst van de National Weather Service"+(w.tekstIngekort===true?" (ingekort)":"");details.appendChild(summary);
     const bron=document.createElement("p");bron.className="final-warning-official-meta";bron.appendChild(document.createTextNode("Officiële titel: "));
     const officiëleTitel=document.createElement("span");officiëleTitel.lang="en";officiëleTitel.setAttribute("translate","no");officiëleTitel.textContent=titel||"Weather alert";bron.appendChild(officiëleTitel);bron.appendChild(document.createTextNode(" · Bron: National Weather Service"));details.appendChild(bron);
-    const officieel=document.createElement("p");officieel.lang="en";officieel.setAttribute("translate","no");officieel.className="final-warning-official-text";officieel.textContent=tekst||"Official warning text unavailable.";details.appendChild(officieel);card.appendChild(details);
+    const officieel=document.createElement("p");officieel.lang="en";officieel.setAttribute("translate","no");officieel.className="final-warning-official-text";officieel.textContent=tekst||"Official warning text unavailable.";details.appendChild(officieel);if(wasOpen)details.open=true;card.appendChild(details);
     const url=officiëleNwsUrl(w.url);if(url){const link=document.createElement("a");link.className="final-warning-source";link.href=url;link.target="_blank";link.rel="noopener";link.textContent="Bekijk deze waarschuwing bij de officiële bron";card.appendChild(link);}
   });
 }
