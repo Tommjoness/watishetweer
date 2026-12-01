@@ -15,33 +15,45 @@ jobs:
       image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
       options: --user 1001
     timeout-minutes: 25
+    env:
+      # Bewaker tegen live Open-Meteo in iedere Node-opdracht van deze job. Niet via $GITHUB_ENV: GitHub weigert
+      # NODE_OPTIONS daar. Stappen met een eigen NODE_OPTIONS zetten de bewaker zelf vooraan.
+      NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        env:
+          # Het bewakerbestand bestaat vóór de checkout nog niet.
+          NODE_OPTIONS: ""
       - name: Bewaker tegen live Open-Meteo
-        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Iedere Node-opdracht
-        # hierna laadt scripts/ci/geen-live-openmeteo.cjs: Open-Meteo is onbereikbaar en elke poging wordt
-        # vastgelegd; de laatste stap van deze job faalt als er één is.
-        run: |
-          echo "NODE_OPTIONS=--require $GITHUB_WORKSPACE/scripts/ci/geen-live-openmeteo.cjs" >> "$GITHUB_ENV"
-          echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
+        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). NODE_OPTIONS in de env van
+        # deze job laadt scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht (blokkeert en legt vast);
+        # deze stap zet alleen het logpad. De laatste stap van deze job (scripts/ci/geen-live-openmeteo-controle.js)
+        # beoordeelt het log; zie docs/open-meteo-monitoring.md.
+        run: echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
           package-manager-cache: false
       - name: Installeer builddependencies
+        id: bewaakt_01
         run: npm ci --ignore-scripts
       - name: Secretgrens van workflows (SEC-02)
+        id: bewaakt_02
         run: node scripts/workflow-secretgrens.test.js
       - name: Volledige niet-browser suite
+        id: bewaakt_03
         run: npm run build
       - name: Koppel Chromium voor directe browsertests
+        id: bewaakt_04
         run: |
           CHROME_PATH="$(node -e "process.stdout.write(require('playwright').chromium.executablePath())")"
           test -x "$CHROME_PATH"
           echo "CHROME_PATH=$CHROME_PATH" >> "$GITHUB_ENV"
       - name: Echte browsers — mobiel en desktop
+        id: bewaakt_05
         run: node browser-playwright.test.js
       - name: Consumentenpolish — iPhone-randgeval in Chromium en WebKit
+        id: bewaakt_06
         shell: bash
         run: |
           set +e
@@ -54,6 +66,7 @@ jobs:
             exit "$code"
           fi
       - name: Mobiele feedback 26 augustus — Chromium en WebKit
+        id: bewaakt_07
         shell: bash
         run: |
           set +e
@@ -66,6 +79,7 @@ jobs:
             exit "$code"
           fi
       - name: Zichtbare neerslagwaarheid — Chromium en WebKit
+        id: bewaakt_08
         shell: bash
         run: |
           set +e
@@ -78,6 +92,7 @@ jobs:
             exit "$code"
           fi
       - name: SEO-plaatsroutes — Chromium en WebKit
+        id: bewaakt_09
         shell: bash
         run: |
           set +e
@@ -91,4 +106,6 @@ jobs:
           fi
       - name: Controle geen live Open-Meteo
         if: always()
+        env:
+          GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
         run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js

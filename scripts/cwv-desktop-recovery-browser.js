@@ -157,7 +157,8 @@ async function run(){
             sunDayVisible:!!(sunDay&&sunDay.getClientRects().length),
             nightCells,
             rainVisible:document.getElementById("wiw-rain-section")?.getClientRects().length>0,
-            chartDataVisible:[...document.querySelectorAll("details")].some(d=>/grafiekgegevens.*tabel/i.test(d.querySelector("summary")?.textContent||"")&&d.open&&d.getClientRects().length>0),
+            chartDataVisible:!!document.querySelector("details#chartdata[open]:not([hidden])"),
+            chartDataEntry:(()=>{const d=document.getElementById("chartdata"),s=d?.querySelector("summary");return !!d&&!d.hidden&&d.previousElementSibling===panel&&s?.getBoundingClientRect().height>=44;})(),
             hourOverflow:scroll&&getComputedStyle(scroll).overflowY,
             hourPanelVisibility:panel&&getComputedStyle(panel).visibility,
             hourButtons:panel&&[...panel.querySelectorAll("button")].filter(e=>e.getClientRects().length>0).length,
@@ -179,7 +180,12 @@ async function run(){
               const lijn=[...svg.querySelectorAll("line")].find(e=>/carmine/i.test(e.getAttribute("stroke")||""));
               if(!lijn)return {ontbreekt:true};
               const x=Number(lijn.getAttribute("x1")),x0=g.x(0);
-              return {x,x0,pl:g.pl,uren:(x0-x)/g.cw,tot:(naarUTC(g.TI[0])-Date.now())/3600000,aanloop:!!svg.querySelector("line[data-nu-aanloop]")};
+              const aanloop=svg.querySelector("line[data-nu-aanloop]");
+              const y1=Number(aanloop?.getAttribute("y1")),y2=Number(aanloop?.getAttribute("y2"));
+              const onderAanloop=new DOMPoint((x+x0)/2,((y1+y2)/2+g.pt+g.ih)/2);
+              return {x,x0,pl:g.pl,uren:(x0-x)/g.cw,tot:(naarUTC(g.TI[0])-Date.now())/3600000,
+                aanloop:!!aanloop&&getComputedStyle(aanloop).strokeDasharray==="none",
+                aanloopVlak:[...svg.querySelectorAll('path[data-desktop-temp-area="1"]')].some(vlak=>vlak.isPointInFill(onderAanloop))};
             })(),
             sha:document.querySelector('meta[name="weather-build-sha"]')?.content
           };
@@ -225,7 +231,7 @@ async function run(){
           if(nl.tot>0){
             assert(Math.abs(nl.uren-nl.tot)<0.02,"nu-lijn staat niet op het echte moment vóór het eerste uur: "+JSON.stringify({route,width,nl}));
             assert(nl.x>=nl.pl-0.5,"nu-lijn valt buiten de grafiek: "+JSON.stringify({route,width,nl}));
-            assert(nl.aanloop,"nu-stip is niet verbonden met het eerste uurpunt: "+JSON.stringify({route,width,nl}));
+            assert(nl.aanloop&&nl.aanloopVlak,"tussen nu en het eerste uur ontbreekt de doorgetrokken lijn of vulling: "+JSON.stringify({route,width,nl}));
           }
           const g=result.geometry;
           /* Desktop-layoutronde (A+B+C): het uurpaneel eindigt op één lijn met de detailstrook onder de grafiek (lijstOnderkant in final-desktop-ui-runtime-20260902.js);
@@ -263,7 +269,8 @@ async function run(){
           assert.equal(result.sunDayVisible,false,"los Vandaag/Morgen-label staat nog boven de grafiek");
           assert.equal(result.hourCells,true,"uurregels missen weericoon, gevoel, neerslagkans of wind");
           assert.equal(result.rainVisible,false,"korte neerslagsectie is nog zichtbaar");
-          assert.equal(result.chartDataVisible,false,"grafiektabelbediening is nog zichtbaar");
+          assert.equal(result.chartDataVisible,false,"de volledige uurdetails blijven standaard gesloten");
+          assert.equal(result.chartDataEntry,true,"de ingang naar de uurdetails blijft zichtbaar na de uurtabel");
           assert.equal(result.hourOverflow,"visible");assert.equal(result.hourPanelVisibility,"visible","rijke uurkolom is niet zichtbaar");assert.equal(result.hourButtons,0,"geen extra uurbediening");
           /* Typografie-ronde 29 oktober 2026: de uurregels hebben 16px en 14px tekst en de hoogtegestuurde spreiding verdeelt de paneelhoogte over
              minder rijen. Gemeten (main eerder): 1100px 43px, 1280 tot 1366px 39px; nu 1100 px 57px (6 rijen), 1200px 55px, 1280 tot 1366px 48px, vanaf 1440px

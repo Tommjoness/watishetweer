@@ -597,6 +597,13 @@ function laterVandaagNeerslag(data,twee){
   return kansen.length>=2?{kans:Math.round(Math.max(...kansen))}:null;
 }
 
+/* De briefing noemt alleen de eerste plaatsgebonden waarschuwing (titel en niveau); dezelfde
+   selectie als in de briefing hieronder. Lege tekst = geen waarschuwing in de briefing. */
+function waarschuwingBriefingSleutel(lijst){
+  const w=(Array.isArray(lijst)?lijst:[]).filter(x=>x&&x.plaatsSpecifiek!==false)[0];
+  return w?JSON.stringify([String(w.titel||""),String(w.niveau||""),w.niveauIsOfficieel===false?0:1]):"";
+}
+
 const publiekeApi={
   INTERPRETATIE_CONFIG,
   STATUS_RANG,
@@ -614,6 +621,7 @@ const publiekeApi={
   analyseerNeerslagData,
   analyseerDagData,
   dagNeerslagUren,
+  waarschuwingBriefingSleutel,
   neerslagKorteWeergave,
   dagHoeveelheidZin,
   laterVandaagNeerslag,
@@ -713,6 +721,10 @@ if(typeof document!=="undefined" && typeof S!=="undefined"){
   if(origineel.briefing){
     briefing=function(){
       origineel.briefing();
+      /* Leg vast welke officiële waarschuwing deze briefing noemt, zodat een latere
+         statusovergang (actief, leeg, geen dekking, onbereikbaar) de briefing alleen
+         opnieuw opbouwt als die waarschuwing werkelijk veranderde. */
+      S.waarschuwingBriefingSleutel=waarschuwingBriefingSleutel(S.actieveWaarschuwingen);
       const el=document.getElementById("brief");
       const bestaand=el.innerHTML;
       const scheiding="<!--brief-rest-->",idx=bestaand.indexOf(scheiding);

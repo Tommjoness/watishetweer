@@ -125,7 +125,11 @@ async function scherm(page,naam){
           const {context,page,fouten}=await open(browser,root,PLAATSEN.assen,w,h,{thema});
           const r=await lees(page);
           assert.deepEqual(r.kaarten,["Code geel: wind"],`Assen ${w}: eigen waarschuwing voor Drenthe`);
-          assert(/^Er worden zware windstoten verwacht van 75-90 km\/u\. Geldig tot morgen 21:59\.$/.test(r.kaartTekst[0]),`Assen ${w}: officiële tekst (${r.kaartTekst[0]})`);
+          /* Compacte kaart (30 november 2026): de officiële tekst letterlijk in een eigen alinea, daaronder
+             geldigheid en gebied. */
+          assert.equal(r.kaartTekst[0],"Er worden zware windstoten verwacht van 75-90 km/u.",`Assen ${w}: officiële tekst (${r.kaartTekst[0]})`);
+          /* Korte officiële tekst zonder uitklap: de bron staat zichtbaar in de metaregel (eigenaar, 30 november 2026). */
+          assert.equal(r.kaartTekst[1],"Geldig tot morgen 21:59. Gebied: Drenthe. Bron: MeteoAlarm.",`Assen ${w}: geldigheid, gebied en bron (${r.kaartTekst[1]})`);
           assert(!/Elders|Zeeland|geldt nu/.test(r.tekst),`Assen ${w}: niets over waarschuwingen elders (${r.tekst})`);
           assert(r.scroll<=1,`Assen ${w}: geen horizontaal scrollen (${r.scroll}px)`);
           assert.deepEqual(fouten,[],`Assen ${w}: geen paginafouten`);
@@ -147,8 +151,8 @@ async function scherm(page,naam){
       const r=await lees(page);
       assert.deepEqual(r.ontbreekt,[],"Engels: niets onvertaald");
       assert.deepEqual(r.kaarten,["Yellow warning for wind"],"Engels: kop vertaald");
-      assert(r.kaartTekst.length===1&&/^Severe gusts of 75-90 km\/h are expected\./.test(r.kaartTekst[0]),"Engels: officiële Engelse tekst van de weerdienst");
-      assert(!/Geldig|morgen|vandaag/.test(r.kaartTekst[0]),"Engels: geldigheid vertaald ("+r.kaartTekst[0]+")");
+      assert(r.kaartTekst.length===2&&r.kaartTekst[0]==="Severe gusts of 75-90 km/h are expected.","Engels: officiële Engelse tekst van de weerdienst ("+JSON.stringify(r.kaartTekst)+")");
+      assert(/^Valid until .+\. Area: Drenthe\. Source: MeteoAlarm\.$/.test(r.kaartTekst[1])&&!/Geldig|morgen|vandaag|Gebied|Bron/.test(r.kaartTekst[1]),"Engels: geldigheid, gebied en bron vertaald ("+r.kaartTekst[1]+")");
       await scherm(page,"assen-390-engels");
       await context.close();
     }

@@ -303,7 +303,7 @@
     "Terug naar nu": "Back to now",
     "Meer plaatsen": "More places",
     "Plaatsen in de buurt": "Places nearby",
-    "Veeg horizontaal om alle kolommen te zien.": "Swipe sideways to see all columns.",
+    "Scrol horizontaal voor alle kolommen.": "Scroll horizontally to see all columns.",
     "Houd de grafiek vast voor details.": "Press and hold the chart for details.",
     "Kies een dag om die verwachting in de grafiek te bekijken.": "Choose a day to see its forecast in the chart.",
     "Kies een tijdstip in de grafiek voor de details van dat uur.": "Select a time in the chart to see the details for that hour.",
@@ -356,6 +356,7 @@
     "Wind": "Wind",
     "Wind max": "Max wind",
     "Windstoot": "Gust",
+    "Windrichting": "Wind direction",
     "Min": "Min",
     "Max": "Max",
     "Minimum": "Minimum",
@@ -396,7 +397,7 @@
     "Officiële weerwaarschuwing": "Official weather warning",
     "Weergrafiek": "Weather chart",
     "Grafiekgegevens": "Chart data",
-    "Grafiekgegevens als tabel": "Chart data as a table",
+    "Alle uurdetails": "All hourly details",
     "Temperatuur en neerslag per uur": "Temperature and precipitation by hour",
     "Uur in de temperatuurgrafiek": "Hour in the temperature chart",
     "Alternatieve gegevensweergave van de huidige weergrafiek.": "Alternative data view of the current weather chart.",
@@ -705,6 +706,9 @@
     "Officiële tekst van de National Weather Service (ingekort)": "Official text from the National Weather Service (shortened)",
     "Automatisch vertaald (niet officieel):": "Machine translated (not official):",
     "Bekijk officiële oorspronkelijke tekst": "View original official text",
+    /* Compacte waarschuwingkaart (30 november 2026): uitklap met de volledige officiële tekst. */
+    "Volledige officiële tekst": "Full official text",
+    "Officiële weerwaarschuwingen": "Official weather warnings",
     "Bekijk deze waarschuwing bij de officiële bron": "View this warning at the official source",
     "Officiële tekst van de National Weather Service": "Official text from the National Weather Service",
     "Officiële titel hierboven ongewijzigd. Bron: National Weather Service.": "Official title above unchanged. Source: National Weather Service.",
@@ -1169,10 +1173,10 @@
       return `Show ${t} in the chart${m[2] ? ", next hour" : ""}`;
     }],
     [/^Alle uren bekijken · (.+) gekozen$/, (m) => `See all hours · ${m[1]} selected`],
-    [/^Grafiekgegevens als tabel · (.+) gekozen$/, (m) => `Chart data as a table · ${m[1]} selected`],
+    [/^Alle uurdetails · (.+) gekozen$/, (m) => `All hourly details · ${m[1]} selected`],
     [/^· (.+) gekozen$/, (m) => `· ${m[1]} selected`],
     [/^(.+) is geselecteerd; die rij staat in Alle uren bekijken\.$/, (m, h) => `${h.t(m[1]) || m[1]} is selected; that row is under ‘See all hours’.`],
-    [/^(.+) is geselecteerd, maar staat niet in dit overzicht; zie Grafiekgegevens als tabel\.$/, (m, h) => `${h.t(m[1]) || m[1]} is selected but is not in this overview; see ‘Chart data as a table’.`],
+    [/^(.+) is geselecteerd, maar staat niet in dit overzicht; zie Alle uurdetails\.$/, (m, h) => `${h.t(m[1]) || m[1]} is selected but is not in this overview; see ‘All hourly details’.`],
     /* Weertypen, windkracht, fasen, niveaus: los label */
     [/^(.+)$/, (m) => weer(m[1])],
     [/^(.+)$/, (m) => uitLijst(WINDKRACHT, m[1])],
@@ -1594,6 +1598,21 @@
     [/^Officiële titel:$/, () => "Official title:"],
     [/^Uitleg van watishetweer\.nl:$/, () => "Explanation from watishetweer.nl:"],
     [/^Officiële titel: (.+?)[.·]? ?·? Bron: (.+?)\.?$/, (m) => `Official title: ${m[1]} · Source: ${m[2]}`],
+    /* Compacte waarschuwingkaart: reikwijdte en bron als losse zinnen in de metaregel. */
+    [/^Gebied: (.+)\.$/, (m) => `Area: ${m[1]}.`],
+    [/^Bron: (.+)\.$/, (m) => `Source: ${m[1]}.`],
+    [/^Volledige officiële tekst van (.+)$/, (m) => `Full official text from ${m[1]}`],
+    /* Statusregel bovenaan (optie 1, 30 november 2026). */
+    [/^Code (geel|oranje|rood)$/, (m) => `Code ${({ geel: "yellow", oranje: "orange", rood: "red" })[m[1]]}`],
+    [/^(\d+) officiële waarschuwing(en)?(?:: (.+))?\.$/, (m) => {
+      const soorten = m[3] ? m[3].replace(/ en (\d+) (ander type|andere types)$/, (_, n, t) => `|${n}|${t === "ander type" ? "1" : "n"}`) : "";
+      const [lijst, rest, enkel] = soorten.split("|");
+      const namen = lijst ? lijst.split(", ").map((x) => WAARSCHUWING[x.toLowerCase()] || x) : [];
+      const meer = rest ? ` and ${rest} other type${enkel === "1" ? "" : "s"}` : "";
+      return `${m[1]} official warning${m[2] ? "s" : ""}${namen.length ? `: ${namen.join(", ")}${meer}` : ""}.`;
+    }],
+    [/^Bekijk de waarschuwing$/, () => "View the warning"],
+    [/^Bekijk de waarschuwingen$/, () => "View the warnings"],
     [/^Geldig tot (morgen |vandaag )?(\d{1,2}:\d{2})\.$/, (m) => `Valid until ${m[1] ? vandaagMorgen(m[1].trim()) + " " : ""}${m[2]}.`],
     /* Een einde na morgen toont de app als "za 25 jul, 22:00" (nl-NL, korte weekdag en maand). Zonder dit patroon bleef de hele alinea Nederlands. */
     [/^Geldig tot (ma|di|wo|do|vr|za|zo) (\d{1,2}) (jan|feb|mrt|apr|mei|jun|jul|aug|sep|okt|nov|dec), (\d{1,2}:\d{2})\.$/, (m) => `Valid until ${dagKort(m[1])} ${m[2]} ${maand(m[3])}, ${m[4]}.`],

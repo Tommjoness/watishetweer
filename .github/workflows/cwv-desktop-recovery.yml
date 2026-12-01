@@ -15,85 +15,123 @@ jobs:
       image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
       options: --ipc=host
     timeout-minutes: 30
+    env:
+      # Bewaker tegen live Open-Meteo in iedere Node-opdracht van deze job. Niet via $GITHUB_ENV: GitHub weigert
+      # NODE_OPTIONS daar. Stappen met een eigen NODE_OPTIONS zetten de bewaker zelf vooraan.
+      NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        env:
+          # Het bewakerbestand bestaat vóór de checkout nog niet.
+          NODE_OPTIONS: ""
       - name: Bewaker tegen live Open-Meteo
-        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Iedere Node-opdracht
-        # hierna laadt scripts/ci/geen-live-openmeteo.cjs: Open-Meteo is onbereikbaar en elke poging wordt
-        # vastgelegd; de laatste stap van deze job faalt als er één is.
-        run: |
-          echo "NODE_OPTIONS=--require $GITHUB_WORKSPACE/scripts/ci/geen-live-openmeteo.cjs" >> "$GITHUB_ENV"
-          echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
+        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). NODE_OPTIONS in de env van
+        # deze job laadt scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht (blokkeert en legt vast);
+        # deze stap zet alleen het logpad. De laatste stap van deze job (scripts/ci/geen-live-openmeteo-controle.js)
+        # beoordeelt het log; zie docs/open-meteo-monitoring.md.
+        run: echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
       - run: npm ci --ignore-scripts
+        id: bewaakt_01
       - name: Test uurselectie, DST en gereserveerde routeshell
+        id: bewaakt_02
         run: node scripts/cwv-hour-selection.test.js
       - name: Bouw finale CWV-recoveryartifact
+        id: bewaakt_03
         env:
           WEATHER_BUILD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: npm run build:cloudflare
       - name: Meet routes, shifts, desktopgeometrie en interacties
+        id: bewaakt_04
         run: node scripts/cwv-desktop-recovery-browser.js
       - name: Webfontwissel zonder layoutverschuiving bij trage fonts
+        id: bewaakt_05
         run: node scripts/font-swap-cls-browser.test.js
       - name: Eerste scherm mobiel en desktop
+        id: bewaakt_06
         run: node scripts/first-screen-browser.test.js
       - name: Mobiel eerste scherm, temperatuur boven de briefing; vanaf nu bij Vandaag
+        id: bewaakt_07
         run: node scripts/eerste-scherm-mobiel-browser.test.js
       - name: Iconen, zichtbare weeromschrijving onder de dagnaam en tooltip in de uurtabel
+        id: bewaakt_08
         run: node scripts/iconen-omschrijving-browser.test.js
       - name: Bediening, tapdoelen en Auto-thema
+        id: bewaakt_09
         run: node scripts/bediening-browser.test.js
       - name: Leesbaarheid, minimale lettergroottes
+        id: bewaakt_10
         run: node scripts/leesbaarheid-browser.test.js
       - name: Uurtijden, neerslag per uur vanaf het tijdstip
+        id: bewaakt_11
         run: node scripts/uurtijden-browser.test.js
       - name: Onderkant, gebruikte bronnen en SEO-blok in de paginakolom
+        id: bewaakt_12
         run: node scripts/onderkant-browser.test.js
       - name: Kop, knoppen onder de zoekbalk en inhoud hoger
+        id: bewaakt_13
         run: node scripts/kop-browser.test.js
       - name: Nachtzicht, twee regels per nacht op mobiel
+        id: bewaakt_14
         run: node scripts/nachtzicht-browser.test.js
       - name: Nachtzicht, maan en parkpagina's volledig in het Engels
+        id: bewaakt_15
         run: node scripts/nachtzicht-engels-browser.test.js
       - name: Typografie, geen monospace en rustige hints
+        id: bewaakt_16
         run: node scripts/typografie-browser.test.js
       - name: Hoogste en laagste punt in de grafiek op het echte extreem
+        id: bewaakt_17
         run: node scripts/grafiekstippen-browser.test.js
       - name: Grafiek aantikken, piek en dal op het echte punt, leesbare mobiele tekst
+        id: bewaakt_18
         run: node scripts/grafiek-interactie-browser.test.js
       - name: Geen botsingen in de grafiek bij vorst, stortregen, nu op piek of dal en steile randen
+        id: bewaakt_19
         run: node scripts/grafiek-botsing-browser.test.js
       - name: Indeling eerste scherm, tegels op één lijn, geen lege zonneband
+        id: bewaakt_20
         run: node scripts/indeling-browser.test.js
       - name: Samenhang (zes tegels, avondtegels, pollenschaal, Nachtzicht, 24 uur desktop, plaatsindex, subpagina's)
+        id: bewaakt_21
         run: node scripts/samenhang-browser.test.js
       - name: Lichtvervuiling in Nachtzicht (alleen Nederland, bronlink, Engels, plaatswissel)
+        id: bewaakt_22
         run: node scripts/lichtvervuiling-browser.test.js
       - name: Huidig uur rond het hele uur volgt de klok
+        id: bewaakt_23
         run: node scripts/uurgrens-browser.test.js
       - name: Grafiek op haar werkelijke breedte, leesbaar op tablet en desktop
+        id: bewaakt_24
         run: node scripts/grafiekbreedte-browser.test.js
       - name: Kleur, karmijn alleen voor nu en let op
+        id: bewaakt_25
         run: node scripts/kleur-browser.test.js
       - name: Privacykeuze in een ander tabblad stopt meten direct; toestemmingsbanner Engels
+        id: bewaakt_26
         run: node scripts/analytics-tabs-browser.test.js
       - name: Releasebewijs, eindtoestanden van briefing en waarschuwingen
+        id: bewaakt_27
         run: node scripts/release-eindtoestand-browser.test.js
       - name: Eén neerslagkans per dag in weekrij, daghint en grafiekbeschrijving (uren 00-24)
+        id: bewaakt_28
         run: node scripts/dagkans-browser.test.js
       - name: Google Analytics na toestemming krijgt geen plaats of coördinaten in de URL
+        id: bewaakt_29
         run: node scripts/ga4-url-privacy-browser.test.js
       # Het providercontract van de Open-Meteo-dagwaarden (scripts/openmeteo-daggrens-contract.js) roept
       # Open-Meteo live aan en draait daarom niet meer in CI (Open-Meteo, ticket #235915); het hoort bij de
       # providermonitoring buiten GitHub Actions (docs/open-meteo-monitoring.md).
       - name: Waarschuwingen per plaats (eigen regio, geen melding van elders, Engels)
+        id: bewaakt_30
         run: node scripts/waarschuwing-plaats-browser.test.js
       - name: Wintertijd 25 oktober (uurtabel, grafiekas, regen en zon in echte lokale tijd)
+        id: bewaakt_31
         run: node scripts/wintertijd-browser.test.js
       - name: Reserveroute /api/forecast rond klokwissels (Visual Crossing, lokale tijd van de plaats)
+        id: bewaakt_32
         run: node scripts/reserveroute-klokwissel-browser.test.js
       - name: Bewaar reproduceerbare CWV-metingen
         if: always()
@@ -104,4 +142,6 @@ jobs:
           retention-days: 14
       - name: Controle geen live Open-Meteo
         if: always()
+        env:
+          GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
         run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js

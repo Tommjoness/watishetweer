@@ -5,6 +5,10 @@
    - Alle breedtes: de temperatuur staat vóór de briefing en de waarschuwingen, in de DOM én op
      het scherm. Voorheen bleef vanaf tabletbreedte de volgorde briefing, waarschuwingen,
      temperatuur; die volgorde is bewust vervangen om de actuele weersituatie prominenter te maken.
+   - Officiële waarschuwingen (eigenaar 30 november 2026, CLS-herstel): in het eerste scherm staat na de briefing
+     alleen de compacte statusregel (#waarschuwingstatus); de kaarten (#waarschuwingen) staan lager, buiten
+     .final-top-left, en zijn verborgen als er geen waarschuwing is. De volgorde temperatuur > briefing >
+     waarschuwingen blijft dus gelden, nu via de statusregel.
    - Wissel van breedte (draaien, venster) houdt de volgorde gelijk.
    - Vandaag toont onder de neerslag een grijs "vanaf nu" (EN "from now"),
      verborgen voor schermlezers; de andere dagen niet.
@@ -59,11 +63,14 @@ async function open(browser,root,w,h,taal){
 const meet=page=>page.evaluate(()=>{
   const left=document.querySelector(".final-top-left");
   const r=s=>{const e=document.querySelector(s);if(!e)return null;const b=e.getBoundingClientRect();return {top:b.top+scrollY,height:b.height};};
-  const kinderen=left?[...left.children].filter(e=>e.matches("#brief,#waarschuwingen,.hero")).map(e=>e.id||e.className.split(" ")[0]):[];
+  const kinderen=left?[...left.children].filter(e=>e.matches("#brief,#waarschuwingstatus,#waarschuwingen,.hero")).map(e=>e.id||e.className.split(" ")[0]):[];
+  const kaarten=document.getElementById("waarschuwingen");
   const rijen=[...document.querySelectorAll("#days .row.day:not(.kop)")].map(rij=>{const l=rij.querySelector(".drain .wiw-vanaf-nu");return {
     label:l?l.textContent.trim():null,verborgen:l?l.getAttribute("aria-hidden"):null,zichtbaar:l?l.getClientRects().length>0:false,
     letter:l?parseFloat(getComputedStyle(l).fontSize):null,aria:(rij.querySelector(".drain")||{}).getAttribute?.("aria-label")||""};});
-  return {kinderen,hero:r(".final-top-left > .hero"),brief:r("#brief"),warn:r("#waarschuwingen"),rijen,overflow:document.documentElement.scrollWidth-innerWidth};
+  return {kinderen,hero:r(".final-top-left > .hero"),brief:r("#brief"),warn:r("#waarschuwingstatus"),
+    kaarten:kaarten?{inEersteScherm:!!(left&&left.contains(kaarten)),verborgen:kaarten.hidden||kaarten.getClientRects().length===0,top:kaarten.getBoundingClientRect().top+scrollY}:null,
+    statusTekst:(document.getElementById("waarschuwingstatus")||{}).textContent||"",rijen,overflow:document.documentElement.scrollWidth-innerWidth};
 });
 
 (async()=>{
@@ -76,8 +83,11 @@ const meet=page=>page.evaluate(()=>{
       const {context,page,fouten}=await open(browser,root,w,h,"nl");
       try{
         const m=await meet(page);
-        assert.deepEqual(m.kinderen,["hero","brief","waarschuwingen"],`${label}: volgorde in het eerste scherm ${m.kinderen.join(" > ")}`);
+        assert.deepEqual(m.kinderen,["hero","brief","waarschuwingstatus"],`${label}: volgorde in het eerste scherm ${m.kinderen.join(" > ")}`);
         assert(m.hero.top<m.brief.top&&m.brief.top<m.warn.top,`${label}: temperatuur (${Math.round(m.hero.top)}) staat niet zichtbaar boven briefing (${Math.round(m.brief.top)}) en waarschuwingen (${Math.round(m.warn.top)})`);
+        assert(m.kaarten&&!m.kaarten.inEersteScherm,`${label}: de waarschuwingskaarten staan nog in het eerste scherm`);
+        assert(m.kaarten.verborgen||m.kaarten.top>m.warn.top,`${label}: waarschuwingskaarten staan niet onder de statusregel`);
+        assert(/Geen officiële weerwaarschuwingen/.test(m.statusTekst),`${label}: statusregel zonder waarschuwingen: "${m.statusTekst}"`);
         /* Grens 320px (eigenaar 15 oktober) is op 18 november door de eigenaar verhoogd naar 380px: de bovenbalk met
            Nachtzicht en de weergavekeuze staat op telefoon en tablet bovenaan en kost één rij (zie bovenbalk-browser.test.js). */
         assert(m.hero.top<=380,`${label}: temperatuur begint pas op ${Math.round(m.hero.top)}px`);
@@ -100,9 +110,9 @@ const meet=page=>page.evaluate(()=>{
       const {context,page,fouten}=await open(browser,root,390,844,"nl");
       try{
         await page.setViewportSize({width:1366,height:768});await sleep(300);
-        assert.deepEqual((await meet(page)).kinderen,["hero","brief","waarschuwingen"],"390→1366: volgorde niet gelijk gebleven");
+        assert.deepEqual((await meet(page)).kinderen,["hero","brief","waarschuwingstatus"],"390→1366: volgorde niet gelijk gebleven");
         await page.setViewportSize({width:390,height:844});await sleep(300);
-        assert.deepEqual((await meet(page)).kinderen,["hero","brief","waarschuwingen"],"1366→390: volgorde niet gelijk gebleven");
+        assert.deepEqual((await meet(page)).kinderen,["hero","brief","waarschuwingstatus"],"1366→390: volgorde niet gelijk gebleven");
         assert.deepEqual(fouten,[],`wissel: runtimefouten ${fouten.join(" | ")}`);
         console.log("EERSTE SCHERM wissel 390 → 1366 → 390: volgorde blijft gelijk.");
       }finally{await context.close();}

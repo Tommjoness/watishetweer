@@ -20,7 +20,46 @@ const verwachtSitemapAantal=LOCATIES.length+4+SEIZOENSPAGINAS.length+require("./
 assert(/push:\s*\n\s*branches:\s*\[main\]/.test(workflow),"production-smoke moet na merges/pushes naar main draaien");
 assert(/schedule:\s*\n\s*- cron: ["']\d+ \* \* \* \*["']/.test(workflow),"production-smoke moet ieder uur gepland staan");
 assert(/workflow_dispatch:/.test(workflow),"production-smoke moet handmatig startbaar blijven");
-assert(workflow.includes("EXPECTED_SHA: ${{ github.sha }}"),"workflow moet de exacte GitHub-SHA aan productie koppelen");
+/* Exacte productie-SHA in beide productiesmokes. Push en schedule: github.sha. Een handmatige run buiten main
+   (toets van gewijzigde CI-bedrading vóór de merge) vereist productie_sha, en die moet exact de huidige main-head
+   zijn; de smokes eisen daarna exact die SHA live. Iedere EXPECTED_SHA gebruikt precies deze uitdrukking. */
+{
+  const {spawnSync}=require("child_process");
+  const os=require("os");
+  const UITDRUKKING="EXPECTED_SHA: ${{ inputs.productie_sha || github.sha }}";
+  for(const [naam,eerste,minimaal] of [["production-smoke.yml","production-contract",9],["release-recovery-production.yml","static-production-contract",4]]){
+    const tekst=fs.readFileSync(path.join(root,".github","workflows",naam),"utf8");
+    const regels=tekst.split("\n").filter(r=>/EXPECTED_SHA\s*:/.test(r)).map(r=>r.trim());
+    assert(regels.length>=minimaal&&regels.every(r=>r===UITDRUKKING),naam+": iedere EXPECTED_SHA moet exact '"+UITDRUKKING+"' zijn: "+JSON.stringify(regels));
+    assert(/\n  workflow_dispatch:\n    inputs:\n      productie_sha:\n        description: [^\n]+\n        required: false\n        type: string\n/.test(tekst),naam+": invoer productie_sha ontbreekt of is anders");
+    assert.equal((tekst.match(/inputs\.productie_sha/g)||[]).length,regels.length+1,naam+": productie_sha buiten EXPECTED_SHA en de controle gebruikt");
+    const jobs=tekst.split(/\n(?=  [a-z0-9-]+:\n)/).filter(j=>/^  [a-z0-9-]+:\n    /.test(j));
+    const eersteJob=jobs.find(j=>j.startsWith("  "+eerste+":\n"));
+    assert(eersteJob,naam+": eerste job ontbreekt");
+    for(const j of jobs)if(j!==eersteJob&&/EXPECTED_SHA/.test(j))assert(new RegExp("\\n    needs: (\\[[^\\]]*\\b"+eerste+"\\b[^\\]]*\\]|"+eerste+")\\n").test(j),naam+": job "+j.split(":")[0].trim()+" draait niet na de SHA-controle");
+    const iControle=eersteJob.indexOf("      - name: Controleer de verwachte productie-SHA\n"),iSmoke=eersteJob.indexOf("EXPECTED_SHA");
+    assert(iControle>0&&iControle<iSmoke,naam+": de SHA-controle staat niet vóór de eerste smoke");
+    const stap=eersteJob.slice(iControle).split(/\n(?=      - )/)[0];
+    assert(/\n        env:\n          INVOER_SHA: \$\{\{ inputs\.productie_sha \}\}\n/.test(stap)&&!/\$\{\{[^}]*\}\}/.test(stap.slice(stap.indexOf("run: |"))),naam+": invoer niet via env of expressie in het script");
+    /* Het script zelf, met een nep-git voor de main-head. */
+    const script=stap.slice(stap.indexOf("run: |")+7).split("\n").map(r=>r.replace(/^          /,"")).join("\n");
+    const map=fs.mkdtempSync(path.join(os.tmpdir(),"wiw-productie-sha-"));
+    const MAIN="a".repeat(40),ANDER="b".repeat(40);
+    fs.writeFileSync(path.join(map,"git"),`#!/bin/sh\n[ "$*" = "ls-remote origin refs/heads/main" ] || exit 9\nprintf '%s\\trefs/heads/main\\n' "$NEP_MAIN"\n`,{mode:0o755});
+    const draai=(env)=>spawnSync("bash",["-e","-c",script],{encoding:"utf8",env:{PATH:map+":"+process.env.PATH,NEP_MAIN:MAIN,GITHUB_SHA:MAIN,...env}});
+    const ok=(env,tekst)=>{const r=draai(env);assert.equal(r.status,0,naam+": "+tekst+" hoort te slagen: "+r.stdout+r.stderr);};
+    const fout=(env,tekst,patroon)=>{const r=draai(env);assert.notEqual(r.status,0,naam+": "+tekst+" hoort te falen");assert(patroon.test(r.stdout+r.stderr),naam+": "+tekst+": "+r.stdout+r.stderr);};
+    ok({GITHUB_REF:"refs/heads/main",INVOER_SHA:""},"main zonder invoer");
+    fout({GITHUB_REF:"refs/heads/proef",INVOER_SHA:"",GITHUB_SHA:ANDER},"andere branch zonder invoer",/productie_sha verplicht/);
+    fout({GITHUB_REF:"refs/heads/proef",INVOER_SHA:"abc"},"korte invoer",/geen volledige SHA/);
+    fout({GITHUB_REF:"refs/heads/proef",INVOER_SHA:"A".repeat(40)},"hoofdletters",/geen volledige SHA/);
+    fout({GITHUB_REF:"refs/heads/proef",INVOER_SHA:MAIN+"\nx"},"invoer met extra regel",/geen volledige SHA/);
+    fout({GITHUB_REF:"refs/heads/proef",INVOER_SHA:ANDER},"oude of andere SHA",/niet de huidige main-head/);
+    fout({GITHUB_REF:"refs/heads/proef",INVOER_SHA:MAIN,NEP_MAIN:""},"onbepaalde main-head",/main-head kon niet/);
+    ok({GITHUB_REF:"refs/heads/proef",INVOER_SHA:MAIN},"andere branch met de huidige main-head");
+    fs.rmSync(map,{recursive:true,force:true});
+  }
+}
 assert(workflow.includes("SMOKE_REQUEST_TIMEOUT_MS:"),"workflow moet een expliciete request-timeout instellen");
 assert(workflow.includes("mcr.microsoft.com/playwright:v1.62.1-noble"),"production-smoke moet een vaste browserimage gebruiken");
 assert(workflow.includes("node scripts/run-production-worldwide-browser.js"),"workflow mist de wereldwijde browsermonitor-runner");
