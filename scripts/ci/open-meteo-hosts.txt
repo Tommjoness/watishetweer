@@ -1,0 +1,18 @@
+# Open-Meteo-hosts die in CI naar een niet-routeerbaar adres wijzen (scripts/ci/geen-live-openmeteo-isolatie.sh).
+# Iedere *.open-meteo.com-host uit de code moet hier staan (getoetst in scripts/ci/geen-live-openmeteo.test.js).
+open-meteo.com
+www.open-meteo.com
+api.open-meteo.com
+air-quality-api.open-meteo.com
+geocoding-api.open-meteo.com
+historical-forecast-api.open-meteo.com
+customer-api.open-meteo.com
+archive-api.open-meteo.com
+marine-api.open-meteo.com
+flood-api.open-meteo.com
+ensemble-api.open-meteo.com
+seasonal-api.open-meteo.com
+climate-api.open-meteo.com
+satellite-api.open-meteo.com
+previous-runs-api.open-meteo.com
+single-runs-api.open-meteo.com

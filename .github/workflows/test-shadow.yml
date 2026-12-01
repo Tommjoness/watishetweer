@@ -35,27 +35,38 @@ jobs:
     name: shadow-plan
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      # Bewaker tegen live Open-Meteo in iedere Node-opdracht van deze job. Niet via $GITHUB_ENV: GitHub weigert
+      # NODE_OPTIONS daar. Stappen met een eigen NODE_OPTIONS zetten de bewaker zelf vooraan.
+      NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        env:
+          # Het bewakerbestand bestaat vóór de checkout nog niet.
+          NODE_OPTIONS: ""
       - name: Bewaker tegen live Open-Meteo
-        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Iedere Node-opdracht
-        # hierna laadt scripts/ci/geen-live-openmeteo.cjs: Open-Meteo is onbereikbaar en elke poging wordt
-        # vastgelegd; de laatste stap van deze job faalt als er één is.
-        run: |
-          echo "NODE_OPTIONS=--require $GITHUB_WORKSPACE/scripts/ci/geen-live-openmeteo.cjs" >> "$GITHUB_ENV"
-          echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
+        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Twee onafhankelijke lagen:
+        # NODE_OPTIONS in de env van deze job laadt scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht
+        # (blokkeert en legt vast), en deze stap laat de Open-Meteo-hosts via /etc/hosts naar 0.0.0.0 wijzen.
+        # De laatste stap van deze job (scripts/ci/geen-live-openmeteo-controle.js) beoordeelt het log; zie
+        # docs/open-meteo-monitoring.md.
+        run: bash scripts/ci/geen-live-openmeteo-isolatie.sh
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
           package-manager-cache: false
       - name: Eenheidstests van de shardlogica (fail-closed aggregatie, artifact, gevoelige gegevens)
+        id: bewaakt_01
         run: node scripts/ci/testketen.test.js
       - name: Dekkingsbewijs vooraf (285 commando's, precies één keer, volgorde)
+        id: bewaakt_02
         run: node scripts/ci/verifieer-dekking.js plan
 
   # ---------- Testfamily "test": gewone ubuntu-latest, systeem-Chrome ----------
       - name: Controle geen live Open-Meteo
         if: always()
+        env:
+          GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
         run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js
   shadow-test-bouw:
     name: shadow-test-bouw
@@ -63,26 +74,36 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
+      # Bewaker tegen live Open-Meteo in iedere Node-opdracht van deze job. Niet via $GITHUB_ENV: GitHub weigert
+      # NODE_OPTIONS daar. Stappen met een eigen NODE_OPTIONS zetten de bewaker zelf vooraan.
+      NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
       CI_FAMILIE: test
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        env:
+          # Het bewakerbestand bestaat vóór de checkout nog niet.
+          NODE_OPTIONS: ""
       - name: Bewaker tegen live Open-Meteo
-        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Iedere Node-opdracht
-        # hierna laadt scripts/ci/geen-live-openmeteo.cjs: Open-Meteo is onbereikbaar en elke poging wordt
-        # vastgelegd; de laatste stap van deze job faalt als er één is.
-        run: |
-          echo "NODE_OPTIONS=--require $GITHUB_WORKSPACE/scripts/ci/geen-live-openmeteo.cjs" >> "$GITHUB_ENV"
-          echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
+        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Twee onafhankelijke lagen:
+        # NODE_OPTIONS in de env van deze job laadt scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht
+        # (blokkeert en legt vast), en deze stap laat de Open-Meteo-hosts via /etc/hosts naar 0.0.0.0 wijzen.
+        # De laatste stap van deze job (scripts/ci/geen-live-openmeteo-controle.js) beoordeelt het log; zie
+        # docs/open-meteo-monitoring.md.
+        run: bash scripts/ci/geen-live-openmeteo-isolatie.sh
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
           package-manager-cache: false
       - run: npm ci --ignore-scripts
+        id: bewaakt_01
       - name: Bouwfase (commando 0 t/m het laatste muterende commando van npm test, oorspronkelijke volgorde)
+        id: bewaakt_02
         run: node scripts/ci/run-fase.js bouw
       - name: Artifact vastleggen (manifest, scan op gevoelige gegevens)
+        id: bewaakt_03
         run: node scripts/ci/run-fase.js pak
       - name: Geen schrijfacties buiten de verwachte plekken (gevolgde bestanden ongewijzigd, geen nieuwe bestanden)
+        id: bewaakt_04
         run: node scripts/ci/run-fase.js schoon
       - name: Resultaat van de bouwfase bewaren
         if: always()
@@ -105,6 +126,8 @@ jobs:
           retention-days: 1
       - name: Controle geen live Open-Meteo
         if: always()
+        env:
+          GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
         run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js
 
   shadow-test-shards:
@@ -117,30 +140,40 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4]
     env:
+      # Bewaker tegen live Open-Meteo in iedere Node-opdracht van deze job. Niet via $GITHUB_ENV: GitHub weigert
+      # NODE_OPTIONS daar. Stappen met een eigen NODE_OPTIONS zetten de bewaker zelf vooraan.
+      NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
       CI_FAMILIE: test
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        env:
+          # Het bewakerbestand bestaat vóór de checkout nog niet.
+          NODE_OPTIONS: ""
       - name: Bewaker tegen live Open-Meteo
-        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Iedere Node-opdracht
-        # hierna laadt scripts/ci/geen-live-openmeteo.cjs: Open-Meteo is onbereikbaar en elke poging wordt
-        # vastgelegd; de laatste stap van deze job faalt als er één is.
-        run: |
-          echo "NODE_OPTIONS=--require $GITHUB_WORKSPACE/scripts/ci/geen-live-openmeteo.cjs" >> "$GITHUB_ENV"
-          echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
+        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Twee onafhankelijke lagen:
+        # NODE_OPTIONS in de env van deze job laadt scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht
+        # (blokkeert en legt vast), en deze stap laat de Open-Meteo-hosts via /etc/hosts naar 0.0.0.0 wijzen.
+        # De laatste stap van deze job (scripts/ci/geen-live-openmeteo-controle.js) beoordeelt het log; zie
+        # docs/open-meteo-monitoring.md.
+        run: bash scripts/ci/geen-live-openmeteo-isolatie.sh
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
           package-manager-cache: false
       - run: npm ci --ignore-scripts
+        id: bewaakt_01
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: artifact-test
           path: .
       - name: Artifact controleren tegen het manifest van de bouwjob
+        id: bewaakt_02
         run: node scripts/ci/run-fase.js controleer
       - name: Shard ${{ matrix.shard }} van 4
+        id: bewaakt_03
         run: node scripts/ci/run-fase.js shard ${{ matrix.shard }} 4
       - name: Artifact na afloop ongewijzigd en geen schrijfacties buiten de verwachte plekken
+        id: bewaakt_04
         if: always()
         run: |
           node scripts/ci/run-fase.js controleer
@@ -157,6 +190,8 @@ jobs:
   # ---------- Testfamily "checkpoint": Playwright-container, Chromium + WebKit ----------
       - name: Controle geen live Open-Meteo
         if: always()
+        env:
+          GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
         run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js
   shadow-checkpoint-bouw:
     name: shadow-checkpoint-bouw
@@ -167,22 +202,30 @@ jobs:
       options: --ipc=host
     timeout-minutes: 45
     env:
+      # Bewaker tegen live Open-Meteo in iedere Node-opdracht van deze job. Niet via $GITHUB_ENV: GitHub weigert
+      # NODE_OPTIONS daar. Stappen met een eigen NODE_OPTIONS zetten de bewaker zelf vooraan.
+      NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
       CI_FAMILIE: checkpoint
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        env:
+          # Het bewakerbestand bestaat vóór de checkout nog niet.
+          NODE_OPTIONS: ""
       - name: Bewaker tegen live Open-Meteo
-        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Iedere Node-opdracht
-        # hierna laadt scripts/ci/geen-live-openmeteo.cjs: Open-Meteo is onbereikbaar en elke poging wordt
-        # vastgelegd; de laatste stap van deze job faalt als er één is.
-        run: |
-          echo "NODE_OPTIONS=--require $GITHUB_WORKSPACE/scripts/ci/geen-live-openmeteo.cjs" >> "$GITHUB_ENV"
-          echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
+        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Twee onafhankelijke lagen:
+        # NODE_OPTIONS in de env van deze job laadt scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht
+        # (blokkeert en legt vast), en deze stap laat de Open-Meteo-hosts via /etc/hosts naar 0.0.0.0 wijzen.
+        # De laatste stap van deze job (scripts/ci/geen-live-openmeteo-controle.js) beoordeelt het log; zie
+        # docs/open-meteo-monitoring.md.
+        run: bash scripts/ci/geen-live-openmeteo-isolatie.sh
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
       - name: Installeer Playwright-pakket
+        id: bewaakt_01
         run: npm ci --ignore-scripts
       - name: Koppel Chromium voor directe browsertests
+        id: bewaakt_02
         run: |
           CHROME_PATH="$(node -e "process.stdout.write(require('playwright').chromium.executablePath())")"
           test -x "$CHROME_PATH"
@@ -190,10 +233,13 @@ jobs:
           test -x /usr/local/bin/google-chrome
           echo "CHROME_PATH=$CHROME_PATH" >> "$GITHUB_ENV"
       - name: Bouwfase (commando 0 t/m het laatste muterende commando van npm test, oorspronkelijke volgorde)
+        id: bewaakt_03
         run: node scripts/ci/run-fase.js bouw
       - name: Artifact vastleggen (manifest, scan op gevoelige gegevens)
+        id: bewaakt_04
         run: node scripts/ci/run-fase.js pak
       - name: Geen schrijfacties buiten de verwachte plekken (gevolgde bestanden ongewijzigd, geen nieuwe bestanden)
+        id: bewaakt_05
         run: node scripts/ci/run-fase.js schoon
       - name: Resultaat van de bouwfase bewaren
         if: always()
@@ -216,6 +262,8 @@ jobs:
           retention-days: 1
       - name: Controle geen live Open-Meteo
         if: always()
+        env:
+          GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
         run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js
 
   shadow-checkpoint-shards:
@@ -231,22 +279,30 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4]
     env:
+      # Bewaker tegen live Open-Meteo in iedere Node-opdracht van deze job. Niet via $GITHUB_ENV: GitHub weigert
+      # NODE_OPTIONS daar. Stappen met een eigen NODE_OPTIONS zetten de bewaker zelf vooraan.
+      NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
       CI_FAMILIE: checkpoint
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        env:
+          # Het bewakerbestand bestaat vóór de checkout nog niet.
+          NODE_OPTIONS: ""
       - name: Bewaker tegen live Open-Meteo
-        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Iedere Node-opdracht
-        # hierna laadt scripts/ci/geen-live-openmeteo.cjs: Open-Meteo is onbereikbaar en elke poging wordt
-        # vastgelegd; de laatste stap van deze job faalt als er één is.
-        run: |
-          echo "NODE_OPTIONS=--require $GITHUB_WORKSPACE/scripts/ci/geen-live-openmeteo.cjs" >> "$GITHUB_ENV"
-          echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
+        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Twee onafhankelijke lagen:
+        # NODE_OPTIONS in de env van deze job laadt scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht
+        # (blokkeert en legt vast), en deze stap laat de Open-Meteo-hosts via /etc/hosts naar 0.0.0.0 wijzen.
+        # De laatste stap van deze job (scripts/ci/geen-live-openmeteo-controle.js) beoordeelt het log; zie
+        # docs/open-meteo-monitoring.md.
+        run: bash scripts/ci/geen-live-openmeteo-isolatie.sh
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
       - name: Installeer Playwright-pakket
+        id: bewaakt_01
         run: npm ci --ignore-scripts
       - name: Koppel Chromium voor directe browsertests
+        id: bewaakt_02
         run: |
           CHROME_PATH="$(node -e "process.stdout.write(require('playwright').chromium.executablePath())")"
           test -x "$CHROME_PATH"
@@ -258,10 +314,13 @@ jobs:
           name: artifact-checkpoint
           path: .
       - name: Artifact controleren tegen het manifest van de bouwjob
+        id: bewaakt_03
         run: node scripts/ci/run-fase.js controleer
       - name: Shard ${{ matrix.shard }} van 4
+        id: bewaakt_04
         run: node scripts/ci/run-fase.js shard ${{ matrix.shard }} 4
       - name: Artifact na afloop ongewijzigd en geen schrijfacties buiten de verwachte plekken
+        id: bewaakt_05
         if: always()
         run: |
           node scripts/ci/run-fase.js controleer
@@ -278,6 +337,8 @@ jobs:
   # De twee extra stappen van `checkpoint-npm-test`, ongewijzigd, op een eigen runner (performance-isolatie) tegen het gedownloade artifact.
       - name: Controle geen live Open-Meteo
         if: always()
+        env:
+          GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
         run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js
   shadow-checkpoint-extra:
     name: shadow-checkpoint-extra
@@ -288,22 +349,30 @@ jobs:
       options: --ipc=host
     timeout-minutes: 30
     env:
+      # Bewaker tegen live Open-Meteo in iedere Node-opdracht van deze job. Niet via $GITHUB_ENV: GitHub weigert
+      # NODE_OPTIONS daar. Stappen met een eigen NODE_OPTIONS zetten de bewaker zelf vooraan.
+      NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
       CI_FAMILIE: checkpoint
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        env:
+          # Het bewakerbestand bestaat vóór de checkout nog niet.
+          NODE_OPTIONS: ""
       - name: Bewaker tegen live Open-Meteo
-        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Iedere Node-opdracht
-        # hierna laadt scripts/ci/geen-live-openmeteo.cjs: Open-Meteo is onbereikbaar en elke poging wordt
-        # vastgelegd; de laatste stap van deze job faalt als er één is.
-        run: |
-          echo "NODE_OPTIONS=--require $GITHUB_WORKSPACE/scripts/ci/geen-live-openmeteo.cjs" >> "$GITHUB_ENV"
-          echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
+        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Twee onafhankelijke lagen:
+        # NODE_OPTIONS in de env van deze job laadt scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht
+        # (blokkeert en legt vast), en deze stap laat de Open-Meteo-hosts via /etc/hosts naar 0.0.0.0 wijzen.
+        # De laatste stap van deze job (scripts/ci/geen-live-openmeteo-controle.js) beoordeelt het log; zie
+        # docs/open-meteo-monitoring.md.
+        run: bash scripts/ci/geen-live-openmeteo-isolatie.sh
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
       - name: Installeer Playwright-pakket
+        id: bewaakt_01
         run: npm ci --ignore-scripts
       - name: Koppel Chromium voor directe browsertests
+        id: bewaakt_02
         run: |
           CHROME_PATH="$(node -e "process.stdout.write(require('playwright').chromium.executablePath())")"
           test -x "$CHROME_PATH"
@@ -315,12 +384,16 @@ jobs:
           name: artifact-checkpoint
           path: .
       - name: Artifact controleren tegen het manifest van de bouwjob
+        id: bewaakt_03
         run: node scripts/ci/run-fase.js controleer
       - name: Mobiele cold-load CLS-budget op finale postbuild-artifact
+        id: bewaakt_04
         run: node browser-mobile-cls-budget.test.js
       - name: Officiële waarschuwingen - statusovergangen, statusregel en aanraakvlakken
+        id: bewaakt_05
         run: node scripts/waarschuwing-status-browser.test.js
       - name: Staff-audit interacties in Chromium en WebKit
+        id: bewaakt_06
         shell: bash
         run: |
           set +e
@@ -336,6 +409,8 @@ jobs:
   # Fail-closed aggregatie: draait altijd; alleen groen als ALLE jobs `success` zijn en alle 285 commando's per testfamily precies één keer zijn uitgevoerd.
       - name: Controle geen live Open-Meteo
         if: always()
+        env:
+          GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
         run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js
   shadow-aggregatie:
     name: shadow-aggregatie

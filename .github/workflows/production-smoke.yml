@@ -6,6 +6,11 @@ on:
   schedule:
     - cron: "17 * * * *"
   workflow_dispatch:
+    inputs:
+      productie_sha:
+        description: "Alleen bij een handmatige run buiten main: de huidige main-head (volledige SHA) die live moet staan."
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -20,29 +25,58 @@ jobs:
     # De productiebuild met ~170 plaatspagina's duurt ~9 min; de SHA-wacht
     # hieronder mag tot 15 min duren, plus de contractcontroles zelf.
     timeout-minutes: 22
+    env:
+      # Bewaker tegen live Open-Meteo in iedere Node-opdracht van deze job. Niet via $GITHUB_ENV: GitHub weigert
+      # NODE_OPTIONS daar. Stappen met een eigen NODE_OPTIONS zetten de bewaker zelf vooraan.
+      NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        env:
+          # Het bewakerbestand bestaat vóór de checkout nog niet.
+          NODE_OPTIONS: ""
       - name: Bewaker tegen live Open-Meteo
-        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Iedere Node-opdracht
-        # hierna laadt scripts/ci/geen-live-openmeteo.cjs: Open-Meteo is onbereikbaar en elke poging wordt
-        # vastgelegd; de laatste stap van deze job faalt als er één is.
-        run: |
-          echo "NODE_OPTIONS=--require $GITHUB_WORKSPACE/scripts/ci/geen-live-openmeteo.cjs" >> "$GITHUB_ENV"
-          echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
+        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Twee onafhankelijke lagen:
+        # NODE_OPTIONS in de env van deze job laadt scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht
+        # (blokkeert en legt vast), en deze stap laat de Open-Meteo-hosts via /etc/hosts naar 0.0.0.0 wijzen.
+        # De laatste stap van deze job (scripts/ci/geen-live-openmeteo-controle.js) beoordeelt het log; zie
+        # docs/open-meteo-monitoring.md.
+        run: bash scripts/ci/geen-live-openmeteo-isolatie.sh
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
-      - name: Controleer exacte productie, routes, redirects en API-contracten
+      - name: Controleer de verwachte productie-SHA
+        # Push en schedule: exact deze run (github.sha op main). Handmatig vanaf een andere branch (bijvoorbeeld om
+        # gewijzigde CI-bedrading vóór de merge tegen productie te toetsen) is productie_sha verplicht en moet die
+        # exact de huidige main-head zijn; de smokes eisen daarna exact die SHA live. Geen andere SHA mogelijk.
         env:
-          EXPECTED_SHA: ${{ github.sha }}
+          INVOER_SHA: ${{ inputs.productie_sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "$INVOER_SHA" ]; then
+            [ "$GITHUB_REF" = "refs/heads/main" ] || { echo "::error::Buiten main is de invoer productie_sha verplicht (de huidige main-head)."; exit 1; }
+            echo "Verwachte productie-SHA: $GITHUB_SHA (deze run op main)"
+            exit 0
+          fi
+          [[ "$INVOER_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::productie_sha is geen volledige SHA van 40 tekens."; exit 1; }
+          main_sha=$(git ls-remote origin refs/heads/main | cut -f1)
+          [[ "$main_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::De main-head kon niet worden bepaald."; exit 1; }
+          [ "$INVOER_SHA" = "$main_sha" ] || { echo "::error::productie_sha $INVOER_SHA is niet de huidige main-head $main_sha."; exit 1; }
+          echo "Verwachte productie-SHA: $INVOER_SHA (huidige main-head; de smokes eisen exact deze SHA live)"
+      - name: Controleer exacte productie, routes, redirects en API-contracten
+        id: bewaakt_01
+        env:
+          EXPECTED_SHA: ${{ inputs.productie_sha || github.sha }}
           SMOKE_POLL_MS: 10000
           SMOKE_ATTEMPTS: 90
           SMOKE_REQUEST_TIMEOUT_MS: 10000
         run: node scripts/production-smoke.js
       - name: Controleer exact live sitemapcontract
+        id: bewaakt_02
         run: node scripts/production-sitemap-contract.js
       - name: Controle geen live Open-Meteo
         if: always()
+        env:
+          GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
         run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js
 
   wereldwijd-browser:
@@ -52,31 +86,43 @@ jobs:
       image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
       options: --ipc=host
     timeout-minutes: 12
+    env:
+      # Bewaker tegen live Open-Meteo in iedere Node-opdracht van deze job. Niet via $GITHUB_ENV: GitHub weigert
+      # NODE_OPTIONS daar. Stappen met een eigen NODE_OPTIONS zetten de bewaker zelf vooraan.
+      NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        env:
+          # Het bewakerbestand bestaat vóór de checkout nog niet.
+          NODE_OPTIONS: ""
       - name: Bewaker tegen live Open-Meteo
-        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Iedere Node-opdracht
-        # hierna laadt scripts/ci/geen-live-openmeteo.cjs: Open-Meteo is onbereikbaar en elke poging wordt
-        # vastgelegd; de laatste stap van deze job faalt als er één is.
-        run: |
-          echo "NODE_OPTIONS=--require $GITHUB_WORKSPACE/scripts/ci/geen-live-openmeteo.cjs" >> "$GITHUB_ENV"
-          echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
+        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Twee onafhankelijke lagen:
+        # NODE_OPTIONS in de env van deze job laadt scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht
+        # (blokkeert en legt vast), en deze stap laat de Open-Meteo-hosts via /etc/hosts naar 0.0.0.0 wijzen.
+        # De laatste stap van deze job (scripts/ci/geen-live-openmeteo-controle.js) beoordeelt het log; zie
+        # docs/open-meteo-monitoring.md.
+        run: bash scripts/ci/geen-live-openmeteo-isolatie.sh
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
       - name: Installeer Chromium-monitor
+        id: bewaakt_01
         run: npm ci --ignore-scripts
       - name: Controleer wereldwijd op mobiel en desktop
+        id: bewaakt_02
         env:
-          EXPECTED_SHA: ${{ github.sha }}
+          EXPECTED_SHA: ${{ inputs.productie_sha || github.sha }}
         run: node scripts/run-production-worldwide-browser.js
       - name: Netwerkdiagnostiek bij mislukking
+        id: bewaakt_03
         if: failure()
         continue-on-error: true
         timeout-minutes: 2
         run: node scripts/netwerkdiagnostiek.js https://watishetweer.nl
       - name: Controle geen live Open-Meteo
         if: always()
+        env:
+          GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
         run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js
 
   staff-audit-browser:
@@ -86,35 +132,48 @@ jobs:
       image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
       options: --ipc=host
     timeout-minutes: 12
+    env:
+      # Bewaker tegen live Open-Meteo in iedere Node-opdracht van deze job. Niet via $GITHUB_ENV: GitHub weigert
+      # NODE_OPTIONS daar. Stappen met een eigen NODE_OPTIONS zetten de bewaker zelf vooraan.
+      NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        env:
+          # Het bewakerbestand bestaat vóór de checkout nog niet.
+          NODE_OPTIONS: ""
       - name: Bewaker tegen live Open-Meteo
-        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Iedere Node-opdracht
-        # hierna laadt scripts/ci/geen-live-openmeteo.cjs: Open-Meteo is onbereikbaar en elke poging wordt
-        # vastgelegd; de laatste stap van deze job faalt als er één is.
-        run: |
-          echo "NODE_OPTIONS=--require $GITHUB_WORKSPACE/scripts/ci/geen-live-openmeteo.cjs" >> "$GITHUB_ENV"
-          echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
+        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Twee onafhankelijke lagen:
+        # NODE_OPTIONS in de env van deze job laadt scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht
+        # (blokkeert en legt vast), en deze stap laat de Open-Meteo-hosts via /etc/hosts naar 0.0.0.0 wijzen.
+        # De laatste stap van deze job (scripts/ci/geen-live-openmeteo-controle.js) beoordeelt het log; zie
+        # docs/open-meteo-monitoring.md.
+        run: bash scripts/ci/geen-live-openmeteo-isolatie.sh
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
       - name: Installeer Chromium-monitor
+        id: bewaakt_01
         run: npm ci --ignore-scripts
       - name: Controleer staff-audit interacties op productie
+        id: bewaakt_02
         env:
-          EXPECTED_SHA: ${{ github.sha }}
+          EXPECTED_SHA: ${{ inputs.productie_sha || github.sha }}
         run: node scripts/production-staff-audit-browser.js
       - name: Controleer compacte weekverwachting op productie
+        id: bewaakt_03
         env:
-          EXPECTED_SHA: ${{ github.sha }}
+          EXPECTED_SHA: ${{ inputs.productie_sha || github.sha }}
         run: node scripts/production-week-forecast-compact-browser.js
       - name: Netwerkdiagnostiek bij mislukking
+        id: bewaakt_04
         if: failure()
         continue-on-error: true
         timeout-minutes: 2
         run: node scripts/netwerkdiagnostiek.js https://watishetweer.nl
       - name: Controle geen live Open-Meteo
         if: always()
+        env:
+          GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
         run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js
 
   live-performance-browser:
@@ -124,31 +183,43 @@ jobs:
       image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
       options: --ipc=host
     timeout-minutes: 12
+    env:
+      # Bewaker tegen live Open-Meteo in iedere Node-opdracht van deze job. Niet via $GITHUB_ENV: GitHub weigert
+      # NODE_OPTIONS daar. Stappen met een eigen NODE_OPTIONS zetten de bewaker zelf vooraan.
+      NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        env:
+          # Het bewakerbestand bestaat vóór de checkout nog niet.
+          NODE_OPTIONS: ""
       - name: Bewaker tegen live Open-Meteo
-        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Iedere Node-opdracht
-        # hierna laadt scripts/ci/geen-live-openmeteo.cjs: Open-Meteo is onbereikbaar en elke poging wordt
-        # vastgelegd; de laatste stap van deze job faalt als er één is.
-        run: |
-          echo "NODE_OPTIONS=--require $GITHUB_WORKSPACE/scripts/ci/geen-live-openmeteo.cjs" >> "$GITHUB_ENV"
-          echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
+        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Twee onafhankelijke lagen:
+        # NODE_OPTIONS in de env van deze job laadt scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht
+        # (blokkeert en legt vast), en deze stap laat de Open-Meteo-hosts via /etc/hosts naar 0.0.0.0 wijzen.
+        # De laatste stap van deze job (scripts/ci/geen-live-openmeteo-controle.js) beoordeelt het log; zie
+        # docs/open-meteo-monitoring.md.
+        run: bash scripts/ci/geen-live-openmeteo-isolatie.sh
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
       - name: Installeer Chromium- en WebKit-monitor
+        id: bewaakt_01
         run: npm ci --ignore-scripts
       - name: Meet live laadtijd, verzoekketen en grafiekinteractie
+        id: bewaakt_02
         env:
-          EXPECTED_SHA: ${{ github.sha }}
+          EXPECTED_SHA: ${{ inputs.productie_sha || github.sha }}
         run: node scripts/production-live-performance-browser.js
       - name: Netwerkdiagnostiek bij mislukking
+        id: bewaakt_03
         if: failure()
         continue-on-error: true
         timeout-minutes: 2
         run: node scripts/netwerkdiagnostiek.js https://watishetweer.nl
       - name: Controle geen live Open-Meteo
         if: always()
+        env:
+          GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
         run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js
 
   mobile-cls-browser:
@@ -158,31 +229,43 @@ jobs:
       image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
       options: --ipc=host
     timeout-minutes: 15
+    env:
+      # Bewaker tegen live Open-Meteo in iedere Node-opdracht van deze job. Niet via $GITHUB_ENV: GitHub weigert
+      # NODE_OPTIONS daar. Stappen met een eigen NODE_OPTIONS zetten de bewaker zelf vooraan.
+      NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        env:
+          # Het bewakerbestand bestaat vóór de checkout nog niet.
+          NODE_OPTIONS: ""
       - name: Bewaker tegen live Open-Meteo
-        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Iedere Node-opdracht
-        # hierna laadt scripts/ci/geen-live-openmeteo.cjs: Open-Meteo is onbereikbaar en elke poging wordt
-        # vastgelegd; de laatste stap van deze job faalt als er één is.
-        run: |
-          echo "NODE_OPTIONS=--require $GITHUB_WORKSPACE/scripts/ci/geen-live-openmeteo.cjs" >> "$GITHUB_ENV"
-          echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
+        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Twee onafhankelijke lagen:
+        # NODE_OPTIONS in de env van deze job laadt scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht
+        # (blokkeert en legt vast), en deze stap laat de Open-Meteo-hosts via /etc/hosts naar 0.0.0.0 wijzen.
+        # De laatste stap van deze job (scripts/ci/geen-live-openmeteo-controle.js) beoordeelt het log; zie
+        # docs/open-meteo-monitoring.md.
+        run: bash scripts/ci/geen-live-openmeteo-isolatie.sh
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
       - name: Installeer Chromium-monitor
+        id: bewaakt_01
         run: npm ci --ignore-scripts
       - name: Meet vijf koude mobiele CLS-runs op exacte productie-SHA
+        id: bewaakt_02
         env:
-          EXPECTED_SHA: ${{ github.sha }}
+          EXPECTED_SHA: ${{ inputs.productie_sha || github.sha }}
         run: node scripts/production-mobile-cls-browser.js
       - name: Netwerkdiagnostiek bij mislukking
+        id: bewaakt_03
         if: failure()
         continue-on-error: true
         timeout-minutes: 2
         run: node scripts/netwerkdiagnostiek.js https://watishetweer.nl
       - name: Controle geen live Open-Meteo
         if: always()
+        env:
+          GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
         run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js
 
   final-release-browser:
@@ -192,28 +275,38 @@ jobs:
       image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
       options: --ipc=host
     timeout-minutes: 25
+    env:
+      # Bewaker tegen live Open-Meteo in iedere Node-opdracht van deze job. Niet via $GITHUB_ENV: GitHub weigert
+      # NODE_OPTIONS daar. Stappen met een eigen NODE_OPTIONS zetten de bewaker zelf vooraan.
+      NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        env:
+          # Het bewakerbestand bestaat vóór de checkout nog niet.
+          NODE_OPTIONS: ""
       - name: Bewaker tegen live Open-Meteo
-        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Iedere Node-opdracht
-        # hierna laadt scripts/ci/geen-live-openmeteo.cjs: Open-Meteo is onbereikbaar en elke poging wordt
-        # vastgelegd; de laatste stap van deze job faalt als er één is.
-        run: |
-          echo "NODE_OPTIONS=--require $GITHUB_WORKSPACE/scripts/ci/geen-live-openmeteo.cjs" >> "$GITHUB_ENV"
-          echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
+        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Twee onafhankelijke lagen:
+        # NODE_OPTIONS in de env van deze job laadt scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht
+        # (blokkeert en legt vast), en deze stap laat de Open-Meteo-hosts via /etc/hosts naar 0.0.0.0 wijzen.
+        # De laatste stap van deze job (scripts/ci/geen-live-openmeteo-controle.js) beoordeelt het log; zie
+        # docs/open-meteo-monitoring.md.
+        run: bash scripts/ci/geen-live-openmeteo-isolatie.sh
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
       - name: Installeer Chromium- en WebKit-monitor
+        id: bewaakt_01
         run: npm ci --ignore-scripts
       - name: Verzamel finale live releasebewijzen
+        id: bewaakt_02
         env:
-          EXPECTED_SHA: ${{ github.sha }}
+          EXPECTED_SHA: ${{ inputs.productie_sha || github.sha }}
         run: node scripts/production-final-release-browser.js
       - name: Verifieer 10 gepacete cold loads, Dubai en history op productie
+        id: bewaakt_03
         if: github.event_name != 'schedule'
         env:
-          EXPECTED_SHA: ${{ github.sha }}
+          EXPECTED_SHA: ${{ inputs.productie_sha || github.sha }}
           COLD_LOAD_RUNS_PER_PROFILE: 5
           COLD_LOAD_OBSERVATION_MS: 12000
           COLD_LOAD_PACING_MS: 15000
@@ -221,6 +314,7 @@ jobs:
           COLD_LOAD_PROFILE_COOLDOWN_MS: 45000
         run: node scripts/run-production-pre-sale-acceptance-browser.js
       - name: Netwerkdiagnostiek bij mislukking
+        id: bewaakt_04
         if: failure()
         continue-on-error: true
         timeout-minutes: 2
@@ -237,6 +331,8 @@ jobs:
           retention-days: 30
       - name: Controle geen live Open-Meteo
         if: always()
+        env:
+          GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
         run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js
 
   cwv-layout-browser:
@@ -247,26 +343,36 @@ jobs:
       image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
       options: --ipc=host
     timeout-minutes: 15
+    env:
+      # Bewaker tegen live Open-Meteo in iedere Node-opdracht van deze job. Niet via $GITHUB_ENV: GitHub weigert
+      # NODE_OPTIONS daar. Stappen met een eigen NODE_OPTIONS zetten de bewaker zelf vooraan.
+      NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        env:
+          # Het bewakerbestand bestaat vóór de checkout nog niet.
+          NODE_OPTIONS: ""
       - name: Bewaker tegen live Open-Meteo
-        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Iedere Node-opdracht
-        # hierna laadt scripts/ci/geen-live-openmeteo.cjs: Open-Meteo is onbereikbaar en elke poging wordt
-        # vastgelegd; de laatste stap van deze job faalt als er één is.
-        run: |
-          echo "NODE_OPTIONS=--require $GITHUB_WORKSPACE/scripts/ci/geen-live-openmeteo.cjs" >> "$GITHUB_ENV"
-          echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
+        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Twee onafhankelijke lagen:
+        # NODE_OPTIONS in de env van deze job laadt scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht
+        # (blokkeert en legt vast), en deze stap laat de Open-Meteo-hosts via /etc/hosts naar 0.0.0.0 wijzen.
+        # De laatste stap van deze job (scripts/ci/geen-live-openmeteo-controle.js) beoordeelt het log; zie
+        # docs/open-meteo-monitoring.md.
+        run: bash scripts/ci/geen-live-openmeteo-isolatie.sh
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
       - name: Installeer Chromium-monitor
+        id: bewaakt_01
         run: npm ci --ignore-scripts
       - name: Verifieer route-CLS, desktoplayout en lokale uurwissels op productie
+        id: bewaakt_02
         env:
           CWV_ROOT: https://watishetweer.nl
-          EXPECTED_SHA: ${{ github.sha }}
+          EXPECTED_SHA: ${{ inputs.productie_sha || github.sha }}
         run: node scripts/cwv-desktop-recovery-browser.js
       - name: Netwerkdiagnostiek bij mislukking
+        id: bewaakt_03
         if: failure()
         continue-on-error: true
         timeout-minutes: 2
@@ -280,4 +386,6 @@ jobs:
           retention-days: 14
       - name: Controle geen live Open-Meteo
         if: always()
+        env:
+          GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
         run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js
