@@ -21,12 +21,11 @@ jobs:
           # Het bewakerbestand bestaat vóór de checkout nog niet.
           NODE_OPTIONS: ""
       - name: Bewaker tegen live Open-Meteo
-        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Twee onafhankelijke lagen:
-        # NODE_OPTIONS in de env van deze job laadt scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht
-        # (blokkeert en legt vast), en deze stap laat de Open-Meteo-hosts via /etc/hosts naar 0.0.0.0 wijzen.
-        # De laatste stap van deze job (scripts/ci/geen-live-openmeteo-controle.js) beoordeelt het log; zie
-        # docs/open-meteo-monitoring.md.
-        run: bash scripts/ci/geen-live-openmeteo-isolatie.sh
+        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). NODE_OPTIONS in de env van
+        # deze job laadt scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht (blokkeert en legt vast);
+        # deze stap zet alleen het logpad. De laatste stap van deze job (scripts/ci/geen-live-openmeteo-controle.js)
+        # beoordeelt het log; zie docs/open-meteo-monitoring.md.
+        run: echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22

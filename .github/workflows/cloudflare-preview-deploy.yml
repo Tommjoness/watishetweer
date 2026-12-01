@@ -34,27 +34,6 @@ on:
 permissions:
   contents: read
 
-env:
-  # Open-Meteo-hosts die de testjobs met PR-code via /etc/hosts blokkeren (stap "Bewaker tegen live Open-Meteo").
-  # Moet gelijk zijn aan scripts/ci/open-meteo-hosts.txt (afgedwongen door scripts/ci/geen-live-openmeteo.test.js).
-  OPEN_METEO_HOSTS: >-
-    open-meteo.com
-    www.open-meteo.com
-    api.open-meteo.com
-    air-quality-api.open-meteo.com
-    geocoding-api.open-meteo.com
-    historical-forecast-api.open-meteo.com
-    customer-api.open-meteo.com
-    archive-api.open-meteo.com
-    marine-api.open-meteo.com
-    flood-api.open-meteo.com
-    ensemble-api.open-meteo.com
-    seasonal-api.open-meteo.com
-    climate-api.open-meteo.com
-    satellite-api.open-meteo.com
-    previous-runs-api.open-meteo.com
-    single-runs-api.open-meteo.com
-
 concurrency:
   group: watishetweer-cloudflare-preview-deploy-${{ github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.id }}
   cancel-in-progress: true
@@ -240,30 +219,13 @@ jobs:
           persist-credentials: false
 
       - name: Bewaker tegen live Open-Meteo
-        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Twee onafhankelijke lagen:
-        # NODE_OPTIONS in de env van deze job laadt scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht
-        # (blokkeert en legt vast), en deze stap laat de Open-Meteo-hosts via /etc/hosts naar 0.0.0.0 wijzen.
-        # De laatste stap van deze job (scripts/ci/geen-live-openmeteo-controle.js) beoordeelt het log; zie
-        # docs/open-meteo-monitoring.md.
-        # Deze workflow draait altijd in de versie van main, met de scripts van de PR. De hostisolatie staat
-        # daarom hier (vertrouwde kant) en gebruikt geen PR-bestand: zo werkt zij voor PR's met de oude én de
-        # nieuwe bewakerscripts. Hostlijst: OPEN_METEO_HOSTS bovenaan; gelijk aan scripts/ci/open-meteo-hosts.txt.
-        shell: bash
-        run: |
-          set -euo pipefail
-          [ -n "${OPEN_METEO_HOSTS:-}" ] || { echo "::error::Geen Open-Meteo-hostlijst in de workflow"; exit 1; }
-          sudo_cmd=""
-          if [ "$(id -u)" -ne 0 ]; then sudo_cmd="sudo -n"; fi
-          for h in $OPEN_METEO_HOSTS; do printf '0.0.0.0 %s\n:: %s\n' "$h" "$h"; done | $sudo_cmd tee -a /etc/hosts >/dev/null
-          for h in $OPEN_METEO_HOSTS; do
-            adressen=$(getent ahosts "$h" | awk '{print $1}' | sort -u | tr '\n' ' ')
-            [ -n "$adressen" ] || { echo "::error::$h resolvet niet naar 0.0.0.0"; exit 1; }
-            for a in $adressen; do
-              case "$a" in 0.0.0.0|::) ;; *) echo "::error::$h resolvet naar $a in plaats van 0.0.0.0/::"; exit 1;; esac
-            done
-          done
-          echo "Open-Meteo-hosts geïsoleerd: $(echo $OPEN_METEO_HOSTS | wc -w) hosts wijzen naar 0.0.0.0/::"
-          echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
+        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). NODE_OPTIONS in de env van
+        # deze job laadt scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht (blokkeert en legt vast);
+        # deze stap zet alleen het logpad. De laatste stap van deze job (scripts/ci/geen-live-openmeteo-controle.js)
+        # beoordeelt het log; zie docs/open-meteo-monitoring.md.
+        # Deze workflow draait altijd in de versie van main, met de scripts van de PR: deze stap voert
+        # daarom geen PR-bestand uit.
+        run: echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
       - name: Setup Node
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
@@ -369,30 +331,13 @@ jobs:
           persist-credentials: false
 
       - name: Bewaker tegen live Open-Meteo
-        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Twee onafhankelijke lagen:
-        # NODE_OPTIONS in de env van deze job laadt scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht
-        # (blokkeert en legt vast), en deze stap laat de Open-Meteo-hosts via /etc/hosts naar 0.0.0.0 wijzen.
-        # De laatste stap van deze job (scripts/ci/geen-live-openmeteo-controle.js) beoordeelt het log; zie
-        # docs/open-meteo-monitoring.md.
-        # Deze workflow draait altijd in de versie van main, met de scripts van de PR. De hostisolatie staat
-        # daarom hier (vertrouwde kant) en gebruikt geen PR-bestand: zo werkt zij voor PR's met de oude én de
-        # nieuwe bewakerscripts. Hostlijst: OPEN_METEO_HOSTS bovenaan; gelijk aan scripts/ci/open-meteo-hosts.txt.
-        shell: bash
-        run: |
-          set -euo pipefail
-          [ -n "${OPEN_METEO_HOSTS:-}" ] || { echo "::error::Geen Open-Meteo-hostlijst in de workflow"; exit 1; }
-          sudo_cmd=""
-          if [ "$(id -u)" -ne 0 ]; then sudo_cmd="sudo -n"; fi
-          for h in $OPEN_METEO_HOSTS; do printf '0.0.0.0 %s\n:: %s\n' "$h" "$h"; done | $sudo_cmd tee -a /etc/hosts >/dev/null
-          for h in $OPEN_METEO_HOSTS; do
-            adressen=$(getent ahosts "$h" | awk '{print $1}' | sort -u | tr '\n' ' ')
-            [ -n "$adressen" ] || { echo "::error::$h resolvet niet naar 0.0.0.0"; exit 1; }
-            for a in $adressen; do
-              case "$a" in 0.0.0.0|::) ;; *) echo "::error::$h resolvet naar $a in plaats van 0.0.0.0/::"; exit 1;; esac
-            done
-          done
-          echo "Open-Meteo-hosts geïsoleerd: $(echo $OPEN_METEO_HOSTS | wc -w) hosts wijzen naar 0.0.0.0/::"
-          echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
+        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). NODE_OPTIONS in de env van
+        # deze job laadt scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht (blokkeert en legt vast);
+        # deze stap zet alleen het logpad. De laatste stap van deze job (scripts/ci/geen-live-openmeteo-controle.js)
+        # beoordeelt het log; zie docs/open-meteo-monitoring.md.
+        # Deze workflow draait altijd in de versie van main, met de scripts van de PR: deze stap voert
+        # daarom geen PR-bestand uit.
+        run: echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
       - name: Setup Node
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
@@ -465,30 +410,13 @@ jobs:
           ref: ${{ env.SOURCE_SHA }}
           persist-credentials: false
       - name: Bewaker tegen live Open-Meteo
-        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Twee onafhankelijke lagen:
-        # NODE_OPTIONS in de env van deze job laadt scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht
-        # (blokkeert en legt vast), en deze stap laat de Open-Meteo-hosts via /etc/hosts naar 0.0.0.0 wijzen.
-        # De laatste stap van deze job (scripts/ci/geen-live-openmeteo-controle.js) beoordeelt het log; zie
-        # docs/open-meteo-monitoring.md.
-        # Deze workflow draait altijd in de versie van main, met de scripts van de PR. De hostisolatie staat
-        # daarom hier (vertrouwde kant) en gebruikt geen PR-bestand: zo werkt zij voor PR's met de oude én de
-        # nieuwe bewakerscripts. Hostlijst: OPEN_METEO_HOSTS bovenaan; gelijk aan scripts/ci/open-meteo-hosts.txt.
-        shell: bash
-        run: |
-          set -euo pipefail
-          [ -n "${OPEN_METEO_HOSTS:-}" ] || { echo "::error::Geen Open-Meteo-hostlijst in de workflow"; exit 1; }
-          sudo_cmd=""
-          if [ "$(id -u)" -ne 0 ]; then sudo_cmd="sudo -n"; fi
-          for h in $OPEN_METEO_HOSTS; do printf '0.0.0.0 %s\n:: %s\n' "$h" "$h"; done | $sudo_cmd tee -a /etc/hosts >/dev/null
-          for h in $OPEN_METEO_HOSTS; do
-            adressen=$(getent ahosts "$h" | awk '{print $1}' | sort -u | tr '\n' ' ')
-            [ -n "$adressen" ] || { echo "::error::$h resolvet niet naar 0.0.0.0"; exit 1; }
-            for a in $adressen; do
-              case "$a" in 0.0.0.0|::) ;; *) echo "::error::$h resolvet naar $a in plaats van 0.0.0.0/::"; exit 1;; esac
-            done
-          done
-          echo "Open-Meteo-hosts geïsoleerd: $(echo $OPEN_METEO_HOSTS | wc -w) hosts wijzen naar 0.0.0.0/::"
-          echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
+        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). NODE_OPTIONS in de env van
+        # deze job laadt scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht (blokkeert en legt vast);
+        # deze stap zet alleen het logpad. De laatste stap van deze job (scripts/ci/geen-live-openmeteo-controle.js)
+        # beoordeelt het log; zie docs/open-meteo-monitoring.md.
+        # Deze workflow draait altijd in de versie van main, met de scripts van de PR: deze stap voert
+        # daarom geen PR-bestand uit.
+        run: echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
