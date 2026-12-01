@@ -30,21 +30,29 @@ jobs:
       options: --ipc=host
     # npm test duurde 41-45 minuten op GitHub-runners, op 4 november 53,5 minuten; twee runs op de nieuwere keten (4 november) werden na circa 59,5 minuten door de limiet van 60 minuten geannuleerd zonder falende test. 75 geeft marge zonder tests of kwaliteitsgates te wijzigen.
     timeout-minutes: 75
+    env:
+      # Bewaker tegen live Open-Meteo in iedere Node-opdracht van deze job. Niet via $GITHUB_ENV: GitHub weigert
+      # NODE_OPTIONS daar. Stappen met een eigen NODE_OPTIONS zetten de bewaker zelf vooraan.
+      NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        env:
+          # Het bewakerbestand bestaat vóór de checkout nog niet.
+          NODE_OPTIONS: ""
       - name: Bewaker tegen live Open-Meteo
-        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Iedere Node-opdracht
-        # hierna laadt scripts/ci/geen-live-openmeteo.cjs: Open-Meteo is onbereikbaar en elke poging wordt
-        # vastgelegd; de laatste stap van deze job faalt als er één is.
-        run: |
-          echo "NODE_OPTIONS=--require $GITHUB_WORKSPACE/scripts/ci/geen-live-openmeteo.cjs" >> "$GITHUB_ENV"
-          echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
+        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). NODE_OPTIONS in de env van
+        # deze job laadt scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht (blokkeert en legt vast);
+        # deze stap zet alleen het logpad. De laatste stap van deze job (scripts/ci/geen-live-openmeteo-controle.js)
+        # beoordeelt het log; zie docs/open-meteo-monitoring.md.
+        run: echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
       - name: Installeer Playwright-pakket
+        id: bewaakt_01
         run: npm ci --ignore-scripts
       - name: Koppel Chromium voor directe browsertests
+        id: bewaakt_02
         run: |
           CHROME_PATH="$(node -e "process.stdout.write(require('playwright').chromium.executablePath())")"
           test -x "$CHROME_PATH"
@@ -52,12 +60,16 @@ jobs:
           test -x /usr/local/bin/google-chrome
           echo "CHROME_PATH=$CHROME_PATH" >> "$GITHUB_ENV"
       - name: Pure en buildregressies
+        id: bewaakt_03
         run: npm test
       - name: Mobiele cold-load CLS-budget op finale postbuild-artifact
+        id: bewaakt_04
         run: node browser-mobile-cls-budget.test.js
       - name: Officiële waarschuwingen - statusovergangen, statusregel en aanraakvlakken
+        id: bewaakt_05
         run: node scripts/waarschuwing-status-browser.test.js
       - name: Staff-audit interacties in Chromium en WebKit
+        id: bewaakt_06
         shell: bash
         run: |
           set +e
@@ -73,6 +85,8 @@ jobs:
   # Job B: npm run build en alle afzonderlijke browsercontroles.
       - name: Controle geen live Open-Meteo
         if: always()
+        env:
+          GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
         run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js
   checkpoint-browsers:
     name: checkpoint-browsers
@@ -81,21 +95,29 @@ jobs:
       image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
       options: --ipc=host
     timeout-minutes: 45
+    env:
+      # Bewaker tegen live Open-Meteo in iedere Node-opdracht van deze job. Niet via $GITHUB_ENV: GitHub weigert
+      # NODE_OPTIONS daar. Stappen met een eigen NODE_OPTIONS zetten de bewaker zelf vooraan.
+      NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        env:
+          # Het bewakerbestand bestaat vóór de checkout nog niet.
+          NODE_OPTIONS: ""
       - name: Bewaker tegen live Open-Meteo
-        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Iedere Node-opdracht
-        # hierna laadt scripts/ci/geen-live-openmeteo.cjs: Open-Meteo is onbereikbaar en elke poging wordt
-        # vastgelegd; de laatste stap van deze job faalt als er één is.
-        run: |
-          echo "NODE_OPTIONS=--require $GITHUB_WORKSPACE/scripts/ci/geen-live-openmeteo.cjs" >> "$GITHUB_ENV"
-          echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
+        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). NODE_OPTIONS in de env van
+        # deze job laadt scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht (blokkeert en legt vast);
+        # deze stap zet alleen het logpad. De laatste stap van deze job (scripts/ci/geen-live-openmeteo-controle.js)
+        # beoordeelt het log; zie docs/open-meteo-monitoring.md.
+        run: echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
       - name: Installeer Playwright-pakket
+        id: bewaakt_01
         run: npm ci --ignore-scripts
       - name: Koppel Chromium voor directe browsertests
+        id: bewaakt_02
         run: |
           CHROME_PATH="$(node -e "process.stdout.write(require('playwright').chromium.executablePath())")"
           test -x "$CHROME_PATH"
@@ -103,8 +125,10 @@ jobs:
           test -x /usr/local/bin/google-chrome
           echo "CHROME_PATH=$CHROME_PATH" >> "$GITHUB_ENV"
       - name: Bouw definitieve artifact
+        id: bewaakt_03
         run: npm run build
       - name: SEO-plaatsroutes in Chromium en WebKit
+        id: bewaakt_04
         shell: bash
         run: |
           set +e
@@ -117,10 +141,13 @@ jobs:
             exit "$code"
           fi
       - name: Seizoenspagina witte kerst in Chromium en WebKit
+        id: bewaakt_05
         run: node scripts/seizoenspagina-browser.test.js
       - name: Seizoenspagina oud en nieuw in Chromium en WebKit
+        id: bewaakt_06
         run: node scripts/seizoenspagina-oudnieuw-browser.test.js
       - name: Accessibility-landmark en mobiele footerdoelen in Chromium en WebKit
+        id: bewaakt_07
         shell: bash
         run: |
           set +e
@@ -133,8 +160,10 @@ jobs:
             exit "$code"
           fi
       - name: Consent-UX en privacyveilige taakmeting in Chromium en WebKit
+        id: bewaakt_08
         run: node browser-analytics-consent.test.js
       - name: Officiële waarschuwingstatus in Chromium en WebKit
+        id: bewaakt_09
         shell: bash
         run: |
           set +e
@@ -147,32 +176,46 @@ jobs:
             exit "$code"
           fi
       - name: Finale 27-punten artifactcontrole
+        id: bewaakt_10
         run: node scripts/verify-final-27.js
       - name: Pooldag en poolnacht in Chromium en WebKit
+        id: bewaakt_11
         run: node browser-polar-solar.test.js
       - name: Weergave en favicon in Chromium en WebKit
+        id: bewaakt_12
         run: node browser-ui-shell-playwright.test.js
       - name: Subpaginathema in Chromium en WebKit
+        id: bewaakt_13
         run: node browser-theme-subpage.test.js
       - name: Tijdzones en fallback in Chromium en WebKit
+        id: bewaakt_14
         run: node browser-timezone-hardening.test.js
       - name: Cold-load browser-performancebudget
+        id: bewaakt_15
         run: node browser-performance-budget.test.js
       - name: Checkpoint 25% in Chromium en WebKit
+        id: bewaakt_16
         run: node browser-q1-checkpoint.test.js
       - name: Checkpoint 50% in Chromium en WebKit
+        id: bewaakt_17
         run: node browser-q2-checkpoint.test.js
       - name: Mobiele UV-presentatie op 360 en 390 px in Chromium en WebKit
+        id: bewaakt_18
         run: node browser-mobile-uv-presentation.test.js
       - name: Mobiele horizontale overflow op 320, 375, 390 en 430 px
+        id: bewaakt_19
         run: node browser-mobile-overflow.test.js
       - name: Checkpoint 75% in Chromium en WebKit
+        id: bewaakt_20
         run: node browser-q3-checkpoint.test.js
       - name: Consumentencijfers zonder slashed zero in Chromium en WebKit
+        id: bewaakt_21
         run: node browser-consumer-numerals.test.js
       - name: Checkpoint 100% in Chromium en WebKit
+        id: bewaakt_22
         run: node browser-q4-checkpoint.test.js
       - name: Zichtbare neerslagwaarheid in Chromium en WebKit
+        id: bewaakt_23
         shell: bash
         run: |
           set +e
@@ -185,6 +228,7 @@ jobs:
             exit "$code"
           fi
       - name: Regenperioden, hover en uitlijning in Chromium en WebKit
+        id: bewaakt_24
         shell: bash
         run: |
           set +e
@@ -197,10 +241,13 @@ jobs:
             exit "$code"
           fi
       - name: Regenperioden exact per tijdvak in Chromium en WebKit
+        id: bewaakt_25
         run: node browser-rain-period-details.test.js
       - name: Regendatumlabels in Chromium en WebKit
+        id: bewaakt_26
         run: node browser-rain-date-labels.test.js
       - name: Serviceworker upgrade en offline in Chromium
+        id: bewaakt_27
         shell: bash
         run: |
           set +e
@@ -216,6 +263,8 @@ jobs:
   # Samenvattende, verplichte check. Geen checkout of container nodig.
       - name: Controle geen live Open-Meteo
         if: always()
+        env:
+          GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
         run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js
   checkpoint:
     name: checkpoint
