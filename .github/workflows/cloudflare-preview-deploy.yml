@@ -203,7 +203,7 @@ jobs:
     env:
       # Bewaker tegen live Open-Meteo in iedere Node-opdracht van deze job. Niet via $GITHUB_ENV: GitHub weigert
       # NODE_OPTIONS daar. Stappen met een eigen NODE_OPTIONS zetten de bewaker zelf vooraan.
-      NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
+      NODE_OPTIONS: --require=./.vertrouwd/scripts/ci/geen-live-openmeteo.cjs
       SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
       PREVIEW_ROOT: ${{ needs.preview.outputs.preview_url }}
       CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_PREVIEW_CLIENT_ID }}
@@ -218,14 +218,44 @@ jobs:
           ref: ${{ env.SOURCE_SHA }}
           persist-credentials: false
 
+      - name: Vertrouwde bewaker uit main
+        # Deze workflow draait altijd in de versie van main (workflow_run), met de PR-code in de werkmap. Bewaker, canarie en
+        # controle komen daarom niet uit de PR maar uit main (github.sha = de main-head bij de trigger), in .vertrouwd.
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        env:
+          NODE_OPTIONS: ""
+        with:
+          ref: ${{ github.sha }}
+          path: .vertrouwd
+          sparse-checkout: |
+            scripts/ci/geen-live-openmeteo.cjs
+            scripts/ci/geen-live-openmeteo-log.cjs
+            scripts/ci/geen-live-openmeteo-controle.js
+            scripts/ci/geen-live-openmeteo-canarie.cjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
       - name: Bewaker tegen live Open-Meteo
-        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). NODE_OPTIONS in de env van
-        # deze job laadt scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht (blokkeert en legt vast);
-        # deze stap zet alleen het logpad. De laatste stap van deze job (scripts/ci/geen-live-openmeteo-controle.js)
-        # beoordeelt het log; zie docs/open-meteo-monitoring.md.
-        # Deze workflow draait altijd in de versie van main, met de scripts van de PR: deze stap voert
-        # daarom geen PR-bestand uit.
-        run: echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
+        # Vertrouwde stap (tekst uit main, voert geen PR-bestand uit) vóór de eerste stap met PR-code: bewijst dat
+        # .vertrouwd exact github.sha van main is, legt de SHA-256 van de vertrouwde bestanden vast als step output (iedere
+        # bewaakte stap controleert die vóór gebruik), zet logpad en nonce, en doet een heuristische voorscan van de PR op
+        # het uitschakelen van NODE_OPTIONS (restpunt R3: geen garantie tegen opzettelijke manipulatie).
+        id: bewaker_start
+        shell: bash
+        env:
+          VERTROUWDE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(git -C .vertrouwd rev-parse HEAD)" = "$VERTROUWDE_SHA"
+          for f in geen-live-openmeteo.cjs geen-live-openmeteo-log.cjs geen-live-openmeteo-controle.js geen-live-openmeteo-canarie.cjs; do test -f ".vertrouwd/scripts/ci/$f"; done
+          if grep -nE '"[^"]+"[[:space:]]*:[[:space:]]*"[^"]*NODE_OPTIONS' package.json; then echo "::error::package.json-script zet NODE_OPTIONS"; exit 1; fi
+          if grep -rnE --include='*.js' --include='*.cjs' --include='*.mjs' --exclude-dir=node_modules --exclude-dir=.vertrouwd --exclude-dir=.git -e 'delete[[:space:]]+process\.env\.NODE_OPTIONS' -e 'process\.env\.NODE_OPTIONS[[:space:]]*=[^=]' .; then echo "::error::PR-code wist of overschrijft NODE_OPTIONS"; exit 1; fi
+          nonce="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          start="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          sha="$(sha256sum .vertrouwd/scripts/ci/geen-live-openmeteo.cjs | cut -d' ' -f1)"
+          { echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl"; echo "GEEN_LIVE_OPENMETEO_NONCE=$nonce"; } >> "$GITHUB_ENV"
+          { echo "nonce=$nonce"; echo "start=$start"; echo "sha256=$sha"; echo "lijst<<EINDE_LIJST"; sha256sum .vertrouwd/scripts/ci/geen-live-openmeteo*; echo "EINDE_LIJST"; } >> "$GITHUB_OUTPUT"
       - name: Setup Node
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
@@ -233,15 +263,21 @@ jobs:
 
       - name: Installeer Playwright
         id: bewaakt_01
-        run: npm ci --ignore-scripts
+        shell: bash
+        run: |
+          printf '%s\n' "${{ steps.bewaker_start.outputs.lijst }}" | sha256sum -c --quiet -
+          npm ci --ignore-scripts
 
       - name: Echte responsive preview met bewaarde screenshots
         id: bewaakt_02
         env:
           PREVIEW_ROOT: ${{ env.PREVIEW_ROOT }}
           EXPECTED_SHA: ${{ env.SOURCE_SHA }}
-          NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs --require=./scripts/cloudflare-access-preload.cjs
-        run: node scripts/preview-responsive-visual-browser.js
+          NODE_OPTIONS: --require=./.vertrouwd/scripts/ci/geen-live-openmeteo.cjs --require=./scripts/cloudflare-access-preload.cjs
+        shell: bash
+        run: |
+          printf '%s\n' "${{ steps.bewaker_start.outputs.lijst }}" | sha256sum -c --quiet -
+          node scripts/preview-responsive-visual-browser.js
 
       - name: Bewaar responsive screenshotbewijs
         if: always()
@@ -260,8 +296,11 @@ jobs:
           # Zonder providersleutel in het previewproject: 503-contract en gecontroleerde geen-data-toestand, geen live
           # Visual Crossing-bewijs (zie scripts/ci/preview-providermodus.js). Het live bewijs blijft in de releasekandidaat.
           PREVIEW_PROVIDERMODUS: geen-sleutel
-          NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs --require=./scripts/cloudflare-access-preload.cjs
-        run: node scripts/weatherapi-live-fallback-browser.js
+          NODE_OPTIONS: --require=./.vertrouwd/scripts/ci/geen-live-openmeteo.cjs --require=./scripts/cloudflare-access-preload.cjs
+        shell: bash
+        run: |
+          printf '%s\n' "${{ steps.bewaker_start.outputs.lijst }}" | sha256sum -c --quiet -
+          node scripts/weatherapi-live-fallback-browser.js
 
       - name: Wereldwijde preview in mobiel en desktop
         id: bewaakt_04
@@ -270,8 +309,11 @@ jobs:
           EXPECTED_SHA: ${{ env.SOURCE_SHA }}
           WORLDWIDE_SOURCE_PACING_MS: 5000
           WORLDWIDE_SOURCE_RETRY_BACKOFF_MS: 5000
-          NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs --require=./scripts/cloudflare-access-preload.cjs
-        run: node scripts/run-production-worldwide-browser.js
+          NODE_OPTIONS: --require=./.vertrouwd/scripts/ci/geen-live-openmeteo.cjs --require=./scripts/cloudflare-access-preload.cjs
+        shell: bash
+        run: |
+          printf '%s\n' "${{ steps.bewaker_start.outputs.lijst }}" | sha256sum -c --quiet -
+          node scripts/run-production-worldwide-browser.js
 
       - name: Finale locatie- en cold-loadacceptatie op deployed preview
         id: bewaakt_05
@@ -286,8 +328,11 @@ jobs:
           HISTORY_SOURCE_INITIAL_COOLDOWN_MS: 30000
           HISTORY_SOURCE_PACING_MS: 15000
           HISTORY_SOURCE_RETRY_BACKOFF_MS: 10000
-          NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs --require=./scripts/cloudflare-access-preload.cjs
-        run: node scripts/run-production-pre-sale-acceptance-browser.js
+          NODE_OPTIONS: --require=./.vertrouwd/scripts/ci/geen-live-openmeteo.cjs --require=./scripts/cloudflare-access-preload.cjs
+        shell: bash
+        run: |
+          printf '%s\n' "${{ steps.bewaker_start.outputs.lijst }}" | sha256sum -c --quiet -
+          node scripts/run-production-pre-sale-acceptance-browser.js
       - name: Netwerkdiagnostiek bij mislukking
         id: bewaakt_06
         if: failure()
@@ -295,13 +340,30 @@ jobs:
         timeout-minutes: 2
         env:
           NETWERK_ROOT: ${{ env.PREVIEW_ROOT }}
-          NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs --require=./scripts/cloudflare-access-preload.cjs
-        run: node scripts/netwerkdiagnostiek.js
+          NODE_OPTIONS: --require=./.vertrouwd/scripts/ci/geen-live-openmeteo.cjs --require=./scripts/cloudflare-access-preload.cjs
+        shell: bash
+        run: |
+          printf '%s\n' "${{ steps.bewaker_start.outputs.lijst }}" | sha256sum -c --quiet -
+          node scripts/netwerkdiagnostiek.js
+      - name: Canarie geen live Open-Meteo
+        # Bewijst met de sentinel canarie.open-meteo.invalid (nooit providerverkeer) dat de bewaker hier werkt.
+        id: bewaakt_canarie
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          printf '%s\n' "${{ steps.bewaker_start.outputs.lijst }}" | sha256sum -c --quiet -
+          node ./.vertrouwd/scripts/ci/geen-live-openmeteo-canarie.cjs --browsers chromium,webkit
       - name: Controle geen live Open-Meteo
         if: always()
         env:
           GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
-        run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js
+          GEEN_LIVE_OPENMETEO_VERWACHT_NONCE: ${{ steps.bewaker_start.outputs.nonce }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_START: ${{ steps.bewaker_start.outputs.start }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_SHA256: ${{ steps.bewaker_start.outputs.sha256 }}
+        shell: bash
+        run: |
+          printf '%s\n' "${{ steps.bewaker_start.outputs.lijst }}" | sha256sum -c --quiet -
+          NODE_OPTIONS= node ./.vertrouwd/scripts/ci/geen-live-openmeteo-controle.js "${{ runner.temp }}/geen-live-openmeteo.jsonl"
 
   preview-release-navigation:
     needs: preview
@@ -315,7 +377,7 @@ jobs:
     env:
       # Bewaker tegen live Open-Meteo in iedere Node-opdracht van deze job. Niet via $GITHUB_ENV: GitHub weigert
       # NODE_OPTIONS daar. Stappen met een eigen NODE_OPTIONS zetten de bewaker zelf vooraan.
-      NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
+      NODE_OPTIONS: --require=./.vertrouwd/scripts/ci/geen-live-openmeteo.cjs
       SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
       PREVIEW_ROOT: ${{ needs.preview.outputs.preview_url }}
       CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_PREVIEW_CLIENT_ID }}
@@ -330,14 +392,44 @@ jobs:
           ref: ${{ env.SOURCE_SHA }}
           persist-credentials: false
 
+      - name: Vertrouwde bewaker uit main
+        # Deze workflow draait altijd in de versie van main (workflow_run), met de PR-code in de werkmap. Bewaker, canarie en
+        # controle komen daarom niet uit de PR maar uit main (github.sha = de main-head bij de trigger), in .vertrouwd.
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        env:
+          NODE_OPTIONS: ""
+        with:
+          ref: ${{ github.sha }}
+          path: .vertrouwd
+          sparse-checkout: |
+            scripts/ci/geen-live-openmeteo.cjs
+            scripts/ci/geen-live-openmeteo-log.cjs
+            scripts/ci/geen-live-openmeteo-controle.js
+            scripts/ci/geen-live-openmeteo-canarie.cjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
       - name: Bewaker tegen live Open-Meteo
-        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). NODE_OPTIONS in de env van
-        # deze job laadt scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht (blokkeert en legt vast);
-        # deze stap zet alleen het logpad. De laatste stap van deze job (scripts/ci/geen-live-openmeteo-controle.js)
-        # beoordeelt het log; zie docs/open-meteo-monitoring.md.
-        # Deze workflow draait altijd in de versie van main, met de scripts van de PR: deze stap voert
-        # daarom geen PR-bestand uit.
-        run: echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
+        # Vertrouwde stap (tekst uit main, voert geen PR-bestand uit) vóór de eerste stap met PR-code: bewijst dat
+        # .vertrouwd exact github.sha van main is, legt de SHA-256 van de vertrouwde bestanden vast als step output (iedere
+        # bewaakte stap controleert die vóór gebruik), zet logpad en nonce, en doet een heuristische voorscan van de PR op
+        # het uitschakelen van NODE_OPTIONS (restpunt R3: geen garantie tegen opzettelijke manipulatie).
+        id: bewaker_start
+        shell: bash
+        env:
+          VERTROUWDE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(git -C .vertrouwd rev-parse HEAD)" = "$VERTROUWDE_SHA"
+          for f in geen-live-openmeteo.cjs geen-live-openmeteo-log.cjs geen-live-openmeteo-controle.js geen-live-openmeteo-canarie.cjs; do test -f ".vertrouwd/scripts/ci/$f"; done
+          if grep -nE '"[^"]+"[[:space:]]*:[[:space:]]*"[^"]*NODE_OPTIONS' package.json; then echo "::error::package.json-script zet NODE_OPTIONS"; exit 1; fi
+          if grep -rnE --include='*.js' --include='*.cjs' --include='*.mjs' --exclude-dir=node_modules --exclude-dir=.vertrouwd --exclude-dir=.git -e 'delete[[:space:]]+process\.env\.NODE_OPTIONS' -e 'process\.env\.NODE_OPTIONS[[:space:]]*=[^=]' .; then echo "::error::PR-code wist of overschrijft NODE_OPTIONS"; exit 1; fi
+          nonce="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          start="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          sha="$(sha256sum .vertrouwd/scripts/ci/geen-live-openmeteo.cjs | cut -d' ' -f1)"
+          { echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl"; echo "GEEN_LIVE_OPENMETEO_NONCE=$nonce"; } >> "$GITHUB_ENV"
+          { echo "nonce=$nonce"; echo "start=$start"; echo "sha256=$sha"; echo "lijst<<EINDE_LIJST"; sha256sum .vertrouwd/scripts/ci/geen-live-openmeteo*; echo "EINDE_LIJST"; } >> "$GITHUB_OUTPUT"
       - name: Setup Node
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
@@ -345,7 +437,10 @@ jobs:
 
       - name: Installeer Chromium-driver
         id: bewaakt_01
-        run: npm ci --ignore-scripts
+        shell: bash
+        run: |
+          printf '%s\n' "${{ steps.bewaker_start.outputs.lijst }}" | sha256sum -c --quiet -
+          npm ci --ignore-scripts
 
       - name: Installeer native browserreload-driver (vastgepind, zonder pakketserver)
         # Twee officiële Ubuntu 24.04-pakketten uit de repository in plaats van apt-get (scripts/ci/native-reload-driver/README.md).
@@ -367,8 +462,11 @@ jobs:
           EXPECTED_SHA: ${{ env.SOURCE_SHA }}
           HEADLESS: "false"
           NATIVE_BROWSER_RELOAD: "true"
-          NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs --require=./scripts/cloudflare-access-preload.cjs
-        run: xvfb-run --auto-servernum node scripts/production-release-recovery-navigation.js
+          NODE_OPTIONS: --require=./.vertrouwd/scripts/ci/geen-live-openmeteo.cjs --require=./scripts/cloudflare-access-preload.cjs
+        shell: bash
+        run: |
+          printf '%s\n' "${{ steps.bewaker_start.outputs.lijst }}" | sha256sum -c --quiet -
+          xvfb-run --auto-servernum node scripts/production-release-recovery-navigation.js
       - name: Netwerkdiagnostiek bij mislukking
         id: bewaakt_03
         if: failure()
@@ -376,13 +474,30 @@ jobs:
         timeout-minutes: 2
         env:
           NETWERK_ROOT: ${{ env.PREVIEW_ROOT }}
-          NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs --require=./scripts/cloudflare-access-preload.cjs
-        run: node scripts/netwerkdiagnostiek.js
+          NODE_OPTIONS: --require=./.vertrouwd/scripts/ci/geen-live-openmeteo.cjs --require=./scripts/cloudflare-access-preload.cjs
+        shell: bash
+        run: |
+          printf '%s\n' "${{ steps.bewaker_start.outputs.lijst }}" | sha256sum -c --quiet -
+          node scripts/netwerkdiagnostiek.js
+      - name: Canarie geen live Open-Meteo
+        # Bewijst met de sentinel canarie.open-meteo.invalid (nooit providerverkeer) dat de bewaker hier werkt.
+        id: bewaakt_canarie
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          printf '%s\n' "${{ steps.bewaker_start.outputs.lijst }}" | sha256sum -c --quiet -
+          node ./.vertrouwd/scripts/ci/geen-live-openmeteo-canarie.cjs --browsers chromium,webkit
       - name: Controle geen live Open-Meteo
         if: always()
         env:
           GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
-        run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js
+          GEEN_LIVE_OPENMETEO_VERWACHT_NONCE: ${{ steps.bewaker_start.outputs.nonce }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_START: ${{ steps.bewaker_start.outputs.start }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_SHA256: ${{ steps.bewaker_start.outputs.sha256 }}
+        shell: bash
+        run: |
+          printf '%s\n' "${{ steps.bewaker_start.outputs.lijst }}" | sha256sum -c --quiet -
+          NODE_OPTIONS= node ./.vertrouwd/scripts/ci/geen-live-openmeteo-controle.js "${{ runner.temp }}/geen-live-openmeteo.jsonl"
 
   preview-cwv:
     needs: preview
@@ -396,7 +511,7 @@ jobs:
     env:
       # Bewaker tegen live Open-Meteo in iedere Node-opdracht van deze job. Niet via $GITHUB_ENV: GitHub weigert
       # NODE_OPTIONS daar. Stappen met een eigen NODE_OPTIONS zetten de bewaker zelf vooraan.
-      NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
+      NODE_OPTIONS: --require=./.vertrouwd/scripts/ci/geen-live-openmeteo.cjs
       SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
       CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_PREVIEW_CLIENT_ID }}
       CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_PREVIEW_CLIENT_SECRET }}
@@ -409,26 +524,62 @@ jobs:
         with:
           ref: ${{ env.SOURCE_SHA }}
           persist-credentials: false
+      - name: Vertrouwde bewaker uit main
+        # Deze workflow draait altijd in de versie van main (workflow_run), met de PR-code in de werkmap. Bewaker, canarie en
+        # controle komen daarom niet uit de PR maar uit main (github.sha = de main-head bij de trigger), in .vertrouwd.
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        env:
+          NODE_OPTIONS: ""
+        with:
+          ref: ${{ github.sha }}
+          path: .vertrouwd
+          sparse-checkout: |
+            scripts/ci/geen-live-openmeteo.cjs
+            scripts/ci/geen-live-openmeteo-log.cjs
+            scripts/ci/geen-live-openmeteo-controle.js
+            scripts/ci/geen-live-openmeteo-canarie.cjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
       - name: Bewaker tegen live Open-Meteo
-        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). NODE_OPTIONS in de env van
-        # deze job laadt scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht (blokkeert en legt vast);
-        # deze stap zet alleen het logpad. De laatste stap van deze job (scripts/ci/geen-live-openmeteo-controle.js)
-        # beoordeelt het log; zie docs/open-meteo-monitoring.md.
-        # Deze workflow draait altijd in de versie van main, met de scripts van de PR: deze stap voert
-        # daarom geen PR-bestand uit.
-        run: echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
+        # Vertrouwde stap (tekst uit main, voert geen PR-bestand uit) vóór de eerste stap met PR-code: bewijst dat
+        # .vertrouwd exact github.sha van main is, legt de SHA-256 van de vertrouwde bestanden vast als step output (iedere
+        # bewaakte stap controleert die vóór gebruik), zet logpad en nonce, en doet een heuristische voorscan van de PR op
+        # het uitschakelen van NODE_OPTIONS (restpunt R3: geen garantie tegen opzettelijke manipulatie).
+        id: bewaker_start
+        shell: bash
+        env:
+          VERTROUWDE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(git -C .vertrouwd rev-parse HEAD)" = "$VERTROUWDE_SHA"
+          for f in geen-live-openmeteo.cjs geen-live-openmeteo-log.cjs geen-live-openmeteo-controle.js geen-live-openmeteo-canarie.cjs; do test -f ".vertrouwd/scripts/ci/$f"; done
+          if grep -nE '"[^"]+"[[:space:]]*:[[:space:]]*"[^"]*NODE_OPTIONS' package.json; then echo "::error::package.json-script zet NODE_OPTIONS"; exit 1; fi
+          if grep -rnE --include='*.js' --include='*.cjs' --include='*.mjs' --exclude-dir=node_modules --exclude-dir=.vertrouwd --exclude-dir=.git -e 'delete[[:space:]]+process\.env\.NODE_OPTIONS' -e 'process\.env\.NODE_OPTIONS[[:space:]]*=[^=]' .; then echo "::error::PR-code wist of overschrijft NODE_OPTIONS"; exit 1; fi
+          nonce="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          start="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          sha="$(sha256sum .vertrouwd/scripts/ci/geen-live-openmeteo.cjs | cut -d' ' -f1)"
+          { echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl"; echo "GEEN_LIVE_OPENMETEO_NONCE=$nonce"; } >> "$GITHUB_ENV"
+          { echo "nonce=$nonce"; echo "start=$start"; echo "sha256=$sha"; echo "lijst<<EINDE_LIJST"; sha256sum .vertrouwd/scripts/ci/geen-live-openmeteo*; echo "EINDE_LIJST"; } >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
-      - run: npm ci --ignore-scripts
+      - shell: bash
+        run: |
+          printf '%s\n' "${{ steps.bewaker_start.outputs.lijst }}" | sha256sum -c --quiet -
+          npm ci --ignore-scripts
         id: bewaakt_01
       - name: Verifieer route-CLS, desktoplayout en lokale uurwissels op preview
         id: bewaakt_02
         env:
           CWV_ROOT: ${{ needs.preview.outputs.preview_url }}
           EXPECTED_SHA: ${{ env.SOURCE_SHA }}
-          NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs --require=./scripts/cloudflare-access-preload.cjs
-        run: node scripts/cwv-desktop-recovery-browser.js
+          NODE_OPTIONS: --require=./.vertrouwd/scripts/ci/geen-live-openmeteo.cjs --require=./scripts/cloudflare-access-preload.cjs
+        shell: bash
+        run: |
+          printf '%s\n' "${{ steps.bewaker_start.outputs.lijst }}" | sha256sum -c --quiet -
+          node scripts/cwv-desktop-recovery-browser.js
       - name: Netwerkdiagnostiek bij mislukking
         id: bewaakt_03
         if: failure()
@@ -436,8 +587,11 @@ jobs:
         timeout-minutes: 2
         env:
           NETWERK_ROOT: ${{ needs.preview.outputs.preview_url }}
-          NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs --require=./scripts/cloudflare-access-preload.cjs
-        run: node scripts/netwerkdiagnostiek.js
+          NODE_OPTIONS: --require=./.vertrouwd/scripts/ci/geen-live-openmeteo.cjs --require=./scripts/cloudflare-access-preload.cjs
+        shell: bash
+        run: |
+          printf '%s\n' "${{ steps.bewaker_start.outputs.lijst }}" | sha256sum -c --quiet -
+          node scripts/netwerkdiagnostiek.js
       - name: Bewaar deployed CWV-bewijs
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -445,11 +599,25 @@ jobs:
           name: preview-cwv-${{ env.SOURCE_SHA }}
           path: cwv-evidence/
           retention-days: 14
+      - name: Canarie geen live Open-Meteo
+        # Bewijst met de sentinel canarie.open-meteo.invalid (nooit providerverkeer) dat de bewaker hier werkt.
+        id: bewaakt_canarie
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          printf '%s\n' "${{ steps.bewaker_start.outputs.lijst }}" | sha256sum -c --quiet -
+          node ./.vertrouwd/scripts/ci/geen-live-openmeteo-canarie.cjs --browsers chromium,webkit
       - name: Controle geen live Open-Meteo
         if: always()
         env:
           GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
-        run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js
+          GEEN_LIVE_OPENMETEO_VERWACHT_NONCE: ${{ steps.bewaker_start.outputs.nonce }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_START: ${{ steps.bewaker_start.outputs.start }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_SHA256: ${{ steps.bewaker_start.outputs.sha256 }}
+        shell: bash
+        run: |
+          printf '%s\n' "${{ steps.bewaker_start.outputs.lijst }}" | sha256sum -c --quiet -
+          NODE_OPTIONS= node ./.vertrouwd/scripts/ci/geen-live-openmeteo-controle.js "${{ runner.temp }}/geen-live-openmeteo.jsonl"
 
   # Workflow_run-checks horen bij main, niet bij de PR. Deze job zet de uitkomst als
   # commitstatus op de PR-head, zodat de previewresultaten zichtbaar blijven. Een

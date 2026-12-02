@@ -32,11 +32,19 @@ jobs:
           # Het bewakerbestand bestaat vóór de checkout nog niet.
           NODE_OPTIONS: ""
       - name: Bewaker tegen live Open-Meteo
-        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). NODE_OPTIONS in de env van
-        # deze job laadt scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht (blokkeert en legt vast);
-        # deze stap zet alleen het logpad. De laatste stap van deze job (scripts/ci/geen-live-openmeteo-controle.js)
-        # beoordeelt het log; zie docs/open-meteo-monitoring.md.
-        run: echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
+        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). NODE_OPTIONS in de env van de job laadt
+        # scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht (activeringsbewijs, blokkeren, vastleggen). Deze stap
+        # zet het logpad en een nonce per job en legt nonce, starttijd en de SHA-256 van de bewaker vast als step outputs;
+        # de afsluitende controle eist precies die waarden (fail-closed). Zie docs/open-meteo-monitoring.md.
+        id: bewaker_start
+        shell: bash
+        run: |
+          set -euo pipefail
+          nonce="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          start="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          sha="$(sha256sum scripts/ci/geen-live-openmeteo.cjs | cut -d' ' -f1)"
+          { echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl"; echo "GEEN_LIVE_OPENMETEO_NONCE=$nonce"; } >> "$GITHUB_ENV"
+          { echo "nonce=$nonce"; echo "start=$start"; echo "sha256=$sha"; } >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
@@ -65,11 +73,19 @@ jobs:
           RECOVERY_SMOKE_ATTEMPTS: 180
           RECOVERY_SMOKE_POLL_MS: 5000
         run: node scripts/production-release-recovery.js
+      - name: Canarie geen live Open-Meteo
+        # Bewijst met de sentinel canarie.open-meteo.invalid (nooit providerverkeer) dat de bewaker hier werkt.
+        id: bewaakt_canarie
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/geen-live-openmeteo-canarie.cjs
       - name: Controle geen live Open-Meteo
         if: always()
         env:
           GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
-        run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js
+          GEEN_LIVE_OPENMETEO_VERWACHT_NONCE: ${{ steps.bewaker_start.outputs.nonce }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_START: ${{ steps.bewaker_start.outputs.start }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_SHA256: ${{ steps.bewaker_start.outputs.sha256 }}
+        run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js "${{ runner.temp }}/geen-live-openmeteo.jsonl"
 
   browser-production-contract:
     needs: static-production-contract
@@ -88,11 +104,19 @@ jobs:
           # Het bewakerbestand bestaat vóór de checkout nog niet.
           NODE_OPTIONS: ""
       - name: Bewaker tegen live Open-Meteo
-        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). NODE_OPTIONS in de env van
-        # deze job laadt scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht (blokkeert en legt vast);
-        # deze stap zet alleen het logpad. De laatste stap van deze job (scripts/ci/geen-live-openmeteo-controle.js)
-        # beoordeelt het log; zie docs/open-meteo-monitoring.md.
-        run: echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
+        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). NODE_OPTIONS in de env van de job laadt
+        # scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht (activeringsbewijs, blokkeren, vastleggen). Deze stap
+        # zet het logpad en een nonce per job en legt nonce, starttijd en de SHA-256 van de bewaker vast als step outputs;
+        # de afsluitende controle eist precies die waarden (fail-closed). Zie docs/open-meteo-monitoring.md.
+        id: bewaker_start
+        shell: bash
+        run: |
+          set -euo pipefail
+          nonce="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          start="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          sha="$(sha256sum scripts/ci/geen-live-openmeteo.cjs | cut -d' ' -f1)"
+          { echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl"; echo "GEEN_LIVE_OPENMETEO_NONCE=$nonce"; } >> "$GITHUB_ENV"
+          { echo "nonce=$nonce"; echo "start=$start"; echo "sha256=$sha"; } >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
@@ -130,8 +154,16 @@ jobs:
           NAVIGATION_INITIAL_COOLDOWN_MS: 15000
           NAVIGATION_WEATHER_RETRY_BACKOFF_MS: 5000
         run: xvfb-run --auto-servernum node scripts/production-release-recovery-navigation.js
+      - name: Canarie geen live Open-Meteo
+        # Bewijst met de sentinel canarie.open-meteo.invalid (nooit providerverkeer) dat de bewaker hier werkt.
+        id: bewaakt_canarie
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/geen-live-openmeteo-canarie.cjs --browsers chromium,webkit
       - name: Controle geen live Open-Meteo
         if: always()
         env:
           GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
-        run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js
+          GEEN_LIVE_OPENMETEO_VERWACHT_NONCE: ${{ steps.bewaker_start.outputs.nonce }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_START: ${{ steps.bewaker_start.outputs.start }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_SHA256: ${{ steps.bewaker_start.outputs.sha256 }}
+        run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js "${{ runner.temp }}/geen-live-openmeteo.jsonl"

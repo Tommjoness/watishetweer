@@ -1,42 +1,59 @@
 "use strict";
 
-/* Geen live Open-Meteo vanuit CI (P0, 20 november 2026).
+/* Geen live Open-Meteo vanuit CI (P0, 20 november 2026; fase B, december 2026).
 
    Open-Meteo blokkeert en beperkt IP-adressen agressief bij misbruik en vraagt
    uitdrukkelijk om in CI mocktests te gebruiken in plaats van live API-aanroepen
    (Patrick Zippenfenig, ticket #235915). GitHub-runners delen hun IP-adressen.
 
-   Dit bestand wordt via NODE_OPTIONS="--require <pad>/scripts/ci/geen-live-openmeteo.cjs"
-   in iedere Node-opdracht van een CI-job geladen en doet twee dingen:
-   1. Blokkeren. Een verbinding met open-meteo.com of een subdomein lukt niet:
-      - Node: dns.lookup/dns.promises.lookup, globale fetch en http(s).request/get
-        weigeren die hosts (ENOTFOUND), dus ook via undici, retries en reserve-
-        routes binnen het testproces;
-      - Playwright: Chromium start met een resolverregel die *.open-meteo.com niet
-        laat opzoeken, en iedere context krijgt als laagste route een vangnet dat
-        een verzoek naar Open-Meteo afbreekt. Routes van de test zelf gaan voor,
-        dus bestaande fixtures (page.route/context.route met fulfill) werken
-        ongewijzigd; alleen wat anders echt het netwerk op zou gaan, stopt hier.
-   2. Vastleggen. Iedere geblokkeerde poging komt als JSON-regel in het logbestand
-      (GEEN_LIVE_OPENMETEO_LOG, standaard <tmp>/geen-live-openmeteo.jsonl). Een
-      afsluitende stap (node scripts/ci/geen-live-openmeteo-controle.js) laat de job falen
-      zodra er één poging in staat, ook als een test die fout zelf heeft
-      weggevangen. Met GEEN_LIVE_OPENMETEO=streng faalt bovendien het proces zelf.
+   Dit bestand wordt via NODE_OPTIONS="--require=…/scripts/ci/geen-live-openmeteo.cjs" in iedere
+   Node-opdracht van een CI-job geladen (job- of stap-env; GitHub weigert NODE_OPTIONS via $GITHUB_ENV).
+   Het doet drie dingen:
+   1. Activeringsbewijs. Bij het laden schrijft ieder proces één regel {kanaal:"actief"} met versie,
+      SHA-256 van dit bestand, nonce, run, poging, job en stap (GITHUB_ACTION, de `id:` van de stap) in het
+      logbestand (GEEN_LIVE_OPENMETEO_LOG). Kan een regel niet worden geschreven, dan eindigt het proces met
+      exitcode 1 (fail-closed).
+   2. Blokkeren. Een aanvraag naar open-meteo.com of een subdomein (en naar de sentinel *.open-meteo.invalid,
+      gebruikt door de canarie en de tests) bereikt het netwerk niet:
+      - Node: dns.lookup/dns.promises.lookup, dns.resolve…, dns.promises.resolve…, dns.Resolver, globale
+        fetch en http(s).request/get weigeren die hosts (ENOTFOUND). net/tls/http2 lopen via dns.lookup.
+        Kindprocessen (spawn/execFile/fork/exec) zonder deze bewaker in NODE_OPTIONS krijgen hem erbij.
+      - Playwright: Chromium start met een resolverregel (samengevoegd met een bestaande
+        --host-resolver-rules) die deze hosts niet laat opzoeken; iedere context krijgt als laagste route een
+        vangnet dat een verzoek afbreekt; een route van een test die voor deze hosts route.continue() of
+        route.fetch() aanroept, wordt afgebroken in plaats van doorgestuurd. Fixtures (fulfill) werken
+        ongewijzigd. WebSockets naar deze hosts worden vastgelegd.
+      - Bewust NIET: een <link rel=preconnect|dns-prefetch> in WebKit opent DNS en TCP/TLS zonder HTTP-
+        aanvraag (restpunt R1, docs/open-meteo-monitoring.md). Fase B blokkeert dus niet al het
+        Open-Meteo-netwerkverkeer; wel iedere HTTP/API-aanvraag.
+   3. Vastleggen. Iedere geblokkeerde poging komt als JSON-regel in hetzelfde log. De afsluitende stap
+      (geen-live-openmeteo-controle.js) faalt bij één poging en bij ieder ontbrekend, onvolledig, ongeldig
+      of verouderd bewijs (geen-live-openmeteo-log.cjs). Met GEEN_LIVE_OPENMETEO=streng faalt bovendien het
+      proces zelf bij een poging.
 
-   Netwerkdiagnostiek van Open-Meteo hoort niet in CI; echte beschikbaarheid wordt
-   buiten GitHub Actions bewaakt (docs/open-meteo-monitoring.md). */
+   Netwerkdiagnostiek van Open-Meteo hoort niet in CI; echte beschikbaarheid wordt buiten GitHub Actions
+   bewaakt (docs/open-meteo-monitoring.md). */
 
 const fs=require("fs");
 const os=require("os");
 const path=require("path");
+const crypto=require("crypto");
 
-const HOST=/(^|\.)open-meteo\.com\.?$/i;
+const VERSIE="fase-b-1";
+const HOST=/(^|\.)open-meteo\.(com|invalid)\.?$/i;
+const CANARIE_HOST="canarie.open-meteo.invalid";
 const LOG=process.env.GEEN_LIVE_OPENMETEO_LOG||path.join(os.tmpdir(),"geen-live-openmeteo.jsonl");
 const STRENG=process.env.GEEN_LIVE_OPENMETEO==="streng";
-const RESOLVER="--host-resolver-rules=MAP open-meteo.com ~NOTFOUND, MAP *.open-meteo.com ~NOTFOUND";
+const RESOLVER_REGELS="MAP open-meteo.com ~NOTFOUND, MAP *.open-meteo.com ~NOTFOUND, MAP open-meteo.invalid ~NOTFOUND, MAP *.open-meteo.invalid ~NOTFOUND";
+const RESOLVER="--host-resolver-rules="+RESOLVER_REGELS;
 const KENMERK=Symbol.for("wiw.geenLiveOpenMeteo");
+const CONTROLE=path.join(__dirname,"geen-live-openmeteo-controle.js");
+const EIGEN_HASH=(()=>{try{return crypto.createHash("sha256").update(fs.readFileSync(__filename)).digest("hex");}catch(e){return "";}})();
+const VERPLICHTE_REQUIRE="--require="+(/\s/.test(__filename)?JSON.stringify(__filename):__filename);
 
-function isOpenMeteo(host){return typeof host==="string"&&HOST.test(host.trim().replace(/^\[|\]$/g,""));}
+function hostSchoon(host){return typeof host==="string"?host.trim().replace(/^\[|\]$/g,""):"";}
+function isOpenMeteo(host){return HOST.test(hostSchoon(host));}
+function isCanarie(host){return hostSchoon(host).toLowerCase().replace(/\.$/,"")===CANARIE_HOST;}
 function hostVan(invoer){
   try{
     if(invoer==null)return "";
@@ -48,17 +65,58 @@ function hostVan(invoer){
   }catch(e){}
   return "";
 }
-let aantal=0;
-function leg(kanaal,doel){
-  aantal++;
-  const regel={tijd:new Date().toISOString(),script:path.relative(process.cwd(),process.argv[1]||"")||process.argv[1]||"",pid:process.pid,kanaal,doel:String(doel).slice(0,300)};
-  try{fs.appendFileSync(LOG,JSON.stringify(regel)+"\n");}catch(e){}
-  try{process.stderr.write(`[geen-live-openmeteo] geblokkeerd (${kanaal}): ${regel.doel}\n`);}catch(e){}
+const urlHost=url=>{try{return new URL(url).hostname;}catch(e){return "";}};
+
+let aantal=0,schrijfFout=false;
+function context(){
+  const e=process.env;
+  return {versie:VERSIE,sha256:EIGEN_HASH,nonce:e.GEEN_LIVE_OPENMETEO_NONCE||"",pid:process.pid,ppid:process.ppid,
+    script:path.relative(process.cwd(),process.argv[1]||"")||process.argv[1]||"",
+    stap:e.GITHUB_ACTION||"",job:e.GITHUB_JOB||"",run:e.GITHUB_RUN_ID||"",poging:e.GITHUB_RUN_ATTEMPT||""};
 }
+/* Schrijffouten zijn fail-closed: het proces eindigt dan niet met exitcode 0 (zie installeer). */
+function schrijf(regel){
+  try{fs.appendFileSync(LOG,JSON.stringify(regel)+"\n");return true;}
+  catch(e){
+    schrijfFout=true;
+    try{process.stderr.write(`[geen-live-openmeteo] kan niet schrijven naar ${LOG}: ${e.message}\n`);}catch(x){}
+    return false;
+  }
+}
+/* Een geblokkeerde poging. Een poging naar de canariehost is geen poging maar het werkingsbewijs van de
+   canarie (canarie:true); de controle telt die apart. */
+function leg(kanaal,doel,host){
+  const canarie=isCanarie(host!==undefined?host:urlHost(String(doel))||String(doel));
+  if(!canarie)aantal++;
+  const regel=Object.assign({tijd:new Date().toISOString(),kanaal,doel:String(doel).slice(0,300),canarie},context());
+  schrijf(regel);
+  if(!canarie)try{process.stderr.write(`[geen-live-openmeteo] geblokkeerd (${kanaal}): ${regel.doel}\n`);}catch(e){}
+}
+/* Informatie zonder poging (bijvoorbeeld een aangevuld kindproces). */
+function info(kanaal,doel){schrijf(Object.assign({tijd:new Date().toISOString(),kanaal,doel:String(doel).slice(0,300),info:true},context()));}
 function weigerFout(host){
   const e=new Error(`getaddrinfo ENOTFOUND ${host} (live Open-Meteo is in CI geblokkeerd; gebruik een fixture)`);
   e.code="ENOTFOUND";e.errno=-3008;e.syscall="getaddrinfo";e.hostname=host;
   return e;
+}
+
+const DNS_RESOLVE=["resolve","resolve4","resolve6","resolveAny","resolveCaa","resolveCname","resolveMx","resolveNaptr","resolveNs","resolvePtr","resolveSoa","resolveSrv","resolveTlsa","resolveTxt"];
+function weigerResolveCallback(orig,kanaal){
+  return function(host){
+    if(isOpenMeteo(host)){
+      leg(kanaal,host,host);
+      const cb=[...arguments].reverse().find(a=>typeof a==="function");
+      if(cb)process.nextTick(()=>cb(weigerFout(host)));
+      return undefined;
+    }
+    return orig.apply(this,arguments);
+  };
+}
+function weigerResolvePromise(orig,kanaal){
+  return function(host){
+    if(isOpenMeteo(host)){leg(kanaal,host,host);return Promise.reject(weigerFout(host));}
+    return orig.apply(this,arguments);
+  };
 }
 
 function installeerNode(){
@@ -68,7 +126,7 @@ function installeerNode(){
   const lookup=dns.lookup;
   dns.lookup=function(host,opties,cb){
     if(isOpenMeteo(host)){
-      leg("dns",host);
+      leg("dns",host,host);
       const terug=typeof opties==="function"?opties:cb;
       process.nextTick(()=>terug(weigerFout(host)));
       return {};
@@ -78,9 +136,17 @@ function installeerNode(){
   if(dns.promises&&dns.promises.lookup){
     const pl=dns.promises.lookup;
     dns.promises.lookup=function(host){
-      if(isOpenMeteo(host)){leg("dns",host);return Promise.reject(weigerFout(host));}
+      if(isOpenMeteo(host)){leg("dns",host,host);return Promise.reject(weigerFout(host));}
       return pl.apply(this,arguments);
     };
+  }
+  /* dns.resolve* gebruikt c-ares (eigen UDP-sockets, niet via dns.lookup): apart weigeren, zowel de
+     module-functies als de Resolver-klassen. */
+  for(const naam of DNS_RESOLVE){
+    if(typeof dns[naam]==="function")dns[naam]=weigerResolveCallback(dns[naam],"dns."+naam);
+    if(dns.Resolver&&typeof dns.Resolver.prototype[naam]==="function")dns.Resolver.prototype[naam]=weigerResolveCallback(dns.Resolver.prototype[naam],"dns.Resolver."+naam);
+    if(dns.promises&&typeof dns.promises[naam]==="function")dns.promises[naam]=weigerResolvePromise(dns.promises[naam],"dns.promises."+naam);
+    if(dns.promises&&dns.promises.Resolver&&typeof dns.promises.Resolver.prototype[naam]==="function")dns.promises.Resolver.prototype[naam]=weigerResolvePromise(dns.promises.Resolver.prototype[naam],"dns.promises.Resolver."+naam);
   }
   for(const naam of ["http","https"]){
     const mod=require(naam);
@@ -88,7 +154,7 @@ function installeerNode(){
       const orig=mod[fn];
       mod[fn]=function(a,b){
         const host=hostVan(a)||(b&&typeof b==="object"?hostVan(b):"");
-        if(isOpenMeteo(host)){leg(naam+"."+fn,typeof a==="string"||a instanceof URL?String(a):host);throw weigerFout(host);}
+        if(isOpenMeteo(host)){leg(naam+"."+fn,typeof a==="string"||a instanceof URL?String(a):host,host);throw weigerFout(host);}
         return orig.apply(this,arguments);
       };
     }
@@ -99,7 +165,7 @@ function installeerNode(){
       const host=hostVan(invoer);
       if(isOpenMeteo(host)){
         const url=typeof invoer==="string"?invoer:invoer instanceof URL?invoer.href:(invoer&&invoer.url)||host;
-        leg("fetch",url);
+        leg("fetch",url,host);
         const e=new TypeError("fetch failed");e.cause=weigerFout(host);
         return Promise.reject(e);
       }
@@ -108,22 +174,105 @@ function installeerNode(){
   }
 }
 
+/* Kindprocessen. Erft een kind NODE_OPTIONS niet (eigen env zonder de bewaker, of NODE_OPTIONS in dit
+   proces gewist), dan krijgt het de bewaker alsnog; dat wordt vastgelegd als informatie. Uitzondering: de
+   afsluitende controle naast dit bestand moet juist zonder bewaker draaien. Een shellopdracht die zelf
+   NODE_OPTIONS leegmaakt (`NODE_OPTIONS= node x`) is hiermee niet af te vangen (restpunt R3). */
+function heeftBewaker(no){return typeof no==="string"&&/geen-live-openmeteo\.cjs/.test(no);}
+function isControle(args){return Array.isArray(args)&&args.some(a=>typeof a==="string"&&path.resolve(a)===CONTROLE);}
+function metBewaker(opties,beschrijving){
+  const basis=opties&&typeof opties==="object"&&opties.env&&typeof opties.env==="object"?opties.env:process.env;
+  if(heeftBewaker(basis.NODE_OPTIONS))return opties;
+  const env=Object.assign({},basis,{NODE_OPTIONS:(VERPLICHTE_REQUIRE+" "+(basis.NODE_OPTIONS||"")).trim()});
+  for(const k of ["GEEN_LIVE_OPENMETEO_LOG","GEEN_LIVE_OPENMETEO_NONCE"])if(!env[k]&&process.env[k])env[k]=process.env[k];
+  info("kind-aangevuld",beschrijving);
+  return Object.assign({},opties||{},{env});
+}
+function installeerKindprocessen(){
+  const cp=require("child_process");
+  if(cp[KENMERK])return;
+  cp[KENMERK]=true;
+  /* Vorm: (bestand, args?, opties?) of (opdracht, opties?) voor exec/execSync. */
+  const metArgs=["spawn","spawnSync","execFile","execFileSync","fork"];
+  for(const fn of metArgs){
+    const orig=cp[fn];if(typeof orig!=="function")continue;
+    cp[fn]=function(bestand,...rest){
+      const args=Array.isArray(rest[0])?rest[0]:null;
+      const idx=args?1:0;
+      const alles=[bestand].concat(args||[]);
+      if(isControle(alles)){info("kind-controle",String(bestand));return orig.apply(this,arguments);}
+      const nieuw=rest.slice();
+      if(typeof nieuw[idx]==="function")nieuw.splice(idx,0,metBewaker(undefined,fn+" "+String(bestand).slice(0,120)));
+      else if(nieuw[idx]===undefined||nieuw[idx]===null||typeof nieuw[idx]==="object")nieuw[idx]=metBewaker(nieuw[idx]||undefined,fn+" "+String(bestand).slice(0,120));
+      else return orig.apply(this,arguments);
+      return orig.call(this,bestand,...nieuw);
+    };
+  }
+  for(const fn of ["exec","execSync"]){
+    const orig=cp[fn];if(typeof orig!=="function")continue;
+    cp[fn]=function(opdracht,opties,...rest){
+      if(typeof opties==="function")return orig.call(this,opdracht,metBewaker(undefined,fn+" "+String(opdracht).slice(0,120)),opties,...rest);
+      if(opties!==undefined&&(opties===null||typeof opties!=="object"))return orig.apply(this,arguments);
+      return orig.call(this,opdracht,metBewaker(opties,fn+" "+String(opdracht).slice(0,120)),...rest);
+    };
+  }
+}
+
 /* Playwright: vangnet in iedere context, resolverregel in Chromium. */
-const ROUTE=/^[a-z]+:\/\/([^/?#]+\.)?open-meteo\.com(:\d+)?([/?#]|$)/i;
+const ROUTE=/^[a-z]+:\/\/([^/?#]+\.)?open-meteo\.(com|invalid)(:\d+)?([/?#]|$)/i;
+/* Routes van een test gaan vóór het vangnet. Roept zo'n route voor Open-Meteo route.continue() of
+   route.fetch() aan, dan zou het verzoek alsnog het netwerk op gaan (in WebKit zonder resolverregel echt).
+   Daarom krijgt de handler voor Open-Meteo een route waarvan continue en fetch het verzoek afbreken en
+   vastleggen; fulfill, abort en fallback werken ongewijzigd (fallback komt uiteindelijk bij het vangnet). */
+const VEILIG=Symbol.for("wiw.geenLiveOpenMeteo.handler");
+function veiligeHandler(handler){
+  if(typeof handler!=="function")return handler;
+  if(handler[VEILIG])return handler[VEILIG];
+  const veilig=function(route,request){
+    const url=request&&typeof request.url==="function"?request.url():(route&&route.request?route.request().url():"");
+    if(!isOpenMeteo(urlHost(url)))return handler.apply(this,arguments);
+    const omhulsel=new Proxy(route,{get(doel,naam){
+      if(naam==="continue"||naam==="fetch")return async()=>{
+        leg("browser-"+naam,url);
+        try{await doel.abort("blockedbyclient");}catch(e){}
+        if(naam==="fetch")throw weigerFout(urlHost(url));
+      };
+      const w=doel[naam];return typeof w==="function"?w.bind(doel):w;
+    }});
+    return handler.call(this,omhulsel,...Array.prototype.slice.call(arguments,1));
+  };
+  Object.defineProperty(handler,VEILIG,{value:veilig});
+  return veilig;
+}
+function beveiligRouteMethoden(doel){
+  if(!doel||doel[VEILIG])return doel;
+  Object.defineProperty(doel,VEILIG,{value:true});
+  for(const m of ["route","unroute"]){
+    const orig=doel[m];if(typeof orig!=="function")continue;
+    doel[m]=function(...a){if(typeof a[1]==="function")a[1]=veiligeHandler(a[1]);return orig.apply(this,a);};
+  }
+  return doel;
+}
+function bewaakPagina(p){
+  beveiligRouteMethoden(p);
+  try{p.on("websocket",ws=>{try{if(isOpenMeteo(urlHost(ws.url())))leg("browser-websocket",ws.url());}catch(e){}});}catch(e){}
+  return p;
+}
 async function beveiligContext(context){
   if(!context||context[KENMERK])return context;
   context[KENMERK]=true;
+  beveiligRouteMethoden(context);
+  try{for(const p of context.pages())bewaakPagina(p);}catch(e){}
+  try{context.on("page",p=>bewaakPagina(p));}catch(e){}
   try{
     await context.route(ROUTE,route=>{leg("browser",route.request().url());return route.abort("blockedbyclient");});
-    /* Wat toch het netwerk op ging (route.continue() van een test, of een andere
-       browser): een netwerkfout (DNS door de resolverregel, of tunnel/proxy/
-       verbinding/TLS achter een proxy) of een antwoord van een echte server.
-       Afbreken door een test (ERR_FAILED, ERR_TIMED_OUT) en fixtures (geen
-       serveradres) tellen niet. */
-    const host=req=>{try{return new URL(req.url()).hostname;}catch(e){return "";}};
+    /* Wat toch het netwerk op ging (een andere browser of een gemiste route): een netwerkfout (DNS door de
+       resolverregel, of tunnel/proxy/verbinding/TLS) of een antwoord van een echte server. Afbreken door een
+       test (ERR_FAILED, ERR_TIMED_OUT) en fixtures (geen serveradres) tellen niet. */
+    const host=req=>urlHost(req.url());
     context.on("requestfailed",req=>{
       const fout=(req.failure()&&req.failure().errorText)||"";
-      if(isOpenMeteo(host(req))&&/NAME_NOT_RESOLVED|TUNNEL|PROXY|CONNECTION_(REFUSED|RESET|CLOSED|FAILED|TIMED_OUT)|ADDRESS_UNREACHABLE|INTERNET_DISCONNECTED|SSL|CERT/.test(fout))leg("browser-netwerk",req.url()+" ("+fout+")");
+      if(isOpenMeteo(host(req))&&/NAME_NOT_RESOLVED|TUNNEL|PROXY|CONNECTION_(REFUSED|RESET|CLOSED|FAILED|TIMED_OUT)|ADDRESS_UNREACHABLE|INTERNET_DISCONNECTED|SSL|CERT/.test(fout))leg("browser-netwerk",req.url()+" ("+fout+")",host(req));
     });
     context.on("requestfinished",async req=>{
       if(!isOpenMeteo(host(req)))return;
@@ -137,13 +286,19 @@ function beveiligBrowser(browser){
   browser[KENMERK]=true;
   const nc=browser.newContext.bind(browser),np=browser.newPage.bind(browser);
   browser.newContext=async function(...a){return beveiligContext(await nc(...a));};
-  browser.newPage=async function(...a){const p=await np(...a);await beveiligContext(p.context());return p;};
+  browser.newPage=async function(...a){const p=await np(...a);await beveiligContext(p.context());bewaakPagina(p);return p;};
   return browser;
 }
+/* Voegt de resolverregels samen met een bestaande --host-resolver-rules (Chromium gebruikt bij een dubbele
+   switch alleen de laatste; zo blijven de regels van de aanroeper én die van de bewaker gelden). */
 function metResolver(opties,type){
   if(type!=="chromium")return opties;
   const o=Object.assign({},opties);
-  o.args=[...(o.args||[]),RESOLVER];
+  const args=[...(o.args||[])];
+  const i=args.findIndex(a=>typeof a==="string"&&a.startsWith("--host-resolver-rules="));
+  if(i>=0)args[i]="--host-resolver-rules="+RESOLVER_REGELS+", "+args[i].slice("--host-resolver-rules=".length);
+  else args.push(RESOLVER);
+  o.args=args;
   return o;
 }
 function installeerPlaywright(pw){
@@ -158,6 +313,9 @@ function installeerPlaywright(pw){
 
 function installeer(){
   installeerNode();
+  installeerKindprocessen();
+  /* Activeringsbewijs: één regel per proces. Zonder deze regel faalt de afsluitende controle. */
+  schrijf(Object.assign({tijd:new Date().toISOString(),kanaal:"actief"},context()));
   const Module=require("module");
   if(Module[KENMERK])return;
   Module[KENMERK]=true;
@@ -167,20 +325,12 @@ function installeer(){
     if(verzoek==="playwright"||verzoek==="playwright-core"||verzoek==="@playwright/test")installeerPlaywright(uit);
     return uit;
   };
-  process.on("exit",code=>{if(STRENG&&aantal>0&&code===0)process.exitCode=1;});
-}
-
-function controleer(bestand=LOG){
-  const regels=fs.existsSync(bestand)?fs.readFileSync(bestand,"utf8").split("\n").filter(Boolean):[];
-  if(!regels.length){console.log(`Geen live Open-Meteo-poging vastgelegd (${bestand}).`);return 0;}
-  console.error(`${regels.length} live Open-Meteo-poging(en) geblokkeerd in deze job:`);
-  const per=new Map();
-  for(const r of regels){try{const j=JSON.parse(r);const k=j.script+" ("+j.kanaal+")";per.set(k,(per.get(k)||0)+1);}catch(e){}}
-  for(const [k,n] of per)console.error(`  ${n}× ${k}`);
-  for(const r of regels.slice(0,20))console.error("  "+r);
-  return 1;
+  process.on("exit",code=>{
+    if(schrijfFout&&code===0)process.exitCode=1;
+    if(STRENG&&aantal>0&&code===0)process.exitCode=1;
+  });
 }
 
 installeer();
 
-module.exports={isOpenMeteo,controleer,RESOLVER,LOG};
+module.exports={isOpenMeteo,isCanarie,RESOLVER,RESOLVER_REGELS,LOG,KENMERK,VERSIE,CANARIE_HOST,ROUTE,metResolver};
