@@ -11,7 +11,8 @@
    Onderdelen: A pure herkenning, B Node-kanalen, C defecte bewaker (isolatie vangt op), D strenge modus,
    E kindprocessen, F controle (alle faalwijzen), G canarie (ook met defecte of ontbrekende bewaker),
    H Playwright (Chromium; WebKit verplicht in de Playwright-container), H2 ESM-import, H3 samen met de Access-preload,
-   I workflowcontract met mutaties, I2 voorscan van de previewjobs op de eigen boom, J statische WebSocket-poort. */
+   I workflowcontract met mutaties, I2 voorscan van de previewjobs op de eigen boom, J statische WebSocket-poort,
+   J2 statisch contract op de service worker van de site. */
 
 const assert=require("assert");
 const fs=require("fs");
@@ -403,10 +404,13 @@ const {start}=require(${JSON.stringify(PROXY)});
     assert(heeft("browser-websocket","wsf.open-meteo.invalid"),L+"WebSocket uit een frame vastgelegd");
     assert(heeft("browser","g.open-meteo.invalid")&&heeft("browser","h.open-meteo.invalid"),L+"newPage en persistente context");
     assert(!kanalen.some(x=>x.doel.includes("api.open-meteo.com")),L+"fixture telt niet als poging");
-    /* Workers (HTTP): Chromium verplicht geblokkeerd en vastgelegd; WebKit alleen gemeten (zie R6/R7 in de docs). */
+    /* Workers (HTTP). Dedicated worker: in beide engines verplicht geblokkeerd en vastgelegd (WebKit aangetoond in
+       CI-ronde 5). Service worker: in Chromium verplicht; in WebKit alleen gemeten (open acceptatiepunt, zie docs;
+       de service worker van de site valt onder het statische contract J2). */
     const workerMeting={worker:uit.workerFetch,workerVastgelegd:heeft("browser","wf.open-meteo.invalid"),sw:uit.sw,swVastgelegd:heeft("browser","sw.open-meteo.invalid")};
+    assert.equal(uit.workerFetch,"fout",L+"fetch uit een dedicated worker");assert(workerMeting.workerVastgelegd,L+"worker-fetch vastgelegd");
+    assert(!uit.opnames.some(x=>x.host==="wf.open-meteo.invalid"),L+"worker-fetch ging toch naar de proxy");
     if(engine==="chromium"){
-      assert.equal(uit.workerFetch,"fout",L+"fetch uit een dedicated worker");assert(workerMeting.workerVastgelegd,L+"worker-fetch vastgelegd");
       assert.equal(uit.sw,"fout",L+"service worker");assert(heeft("browser","sw.open-meteo.invalid"),L+"service worker vastgelegd");
       assert(heeft("browser","beacon.open-meteo.invalid"),L+"sendBeacon vastgelegd");
     }
@@ -422,7 +426,7 @@ const {start}=require(${JSON.stringify(PROXY)});
     /* Toegestaan: preconnect/dns-prefetch (R1) en de WebSocket uit een worker (rest van R6: geen initscript in
        workers). Nooit de WebSockets uit de pagina of een frame (ws., wsr., wsf.): die zijn preventief gesloten. */
     for(const h of ["ws.open-meteo.invalid","wsr.open-meteo.invalid","wsf.open-meteo.invalid"])assert(!uit.opnames.some(x=>x.host===h),L+"WebSocket uit de pagina ging toch naar de proxy: "+h);
-    const toegestaan=["pc.open-meteo.invalid","wk.open-meteo.invalid"].concat(engine==="webkit"?["wf.open-meteo.invalid","sw.open-meteo.invalid"]:[]);
+    const toegestaan=["pc.open-meteo.invalid","wk.open-meteo.invalid"].concat(engine==="webkit"?["sw.open-meteo.invalid"]:[]);
     for(const h of ["punt.open-meteo.invalid.","punt.open-meteo.invalid","ovr.open-meteo.invalid","ovrf.open-meteo.invalid","na-unroute.open-meteo.invalid"])assert(!uit.opnames.some(x=>x.host===h),L+"ging toch naar de proxy: "+h);
     const onverwacht=uit.opnames.filter(x=>!toegestaan.includes(x.host));
     assert.deepEqual(onverwacht,[],L+"onverwachte verbinding via de proxy: "+JSON.stringify(onverwacht));
@@ -735,6 +739,62 @@ function controleerWorkflows(bestanden){
     const uitvoer=zoekWebSocket(pub,alleBestanden(pub));
     assert.deepEqual(uitvoer,[],"WebSocket in de buildoutput (public/): "+uitvoer.join(", "));
   }
+}
+
+/* J2. Statisch contract op de service worker van de site (open acceptatiepunt "HTTP vanuit service workers in
+   WebKit"). Playwright-routes zien in WebKit geen verzoeken die een service worker zelf doet (CI-meting, ronde 5); in
+   Chromium wel. Daarom mag sw.js zelf nooit een ander doel dan de eigen origin ophalen:
+   - precies één fetch-handler, die vóór iedere respondWith/fetch uitstapt voor andere origins;
+   - iedere fetch( in sw.js is fetch(e.request) (na die uitstap) of de shellinstallatie via new Request(vers.href),
+     met vers afgeleid van new URL(u,self.location.href) en uitsluitend relatieve shellpaden ("./…");
+   - geen importScripts, WebSocket, EventSource of absolute http(s)-URL; Open-Meteo alleen in de bewuste uitstapregel;
+   - iedere serviceWorker.register( in de getrackte code registreert "/sw.js".
+   Getoetst op de bron (altijd) en op public/sw.js (als die er is). Dit is een codecontract, geen netwerkblokkade:
+   andere service workers dan sw.js (vandaag alleen de proef-service worker van deze test) vallen erbuiten. */
+{
+  function swContract(tekst){
+    const f=[];
+    const handlers=tekst.match(/addEventListener\(\s*["']fetch["']/g)||[];
+    if(handlers.length!==1)f.push("verwacht precies één fetch-handler, gevonden: "+handlers.length);
+    const start=tekst.search(/addEventListener\(\s*["']fetch["']/);
+    const handler=start>=0?tekst.slice(start):"";
+    const uitstap=handler.search(/if\s*\(\s*url\.origin\s*!==\s*location\.origin\s*\)\s*return\s*;/);
+    const eersteGebruik=handler.search(/respondWith\(|fetch\(/);
+    if(uitstap<0)f.push("fetch-handler stapt niet uit voor andere origins (url.origin !== location.origin)");
+    else if(eersteGebruik>=0&&eersteGebruik<uitstap)f.push("fetch-handler gebruikt respondWith/fetch vóór de origin-uitstap");
+    for(const m of tekst.matchAll(/fetch\(\s*([^)]{0,40})/g)){
+      const arg=m[1];
+      if(!/^e\.request\b/.test(arg)&&!/^new Request\(vers\.href\b/.test(arg))f.push("onverwachte fetch-aanroep in sw.js: fetch("+arg.trim());
+    }
+    if(/new Request\(vers\.href/.test(tekst)&&!/const\s+canoniek\s*=\s*new URL\(u,\s*self\.location\.href\)/.test(tekst))f.push("shellinstallatie leidt het doel niet af van self.location");
+    const shell=(tekst.match(/const SHELL\s*=\s*\[([\s\S]*?)\]/)||[])[1];
+    if(shell===undefined)f.push("SHELL-lijst niet gevonden");
+    else for(const e of shell.match(/"[^"]*"/g)||[])if(!/^"\.\//.test(e))f.push("SHELL bevat een niet-relatief pad: "+e);
+    if(/importScripts|\bWebSocket\b|\bEventSource\b/.test(tekst))f.push("sw.js gebruikt importScripts, WebSocket of EventSource");
+    if(/["'`]https?:\/\//.test(tekst))f.push("sw.js bevat een absolute http(s)-URL");
+    const om=tekst.split("\n").filter(r=>/open-meteo/i.test(r));
+    if(om.some(r=>!/^\s*if\s*\(\s*\/open-meteo\\\.com\$/.test(r)))f.push("Open-Meteo komt in sw.js voor buiten de uitstapregel: "+om.join(" | ").trim().slice(0,160));
+    return f;
+  }
+  const bron=fs.readFileSync(path.join(ROOT,"sw.js"),"utf8");
+  assert.deepEqual(swContract(bron),[],"sw.js (bron): "+swContract(bron).join("; "));
+  const pubSw=path.join(ROOT,"public","sw.js");
+  if(fs.existsSync(pubSw)){const t=fs.readFileSync(pubSw,"utf8");assert.deepEqual(swContract(t),[],"public/sw.js: "+swContract(t).join("; "));}
+  /* Zelftest: iedere afwijking wordt gevangen. */
+  const mut=(naam,oud,nieuw,patroon)=>{assert(bron.includes(oud),"sw-mutatie "+naam+": uitgangstekst niet gevonden");const f=swContract(bron.replace(oud,nieuw));assert(f.some(x=>patroon.test(x)),"sw-mutatie "+naam+" niet gevangen: "+f.join("; "));};
+  mut("origin-uitstap weg","  if (url.origin !== location.origin) return;\n","",/origin-uitstap|stapt niet uit/);
+  mut("fetch naar Open-Meteo","  if (url.pathname.startsWith(\"/api/\")) return;","  fetch(\"https://api.open-meteo.com/v1/forecast\");\n  if (url.pathname.startsWith(\"/api/\")) return;",/onverwachte fetch|absolute|vóór de origin-uitstap|buiten de uitstapregel/);
+  mut("importScripts","const CACHE","importScripts(\"/x.js\");\nconst CACHE",/importScripts/);
+  mut("absoluut shellpad",'"./manifest.json"','"https://cdn.example.invalid/m.json"',/niet-relatief|absolute/);
+  mut("tweede fetch-handler","const uitHuidigeCache","self.addEventListener(\"fetch\",()=>{});\nconst uitHuidigeCache",/precies één fetch-handler/);
+  mut("fetch met vrij doel","fetch(e.request).catch(","fetch(u).catch(",/onverwachte fetch/);
+  /* Iedere service-workerregistratie in de getrackte code is /sw.js (behalve de proef in deze test). */
+  const git=spawnSync("git",["ls-files","-z"],{cwd:ROOT,encoding:"utf8"});
+  const getrackt=git.status===0?git.stdout.split("\0").filter(b=>/\.(m?js|cjs|html?)$/i.test(b)&&b!=="scripts/ci/geen-live-openmeteo.test.js"):[];
+  assert(getrackt.length>100,"te weinig bestanden voor de registratiecontrole: "+getrackt.length);
+  const afwijkend=[];
+  for(const b of getrackt){const t=fs.readFileSync(path.join(ROOT,b),"utf8");for(const m of t.matchAll(/serviceWorker\.register\(\s*([^,)]+)/g))if(!/^["']\/sw\.js["']$/.test(m[1].trim()))afwijkend.push(b+": "+m[1].trim());}
+  assert.deepEqual(afwijkend,[],"service-workerregistratie anders dan /sw.js: "+afwijkend.join(", "));
 }
 
 fs.rmSync(map,{recursive:true,force:true});
