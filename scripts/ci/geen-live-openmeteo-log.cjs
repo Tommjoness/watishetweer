@@ -28,6 +28,8 @@ const VELDEN=["tijd","kanaal","versie","sha256","nonce","pid","stap","job","run"
 /* Kanalen die de canarie altijd moet aantonen (Node); browserkanalen alleen als de canarie browsers draaide. */
 const CANARIE_NODE=["fetch","http.request","https.get","dns","dns.resolve4","dns.Resolver.resolve4","dns.promises.resolve4"];
 const SPEELRUIMTE_MS=2000;
+/* Mogelijke uitkomsten van een stap in ${{ toJSON(steps) }}; iets anders is een ongeldige stappencontext. */
+const UITKOMSTEN=new Set(["success","failure","cancelled","skipped"]);
 
 function beoordeel({bestand,stappen,env=process.env,verwacht={}}){
   const fouten=[],info=[];
@@ -81,8 +83,14 @@ function beoordeel({bestand,stappen,env=process.env,verwacht={}}){
   let context=null;
   if(typeof stappen!=="string"||!stappen.trim())fouten.push("stappencontext ontbreekt (GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }})");
   else{
-    try{context=JSON.parse(stappen);}catch(e){fouten.push("stappencontext is geen geldige JSON");}
-    if(context!==null&&(typeof context!=="object"||Array.isArray(context))){fouten.push("stappencontext heeft een onverwachte vorm");context=null;}
+    let geparst;
+    try{geparst=JSON.parse(stappen);}catch(e){fouten.push("stappencontext is geen geldige JSON");}
+    /* Alleen een gewoon object is geldig; null, een lijst of een primitieve waarde is fail-closed een fout
+       (anders zouden de stap- en canariecontrole hieronder ongemerkt worden overgeslagen). */
+    if(geparst!==undefined){
+      if(geparst&&typeof geparst==="object"&&!Array.isArray(geparst))context=geparst;
+      else fouten.push("stappencontext heeft een onverwachte vorm (geen object)");
+    }
   }
   if(context){
     const bewaakt=Object.keys(context).filter(id=>BEWAAKT.test(id));
@@ -91,6 +99,7 @@ function beoordeel({bestand,stappen,env=process.env,verwacht={}}){
     for(const id of bewaakt){
       const uitkomst=context[id]&&context[id].outcome;
       if(typeof uitkomst!=="string"){fouten.push(`stap ${id}: uitkomst ontbreekt in de stappencontext`);continue;}
+      if(!UITKOMSTEN.has(uitkomst)){fouten.push(`stap ${id}: onbekende uitkomst ${JSON.stringify(uitkomst)} in de stappencontext`);continue;}
       if(uitkomst==="skipped"&&id!==CANARIESTAP){info.push(`${id}: overgeslagen (geen bewijs nodig)`);continue;}
       const n=actief.get(id)||0;
       if(!n)fouten.push(`stap ${id} (${uitkomst}) is uitgevoerd zonder activeringsbewijs: de bewaker was daar niet aantoonbaar actief`);

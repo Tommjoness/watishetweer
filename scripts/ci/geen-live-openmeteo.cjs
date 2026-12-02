@@ -22,7 +22,7 @@
         --host-resolver-rules) die deze hosts niet laat opzoeken; iedere context krijgt als laagste route een
         vangnet dat een verzoek afbreekt; een route van een test die voor deze hosts route.continue() of
         route.fetch() aanroept, wordt afgebroken in plaats van doorgestuurd. Fixtures (fulfill) werken
-        ongewijzigd. WebSockets naar deze hosts worden vastgelegd.
+        ongewijzigd. Een WebSocket naar deze hosts vanuit een pagina of frame wordt gesloten vóór iedere verbinding.
       - Bewust NIET: een <link rel=preconnect|dns-prefetch> in WebKit opent DNS en TCP/TLS zonder HTTP-
         aanvraag (restpunt R1, docs/open-meteo-monitoring.md). Fase B blokkeert dus niet al het
         Open-Meteo-netwerkverkeer; wel iedere HTTP/API-aanvraag.
@@ -39,12 +39,12 @@ const os=require("os");
 const path=require("path");
 const crypto=require("crypto");
 
-const VERSIE="fase-b-1";
+const VERSIE="fase-b-2";
 const HOST=/(^|\.)open-meteo\.(com|invalid)\.?$/i;
 const CANARIE_HOST="canarie.open-meteo.invalid";
 const LOG=process.env.GEEN_LIVE_OPENMETEO_LOG||path.join(os.tmpdir(),"geen-live-openmeteo.jsonl");
 const STRENG=process.env.GEEN_LIVE_OPENMETEO==="streng";
-const RESOLVER_REGELS="MAP open-meteo.com ~NOTFOUND, MAP *.open-meteo.com ~NOTFOUND, MAP open-meteo.invalid ~NOTFOUND, MAP *.open-meteo.invalid ~NOTFOUND";
+const RESOLVER_REGELS="MAP open-meteo.com ~NOTFOUND, MAP *.open-meteo.com ~NOTFOUND, MAP open-meteo.com. ~NOTFOUND, MAP *.open-meteo.com. ~NOTFOUND, MAP open-meteo.invalid ~NOTFOUND, MAP *.open-meteo.invalid ~NOTFOUND, MAP open-meteo.invalid. ~NOTFOUND, MAP *.open-meteo.invalid. ~NOTFOUND";
 const RESOLVER="--host-resolver-rules="+RESOLVER_REGELS;
 const KENMERK=Symbol.for("wiw.geenLiveOpenMeteo");
 const CONTROLE=path.join(__dirname,"geen-live-openmeteo-controle.js");
@@ -231,24 +231,36 @@ function installeerKindprocessen(){
 }
 
 /* Playwright: vangnet in iedere context, resolverregel in Chromium. */
-const ROUTE=/^[a-z]+:\/\/([^/?#]+\.)?open-meteo\.(com|invalid)(:\d+)?([/?#]|$)/i;
-/* Routes van een test gaan vóór het vangnet. Roept zo'n route voor Open-Meteo route.continue() of
-   route.fetch() aan, dan zou het verzoek alsnog het netwerk op gaan (in WebKit zonder resolverregel echt).
-   Daarom krijgt de handler voor Open-Meteo een route waarvan continue en fetch het verzoek afbreken en
-   vastleggen; fulfill, abort en fallback werken ongewijzigd (fallback komt uiteindelijk bij het vangnet). */
+const ROUTE=/^[a-z]+:\/\/([^/?#]+\.)?open-meteo\.(com|invalid)\.?(:\d+)?([/?#]|$)/i;
+/* De bewaker registreert zijn routes met een eigen predicaat op de geparste URL: dezelfde herkenning als in Node
+   (ook een afsluitende punt), en een functieobject dat een test niet kan nabootsen in unroute(). */
+const IS_OM_URL=u=>{try{return isOpenMeteo(u&&u.hostname!==undefined?u.hostname:new URL(String(u)).hostname);}catch(e){return false;}};
+/* Routes van een test gaan vóór het vangnet. Roept zo'n route route.continue(), route.fetch() of
+   route.fallback() aan met als doel Open-Meteo (de oorspronkelijke URL, of een andere via de optie url), dan
+   zou het verzoek alsnog het netwerk op gaan: in WebKit zonder resolverregel echt, en bij een url-override
+   matcht het vangnet niet (Playwright matcht routes op de oorspronkelijke URL). Daarom krijgt iedere handler
+   een route waarvan continue, fetch en fallback met een Open-Meteo-doel het verzoek afbreken en vastleggen;
+   fulfill, abort en alle andere doelen werken ongewijzigd. */
 const VEILIG=Symbol.for("wiw.geenLiveOpenMeteo.handler");
 function veiligeHandler(handler){
   if(typeof handler!=="function")return handler;
   if(handler[VEILIG])return handler[VEILIG];
   const veilig=function(route,request){
     const url=request&&typeof request.url==="function"?request.url():(route&&route.request?route.request().url():"");
-    if(!isOpenMeteo(urlHost(url)))return handler.apply(this,arguments);
     const omhulsel=new Proxy(route,{get(doel,naam){
-      if(naam==="continue"||naam==="fetch")return async()=>{
-        leg("browser-"+naam,url);
-        try{await doel.abort("blockedbyclient");}catch(e){}
-        if(naam==="fetch")throw weigerFout(urlHost(url));
-      };
+      if(naam==="continue"||naam==="fetch"||naam==="fallback"){
+        const orig=doel[naam];
+        return async function(opties){
+          const doelUrl=opties&&typeof opties==="object"&&typeof opties.url==="string"&&opties.url?opties.url:url;
+          /* fallback() gaat naar de volgende handlers (fixtures, en als laatste het vangnet, dat op de
+             oorspronkelijke URL matcht). Alleen een override van een ander verzoek naar Open-Meteo ontsnapt daaraan. */
+          const ontsnapt=naam==="fallback"?isOpenMeteo(urlHost(doelUrl))&&!isOpenMeteo(urlHost(url)):isOpenMeteo(urlHost(doelUrl));
+          if(!ontsnapt)return orig.apply(doel,arguments);
+          leg("browser-"+naam,doelUrl);
+          try{await doel.abort("blockedbyclient");}catch(e){}
+          if(naam==="fetch")throw weigerFout(urlHost(doelUrl));
+        };
+      }
       const w=doel[naam];return typeof w==="function"?w.bind(doel):w;
     }});
     return handler.call(this,omhulsel,...Array.prototype.slice.call(arguments,1));
@@ -293,12 +305,24 @@ function beveiligRouteMethoden(doel){
   }
   const origWs=doel.routeWebSocket;
   if(typeof origWs==="function")doel.routeWebSocket=function(...a){if(typeof a[1]==="function")a[1]=veiligeWsHandler(a[1]);return origWs.apply(this,a);};
+  /* unrouteAll() van een context verwijdert alle HTTP-routes, ook het vangnet: daarna wordt het vangnet direct
+     opnieuw geregistreerd. (WebSocket-routes vallen er niet onder; page.unrouteAll() raakt het contextvangnet niet.) */
+  const origAll=doel.unrouteAll;
+  if(typeof origAll==="function"&&typeof doel.pages==="function")doel.unrouteAll=async function(...a){
+    const uit=await origAll.apply(this,a);
+    await registreerVangnet(this);
+    return uit;
+  };
   return doel;
 }
 function bewaakPagina(p){
   beveiligRouteMethoden(p);
   try{p.on("websocket",ws=>{try{if(isOpenMeteo(urlHost(ws.url())))leg("browser-websocket-netwerk",ws.url());}catch(e){}});}catch(e){}
   return p;
+}
+const VANGNET=route=>{leg("browser",route.request().url());return route.abort("blockedbyclient");};
+async function registreerVangnet(context){
+  try{await context.route(IS_OM_URL,VANGNET);}catch(e){}
 }
 async function beveiligContext(context){
   if(!context||context[KENMERK])return context;
@@ -307,14 +331,14 @@ async function beveiligContext(context){
   try{for(const p of context.pages())bewaakPagina(p);}catch(e){}
   try{context.on("page",p=>bewaakPagina(p));}catch(e){}
   try{
-    if(typeof context.routeWebSocket==="function")await context.routeWebSocket(ROUTE,ws=>{
+    if(typeof context.routeWebSocket==="function")await context.routeWebSocket(IS_OM_URL,ws=>{
       let url="";try{url=ws.url();}catch(e){}
       leg("browser-websocket",url);
       try{ws.close({code:1008,reason:WS_REDEN});}catch(e){}
     });
   }catch(e){}
   try{
-    await context.route(ROUTE,route=>{leg("browser",route.request().url());return route.abort("blockedbyclient");});
+    await registreerVangnet(context);
     /* Wat toch het netwerk op ging (een andere browser of een gemiste route): een netwerkfout (DNS door de
        resolverregel, of tunnel/proxy/verbinding/TLS) of een antwoord van een echte server. Afbreken door een
        test (ERR_FAILED, ERR_TIMED_OUT) en fixtures (geen serveradres) tellen niet. */
@@ -371,7 +395,10 @@ function installeer(){
   const load=Module._load;
   Module._load=function(verzoek){
     const uit=load.apply(this,arguments);
-    if(verzoek==="playwright"||verzoek==="playwright-core"||verzoek==="@playwright/test")installeerPlaywright(uit);
+    /* Op pakketnaam (require) en op de vorm van de export: een ESM-import (import {chromium} from "playwright")
+       laadt playwright-core/index.js via een absoluut pad, niet via de pakketnaam. */
+    if(verzoek==="playwright"||verzoek==="playwright-core"||verzoek==="@playwright/test"||
+      (uit&&typeof uit==="object"&&uit.chromium&&uit.webkit&&typeof uit.chromium.launch==="function"))installeerPlaywright(uit);
     return uit;
   };
   process.on("exit",code=>{
@@ -382,4 +409,4 @@ function installeer(){
 
 installeer();
 
-module.exports={isOpenMeteo,isCanarie,RESOLVER,RESOLVER_REGELS,LOG,KENMERK,VERSIE,CANARIE_HOST,ROUTE,metResolver};
+module.exports={isOpenMeteo,isCanarie,RESOLVER,RESOLVER_REGELS,LOG,KENMERK,VERSIE,CANARIE_HOST,ROUTE,IS_OM_URL,metResolver};

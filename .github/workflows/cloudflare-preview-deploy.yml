@@ -239,7 +239,8 @@ jobs:
         # Vertrouwde stap (tekst uit main, voert geen PR-bestand uit) vóór de eerste stap met PR-code: bewijst dat
         # .vertrouwd exact github.sha van main is, legt de SHA-256 van de vertrouwde bestanden vast als step output (iedere
         # bewaakte stap controleert die vóór gebruik), zet logpad en nonce, en doet een heuristische voorscan van de PR op
-        # het uitschakelen van NODE_OPTIONS (restpunt R3: geen garantie tegen opzettelijke manipulatie).
+        # het uitschakelen van NODE_OPTIONS (restpunt R3: geen garantie tegen opzettelijke manipulatie). Uitgezonderd is alleen
+        # de eigen negatieve test van de bewaker (scripts/ci/geen-live-openmeteo.test.js), die in geen previewjob draait.
         id: bewaker_start
         shell: bash
         env:
@@ -250,7 +251,7 @@ jobs:
           test "$(git -C .vertrouwd rev-parse HEAD)" = "$VERTROUWDE_SHA"
           for f in geen-live-openmeteo.cjs geen-live-openmeteo-log.cjs geen-live-openmeteo-controle.js geen-live-openmeteo-canarie.cjs; do test -f ".vertrouwd/scripts/ci/$f"; done
           if grep -nE '"[^"]+"[[:space:]]*:[[:space:]]*"[^"]*NODE_OPTIONS' package.json; then echo "::error::package.json-script zet NODE_OPTIONS"; exit 1; fi
-          if grep -rnE --include='*.js' --include='*.cjs' --include='*.mjs' --exclude-dir=node_modules --exclude-dir=.vertrouwd --exclude-dir=.git -e 'delete[[:space:]]+process\.env\.NODE_OPTIONS' -e 'process\.env\.NODE_OPTIONS[[:space:]]*=[^=]' .; then echo "::error::PR-code wist of overschrijft NODE_OPTIONS"; exit 1; fi
+          if grep -rnE --include='*.js' --include='*.cjs' --include='*.mjs' --exclude-dir=node_modules --exclude-dir=.vertrouwd --exclude-dir=.git -e 'delete[[:space:]]+process\.env\.NODE_OPTIONS' -e 'process\.env\.NODE_OPTIONS[[:space:]]*=[^=]' . | grep -v '^\./scripts/ci/geen-live-openmeteo\.test\.js:'; then echo "::error::PR-code wist of overschrijft NODE_OPTIONS"; exit 1; fi
           nonce="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
           start="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           sha="$(sha256sum .vertrouwd/scripts/ci/geen-live-openmeteo.cjs | cut -d' ' -f1)"
@@ -413,7 +414,8 @@ jobs:
         # Vertrouwde stap (tekst uit main, voert geen PR-bestand uit) vóór de eerste stap met PR-code: bewijst dat
         # .vertrouwd exact github.sha van main is, legt de SHA-256 van de vertrouwde bestanden vast als step output (iedere
         # bewaakte stap controleert die vóór gebruik), zet logpad en nonce, en doet een heuristische voorscan van de PR op
-        # het uitschakelen van NODE_OPTIONS (restpunt R3: geen garantie tegen opzettelijke manipulatie).
+        # het uitschakelen van NODE_OPTIONS (restpunt R3: geen garantie tegen opzettelijke manipulatie). Uitgezonderd is alleen
+        # de eigen negatieve test van de bewaker (scripts/ci/geen-live-openmeteo.test.js), die in geen previewjob draait.
         id: bewaker_start
         shell: bash
         env:
@@ -424,7 +426,7 @@ jobs:
           test "$(git -C .vertrouwd rev-parse HEAD)" = "$VERTROUWDE_SHA"
           for f in geen-live-openmeteo.cjs geen-live-openmeteo-log.cjs geen-live-openmeteo-controle.js geen-live-openmeteo-canarie.cjs; do test -f ".vertrouwd/scripts/ci/$f"; done
           if grep -nE '"[^"]+"[[:space:]]*:[[:space:]]*"[^"]*NODE_OPTIONS' package.json; then echo "::error::package.json-script zet NODE_OPTIONS"; exit 1; fi
-          if grep -rnE --include='*.js' --include='*.cjs' --include='*.mjs' --exclude-dir=node_modules --exclude-dir=.vertrouwd --exclude-dir=.git -e 'delete[[:space:]]+process\.env\.NODE_OPTIONS' -e 'process\.env\.NODE_OPTIONS[[:space:]]*=[^=]' .; then echo "::error::PR-code wist of overschrijft NODE_OPTIONS"; exit 1; fi
+          if grep -rnE --include='*.js' --include='*.cjs' --include='*.mjs' --exclude-dir=node_modules --exclude-dir=.vertrouwd --exclude-dir=.git -e 'delete[[:space:]]+process\.env\.NODE_OPTIONS' -e 'process\.env\.NODE_OPTIONS[[:space:]]*=[^=]' . | grep -v '^\./scripts/ci/geen-live-openmeteo\.test\.js:'; then echo "::error::PR-code wist of overschrijft NODE_OPTIONS"; exit 1; fi
           nonce="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
           start="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           sha="$(sha256sum .vertrouwd/scripts/ci/geen-live-openmeteo.cjs | cut -d' ' -f1)"
@@ -545,7 +547,8 @@ jobs:
         # Vertrouwde stap (tekst uit main, voert geen PR-bestand uit) vóór de eerste stap met PR-code: bewijst dat
         # .vertrouwd exact github.sha van main is, legt de SHA-256 van de vertrouwde bestanden vast als step output (iedere
         # bewaakte stap controleert die vóór gebruik), zet logpad en nonce, en doet een heuristische voorscan van de PR op
-        # het uitschakelen van NODE_OPTIONS (restpunt R3: geen garantie tegen opzettelijke manipulatie).
+        # het uitschakelen van NODE_OPTIONS (restpunt R3: geen garantie tegen opzettelijke manipulatie). Uitgezonderd is alleen
+        # de eigen negatieve test van de bewaker (scripts/ci/geen-live-openmeteo.test.js), die in geen previewjob draait.
         id: bewaker_start
         shell: bash
         env:
@@ -556,7 +559,7 @@ jobs:
           test "$(git -C .vertrouwd rev-parse HEAD)" = "$VERTROUWDE_SHA"
           for f in geen-live-openmeteo.cjs geen-live-openmeteo-log.cjs geen-live-openmeteo-controle.js geen-live-openmeteo-canarie.cjs; do test -f ".vertrouwd/scripts/ci/$f"; done
           if grep -nE '"[^"]+"[[:space:]]*:[[:space:]]*"[^"]*NODE_OPTIONS' package.json; then echo "::error::package.json-script zet NODE_OPTIONS"; exit 1; fi
-          if grep -rnE --include='*.js' --include='*.cjs' --include='*.mjs' --exclude-dir=node_modules --exclude-dir=.vertrouwd --exclude-dir=.git -e 'delete[[:space:]]+process\.env\.NODE_OPTIONS' -e 'process\.env\.NODE_OPTIONS[[:space:]]*=[^=]' .; then echo "::error::PR-code wist of overschrijft NODE_OPTIONS"; exit 1; fi
+          if grep -rnE --include='*.js' --include='*.cjs' --include='*.mjs' --exclude-dir=node_modules --exclude-dir=.vertrouwd --exclude-dir=.git -e 'delete[[:space:]]+process\.env\.NODE_OPTIONS' -e 'process\.env\.NODE_OPTIONS[[:space:]]*=[^=]' . | grep -v '^\./scripts/ci/geen-live-openmeteo\.test\.js:'; then echo "::error::PR-code wist of overschrijft NODE_OPTIONS"; exit 1; fi
           nonce="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
           start="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           sha="$(sha256sum .vertrouwd/scripts/ci/geen-live-openmeteo.cjs | cut -d' ' -f1)"
