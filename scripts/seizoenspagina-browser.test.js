@@ -276,10 +276,16 @@ async function controleerOntwerp(browserType,label,base){
       await page.emulateMedia({colorScheme:"dark"});
       await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
       assert.equal(await page.locator("html").getAttribute("data-thema"),"licht",id+": handmatig Licht overleeft systeemwissel");
+      /* Auto volgt het systeem asynchroon (media-change-event). Wacht tot de verwachte toestand er is (maximaal 2 s)
+         in plaats van een vaste twee frames: die vaste wachttijd was een timingrace (o.a. 21 november, run 44898525253).
+         De assertie en de verwachte waarde blijven gelijk; blijft de toestand uit, dan faalt de test zoals voorheen. */
+      const wachtThema=verwacht=>page.waitForFunction(v=>document.documentElement.getAttribute("data-thema")===v,verwacht,{timeout:2000}).catch(()=>{});
       await page.locator('#thema [data-keuze="auto"]').click();
+      await wachtThema("donker");
       assert.equal(await page.locator("html").getAttribute("data-thema"),"donker",id+": Auto volgt donker systeem");
       await page.emulateMedia({colorScheme:"light"});
       await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+      await wachtThema(null);
       assert.equal(await page.locator("html").getAttribute("data-thema"),null,id+": Auto volgt licht systeem");
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),id+": geen horizontale overflow");
       await page.locator("#wiw-menu > summary").click();
