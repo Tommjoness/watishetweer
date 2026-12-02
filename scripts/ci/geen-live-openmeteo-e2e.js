@@ -23,6 +23,8 @@ const {spawnSync}=require("child_process");
 const BEWAKER=path.join(__dirname,"geen-live-openmeteo.cjs");
 const map=fs.mkdtempSync(path.join(os.tmpdir(),"wiw-om-e2e-"));
 const fouten=[];
+const LEEG=path.join(map,"zonder-bewaker","geen-live-openmeteo.cjs");
+fs.mkdirSync(path.dirname(LEEG),{recursive:true});fs.writeFileSync(LEEG,"/* lege stand-in: geen bewaker (controle in de netwerknamespace) */\n");
 
 function isolatieBewijs(){
   const ifs=fs.readFileSync("/proc/net/dev","utf8").split("\n").slice(2).map(r=>r.split(":")[0].trim()).filter(Boolean);
@@ -48,7 +50,9 @@ const BEWAKERFOUT=/live Open-Meteo is in CI geblokkeerd/;
 
 function draai(kanaal,metBewaker){
   const log=path.join(map,`${kanaal}-${metBewaker?"met":"zonder"}.jsonl`);
-  const env={...process.env,GEEN_LIVE_OPENMETEO_LOG:log,NODE_OPTIONS:metBewaker?`--require=${BEWAKER}`:""};
+  /* Controle zonder bewaker: een lege stand-in met dezelfde bestandsnaam. Zo vult de bewaker van dit (bewaakte)
+     ouderproces het kind niet alsnog aan, en bewijst de controle dat de netwerknamespace zelf alles tegenhoudt. */
+  const env={...process.env,GEEN_LIVE_OPENMETEO_LOG:log,NODE_OPTIONS:`--require=${metBewaker?BEWAKER:LEEG}`};
   const r=spawnSync(process.execPath,["-e",`Promise.resolve(${NODE_KANALEN[kanaal]}).then(u=>{console.log(JSON.stringify(u));process.exit(0);})`],{env,encoding:"utf8",timeout:20000});
   const uit=(()=>{try{return JSON.parse(r.stdout.trim().split("\n").pop());}catch(e){return "geen uitvoer: "+r.stderr.slice(0,200);}})();
   const regels=fs.existsSync(log)?fs.readFileSync(log,"utf8").split("\n").filter(Boolean).map(x=>JSON.parse(x)):[];

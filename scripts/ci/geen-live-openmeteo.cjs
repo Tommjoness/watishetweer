@@ -192,29 +192,41 @@ function installeerKindprocessen(){
   const cp=require("child_process");
   if(cp[KENMERK])return;
   cp[KENMERK]=true;
-  /* Vorm: (bestand, args?, opties?) of (opdracht, opties?) voor exec/execSync. */
+  const {promisify}=require("util");
+  /* Vorm: (bestand, args?, opties?) of (opdracht, opties?) voor exec/execSync. aanpassen() geeft de nieuwe
+     argumenten terug, of null als er niets te doen is. */
   const metArgs=["spawn","spawnSync","execFile","execFileSync","fork"];
-  for(const fn of metArgs){
+  const aanpassen={};
+  for(const fn of metArgs)aanpassen[fn]=(bestand,rest)=>{
+    const args=Array.isArray(rest[0])?rest[0]:null;
+    const idx=args?1:0;
+    if(isControle([bestand].concat(args||[]))){info("kind-controle",String(bestand));return null;}
+    const nieuw=rest.slice();
+    if(typeof nieuw[idx]==="function")nieuw.splice(idx,0,metBewaker(undefined,fn+" "+String(bestand).slice(0,120)));
+    else if(nieuw[idx]===undefined||nieuw[idx]===null||typeof nieuw[idx]==="object")nieuw[idx]=metBewaker(nieuw[idx]||undefined,fn+" "+String(bestand).slice(0,120));
+    else return null;
+    return [bestand,...nieuw];
+  };
+  for(const fn of ["exec","execSync"])aanpassen[fn]=(opdracht,rest)=>{
+    const [opties,...verder]=rest;
+    if(typeof opties==="function")return [opdracht,metBewaker(undefined,fn+" "+String(opdracht).slice(0,120)),opties,...verder];
+    if(opties!==undefined&&(opties===null||typeof opties!=="object"))return null;
+    return [opdracht,metBewaker(opties,fn+" "+String(opdracht).slice(0,120)),...verder];
+  };
+  for(const fn of Object.keys(aanpassen)){
     const orig=cp[fn];if(typeof orig!=="function")continue;
-    cp[fn]=function(bestand,...rest){
-      const args=Array.isArray(rest[0])?rest[0]:null;
-      const idx=args?1:0;
-      const alles=[bestand].concat(args||[]);
-      if(isControle(alles)){info("kind-controle",String(bestand));return orig.apply(this,arguments);}
-      const nieuw=rest.slice();
-      if(typeof nieuw[idx]==="function")nieuw.splice(idx,0,metBewaker(undefined,fn+" "+String(bestand).slice(0,120)));
-      else if(nieuw[idx]===undefined||nieuw[idx]===null||typeof nieuw[idx]==="object")nieuw[idx]=metBewaker(nieuw[idx]||undefined,fn+" "+String(bestand).slice(0,120));
-      else return orig.apply(this,arguments);
-      return orig.call(this,bestand,...nieuw);
+    const omhuld=function(eerste,...rest){
+      const nieuw=aanpassen[fn](eerste,rest);
+      return nieuw?orig.apply(this,nieuw):orig.apply(this,arguments);
     };
-  }
-  for(const fn of ["exec","execSync"]){
-    const orig=cp[fn];if(typeof orig!=="function")continue;
-    cp[fn]=function(opdracht,opties,...rest){
-      if(typeof opties==="function")return orig.call(this,opdracht,metBewaker(undefined,fn+" "+String(opdracht).slice(0,120)),opties,...rest);
-      if(opties!==undefined&&(opties===null||typeof opties!=="object"))return orig.apply(this,arguments);
-      return orig.call(this,opdracht,metBewaker(opties,fn+" "+String(opdracht).slice(0,120)),...rest);
-    };
+    /* exec en execFile hebben een eigen util.promisify-variant ({stdout, stderr}); die moet blijven bestaan,
+       met dezelfde aanvulling, anders geeft promisify(execFile) alleen stdout terug. */
+    const eigen=orig[promisify.custom];
+    if(typeof eigen==="function")Object.defineProperty(omhuld,promisify.custom,{value:function(eerste,...rest){
+      const nieuw=aanpassen[fn](eerste,rest);
+      return nieuw?eigen.apply(this,nieuw):eigen.apply(this,arguments);
+    }});
+    cp[fn]=omhuld;
   }
 }
 

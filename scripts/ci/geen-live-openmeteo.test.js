@@ -172,13 +172,24 @@ u.gewist=cp.execFileSync(process.execPath,["-e",kind("kind2.open-meteo.invalid")
 u.exec=cp.execSync(JSON.stringify(process.execPath)+" -e "+JSON.stringify(kind("kind3.open-meteo.invalid")),{env:{PATH:process.env.PATH},encoding:"utf8"}).trim();
 const c=cp.spawnSync(process.execPath,[${JSON.stringify(CONTROLE)},"/bestaat/niet.jsonl"],{env:{PATH:process.env.PATH,NODE_OPTIONS:""},encoding:"utf8"});
 u.controle={status:c.status,metBewaker:/draait met de bewaker geladen/.test(c.stderr)};
-console.log(JSON.stringify(u));`);
+/* util.promisify behoudt de eigen variant van execFile/exec ({stdout, stderr}), ook met aanvulling. */
+const {promisify}=require("util");
+(async()=>{
+  const r1=await promisify(cp.execFile)(process.execPath,["-e","console.log('x')"]);
+  const r2=await promisify(cp.exec)(JSON.stringify(process.execPath)+" -e "+JSON.stringify("console.log('y')"));
+  u.promisify=[typeof r1==="object"&&r1.stdout.trim()==="x"&&typeof r1.stderr==="string",typeof r2==="object"&&r2.stdout.trim()==="y"&&typeof r2.stderr==="string"];
+  const r3=await promisify(cp.execFile)(process.execPath,["-e",kind("kind4.open-meteo.invalid")],{env:{PATH:process.env.PATH}});
+  u.promisifyAangevuld=r3.stdout.trim();
+  console.log(JSON.stringify(u));
+})();`);
   assert.equal(r.status,0,r.stderr);
   for(const k of ["eigenEnv","gewist","exec"])assert(BEWAKERFOUT.test(uit[k]),`kindproces (${k}) kreeg de bewaker niet: ${uit[k]}`);
   assert.deepEqual(uit.controle,{status:1,metBewaker:false},"controle als kind draait zonder bewaker (en faalt op het ontbrekende log)");
-  assert(bewakerRegels.filter(x=>x.kanaal==="kind-aangevuld").length>=3,"aanvulling vastgelegd");
+  assert.deepEqual(uit.promisify,[true,true],"promisify(execFile/exec) geeft onder de bewaker {stdout, stderr}");
+  assert(BEWAKERFOUT.test(uit.promisifyAangevuld),"aanvulling ook via promisify(execFile): "+uit.promisifyAangevuld);
+  assert(bewakerRegels.filter(x=>x.kanaal==="kind-aangevuld").length>=4,"aanvulling vastgelegd");
   assert(bewakerRegels.some(x=>x.kanaal==="kind-controle"),"uitzondering voor de controle vastgelegd");
-  assert(["kind1","kind2","kind3"].every(k=>bewakerRegels.some(x=>x.kanaal==="fetch"&&x.doel.includes(k))),"pogingen van de kinderen in hetzelfde log");
+  assert(["kind1","kind2","kind3","kind4"].every(k=>bewakerRegels.some(x=>x.kanaal==="fetch"&&x.doel.includes(k))),"pogingen van de kinderen in hetzelfde log");
   assert.deepEqual(isolatieRegels,[],"geen netwerk");
 }
 
@@ -348,6 +359,9 @@ const {start}=require(${JSON.stringify(PROXY)});
        restpunten: preconnect/dns-prefetch (R1) en een WebSocket (R6: WebSockets worden door routes niet onderschept;
        met deze proefproxy geldt de resolverregel van Chromium niet, zonder proxy (CI) houdt die Chromium wel tegen,
        bewezen met de pakketwaarnemer; in WebKit is een WebSocket niet voorkomen, de site gebruikt er geen). */
+    /* Alleen Open-Meteo-doelen zijn relevant: een browser kan eigen achtergrondaanvragen doen (bijvoorbeeld Google
+       Chrome naar clients2.google.com); die weigert de proefproxy ook, zonder verkeer naar buiten. */
+    uit.opnames=uit.opnames.filter(x=>/open-meteo\./i.test(x.host));
     const http=uit.opnames.filter(x=>x.methode!=="CONNECT");
     assert.deepEqual(http,[],L+"HTTP-aanvraag via de proxy naar buiten: "+JSON.stringify(http));
     const toegestaan=["pc.open-meteo.invalid","ws.open-meteo.invalid"];
@@ -380,7 +394,7 @@ const START_STD=[
   `start="$(date -u +%Y-%m-%dT%H:%M:%SZ)"`,
   `sha="$(sha256sum scripts/ci/geen-live-openmeteo.cjs | cut -d' ' -f1)"`,
   `{ echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl"; echo "GEEN_LIVE_OPENMETEO_NONCE=$nonce"; } >> "$GITHUB_ENV"`,
-  `{ echo "nonce=$nonce"; echo "start=$start"; echo "sha256=$sha"; } >> "$GITHUB_OUTPUT"`];
+  `{ echo "nonce=$nonce"; echo "start=$start"; echo "sha256=$sha"; echo "log=$RUNNER_TEMP/geen-live-openmeteo.jsonl"; } >> "$GITHUB_OUTPUT"`];
 const START_V=[
   "set -euo pipefail",
   `test "$GITHUB_REF" = refs/heads/main`,
@@ -392,7 +406,7 @@ const START_V=[
   `start="$(date -u +%Y-%m-%dT%H:%M:%SZ)"`,
   `sha="$(sha256sum .vertrouwd/scripts/ci/geen-live-openmeteo.cjs | cut -d' ' -f1)"`,
   `{ echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl"; echo "GEEN_LIVE_OPENMETEO_NONCE=$nonce"; } >> "$GITHUB_ENV"`,
-  `{ echo "nonce=$nonce"; echo "start=$start"; echo "sha256=$sha"; echo "lijst<<EINDE_LIJST"; sha256sum .vertrouwd/scripts/ci/geen-live-openmeteo*; echo "EINDE_LIJST"; } >> "$GITHUB_OUTPUT"`];
+  `{ echo "nonce=$nonce"; echo "start=$start"; echo "sha256=$sha"; echo "log=$RUNNER_TEMP/geen-live-openmeteo.jsonl"; echo "lijst<<EINDE_LIJST"; sha256sum .vertrouwd/scripts/ci/geen-live-openmeteo*; echo "EINDE_LIJST"; } >> "$GITHUB_OUTPUT"`];
 const VERTROUWDE_CHECKOUT=["uses: actions/checkout@","ref: ${{ github.sha }}","path: .vertrouwd","sparse-checkout: |",
   "scripts/ci/geen-live-openmeteo.cjs","scripts/ci/geen-live-openmeteo-log.cjs","scripts/ci/geen-live-openmeteo-controle.js","scripts/ci/geen-live-openmeteo-canarie.cjs",
   "sparse-checkout-cone-mode: false","persist-credentials: false",'NODE_OPTIONS: ""'];
@@ -432,7 +446,7 @@ function controleerWorkflows(bestanden){
       if(naam==="cloudflare-production.yml"&&jobNaam==="deploy-production"){
         if(/\n    env:[\s\S]*?NODE_OPTIONS/.test(kop))f.push(L+": NODE_OPTIONS hoort niet in de env van de productiejob");
         const i=stappen.findIndex(s=>idVan(s)==="bewaker_start"),b=stappen.findIndex(s=>idVan(s)==="bewaakt_build");
-        const verwachtStart=START_STD.filter(r=>!/GITHUB_ENV/.test(r));
+        const verwachtStart=START_STD.filter(r=>!/GITHUB_ENV/.test(r)).map(r=>r.replace(' echo "log=$RUNNER_TEMP/geen-live-openmeteo.jsonl";',''));
         if(i<0||JSON.stringify(runRegels(stappen[i]))!==JSON.stringify(verwachtStart))f.push(L+": bewaker_start ontbreekt of wijkt af");
         if(b<0||b<i){f.push(L+": buildstap bewaakt_build ontbreekt of staat vóór bewaker_start");continue;}
         const bouw=stappen[b],can=stappen[b+1],ctl=stappen[b+2]||"";
@@ -458,7 +472,8 @@ function controleerWorkflows(bestanden){
       const start=stappen[s]||"";
       if(idVan(start)!=="bewaker_start"||!/\n        shell: bash\n/.test(start)||JSON.stringify(runRegels(start))!==JSON.stringify(preview?START_V:START_STD)||(preview&&!/\n          VERTROUWDE_SHA: \$\{\{ github\.sha \}\}\n/.test(start)))f.push(L+": stap bewaker_start ontbreekt, staat niet direct na de checkout(s) of wijkt af");
       const ctl=stappen[stappen.length-1],can=stappen[stappen.length-2]||"";
-      const ctlCmd=preview?'NODE_OPTIONS= node ./.vertrouwd/scripts/ci/geen-live-openmeteo-controle.js "${{ runner.temp }}/geen-live-openmeteo.jsonl"':'NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js "${{ runner.temp }}/geen-live-openmeteo.jsonl"';
+      /* Logpad als step output van bewaker_start: in een containerjob is \${{ runner.temp }} het hostpad, niet het pad in de container. */
+      const ctlCmd=preview?'NODE_OPTIONS= node ./.vertrouwd/scripts/ci/geen-live-openmeteo-controle.js "${{ steps.bewaker_start.outputs.log }}"':'NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js "${{ steps.bewaker_start.outputs.log }}"';
       const ctlRun=runRegels(ctl);
       if(!/name: Controle geen live Open-Meteo/.test(ctl)||!/\n        if: always\(\)\n/.test(ctl)||VERWACHT_ENV.some(r=>!ctl.includes(r))||ctlRun[ctlRun.length-1]!==ctlCmd||(preview&&ctlRun[0]!==HASHREGEL))f.push(L+": controle is niet de laatste stap of wijkt af");
       const canCmd=(preview?"node ./.vertrouwd/scripts/ci/geen-live-openmeteo-canarie.cjs":"node scripts/ci/geen-live-openmeteo-canarie.cjs")+(container?" --browsers chromium,webkit":"");

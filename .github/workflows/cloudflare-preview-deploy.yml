@@ -255,7 +255,7 @@ jobs:
           start="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           sha="$(sha256sum .vertrouwd/scripts/ci/geen-live-openmeteo.cjs | cut -d' ' -f1)"
           { echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl"; echo "GEEN_LIVE_OPENMETEO_NONCE=$nonce"; } >> "$GITHUB_ENV"
-          { echo "nonce=$nonce"; echo "start=$start"; echo "sha256=$sha"; echo "lijst<<EINDE_LIJST"; sha256sum .vertrouwd/scripts/ci/geen-live-openmeteo*; echo "EINDE_LIJST"; } >> "$GITHUB_OUTPUT"
+          { echo "nonce=$nonce"; echo "start=$start"; echo "sha256=$sha"; echo "log=$RUNNER_TEMP/geen-live-openmeteo.jsonl"; echo "lijst<<EINDE_LIJST"; sha256sum .vertrouwd/scripts/ci/geen-live-openmeteo*; echo "EINDE_LIJST"; } >> "$GITHUB_OUTPUT"
       - name: Setup Node
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
@@ -363,7 +363,7 @@ jobs:
         shell: bash
         run: |
           printf '%s\n' "${{ steps.bewaker_start.outputs.lijst }}" | sha256sum -c --quiet -
-          NODE_OPTIONS= node ./.vertrouwd/scripts/ci/geen-live-openmeteo-controle.js "${{ runner.temp }}/geen-live-openmeteo.jsonl"
+          NODE_OPTIONS= node ./.vertrouwd/scripts/ci/geen-live-openmeteo-controle.js "${{ steps.bewaker_start.outputs.log }}"
 
   preview-release-navigation:
     needs: preview
@@ -429,7 +429,7 @@ jobs:
           start="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           sha="$(sha256sum .vertrouwd/scripts/ci/geen-live-openmeteo.cjs | cut -d' ' -f1)"
           { echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl"; echo "GEEN_LIVE_OPENMETEO_NONCE=$nonce"; } >> "$GITHUB_ENV"
-          { echo "nonce=$nonce"; echo "start=$start"; echo "sha256=$sha"; echo "lijst<<EINDE_LIJST"; sha256sum .vertrouwd/scripts/ci/geen-live-openmeteo*; echo "EINDE_LIJST"; } >> "$GITHUB_OUTPUT"
+          { echo "nonce=$nonce"; echo "start=$start"; echo "sha256=$sha"; echo "log=$RUNNER_TEMP/geen-live-openmeteo.jsonl"; echo "lijst<<EINDE_LIJST"; sha256sum .vertrouwd/scripts/ci/geen-live-openmeteo*; echo "EINDE_LIJST"; } >> "$GITHUB_OUTPUT"
       - name: Setup Node
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
@@ -497,7 +497,7 @@ jobs:
         shell: bash
         run: |
           printf '%s\n' "${{ steps.bewaker_start.outputs.lijst }}" | sha256sum -c --quiet -
-          NODE_OPTIONS= node ./.vertrouwd/scripts/ci/geen-live-openmeteo-controle.js "${{ runner.temp }}/geen-live-openmeteo.jsonl"
+          NODE_OPTIONS= node ./.vertrouwd/scripts/ci/geen-live-openmeteo-controle.js "${{ steps.bewaker_start.outputs.log }}"
 
   preview-cwv:
     needs: preview
@@ -561,7 +561,7 @@ jobs:
           start="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           sha="$(sha256sum .vertrouwd/scripts/ci/geen-live-openmeteo.cjs | cut -d' ' -f1)"
           { echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl"; echo "GEEN_LIVE_OPENMETEO_NONCE=$nonce"; } >> "$GITHUB_ENV"
-          { echo "nonce=$nonce"; echo "start=$start"; echo "sha256=$sha"; echo "lijst<<EINDE_LIJST"; sha256sum .vertrouwd/scripts/ci/geen-live-openmeteo*; echo "EINDE_LIJST"; } >> "$GITHUB_OUTPUT"
+          { echo "nonce=$nonce"; echo "start=$start"; echo "sha256=$sha"; echo "log=$RUNNER_TEMP/geen-live-openmeteo.jsonl"; echo "lijst<<EINDE_LIJST"; sha256sum .vertrouwd/scripts/ci/geen-live-openmeteo*; echo "EINDE_LIJST"; } >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
@@ -617,7 +617,7 @@ jobs:
         shell: bash
         run: |
           printf '%s\n' "${{ steps.bewaker_start.outputs.lijst }}" | sha256sum -c --quiet -
-          NODE_OPTIONS= node ./.vertrouwd/scripts/ci/geen-live-openmeteo-controle.js "${{ runner.temp }}/geen-live-openmeteo.jsonl"
+          NODE_OPTIONS= node ./.vertrouwd/scripts/ci/geen-live-openmeteo-controle.js "${{ steps.bewaker_start.outputs.log }}"
 
   # Workflow_run-checks horen bij main, niet bij de PR. Deze job zet de uitkomst als
   # commitstatus op de PR-head, zodat de previewresultaten zichtbaar blijven. Een
