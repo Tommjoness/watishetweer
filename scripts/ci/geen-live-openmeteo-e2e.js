@@ -70,6 +70,7 @@ await new Promise(r=>s.listen(0,"127.0.0.1",r));const root="http://127.0.0.1:"+s
 const b=await chromium.launch({headless:true,executablePath:${JSON.stringify(pad||"")}||undefined});const p=await b.newPage();await p.goto(root+"/");
 const u={};u.zonder=await p.evaluate(async()=>{try{await fetch("https://api.open-meteo.com/v1/forecast?x=1");return "bereikt";}catch(e){return "fout";}});
 u.beacon=await p.evaluate(()=>navigator.sendBeacon("https://geocoding-api.open-meteo.com/b","x"));await p.waitForTimeout(700);
+u.ws=await p.evaluate(()=>new Promise(r=>{try{const w=new WebSocket("wss://marine-api.open-meteo.com/ws");w.onopen=()=>r("open");w.onclose=e=>r("gesloten "+e.code);setTimeout(()=>r("tijdslimiet"),3000);}catch(e){r("throw");}}));
 await p.route("**/*",r=>r.continue());
 u.verder=await p.evaluate(async()=>{try{await fetch("https://air-quality-api.open-meteo.com/v1/air-quality?x=1");return "bereikt";}catch(e){return "fout";}});
 await b.close();s.close();console.log(JSON.stringify(u));})().catch(e=>{console.error(e);process.exit(1);});`;
@@ -101,9 +102,9 @@ await b.close();s.close();console.log(JSON.stringify(u));})().catch(e=>{console.
   else{
     /* De beacon wordt asynchroon verstuurd: geblokkeerd door het vangnet ("browser") of, als hij pas na de
        continue-route aankomt, preventief door die route ("browser-continue"). Beide zijn geblokkeerd. */
-    const verwacht=[["browser api.open-meteo.com"],["browser geocoding-api.open-meteo.com","browser-continue geocoding-api.open-meteo.com"],["browser-continue air-quality-api.open-meteo.com"]];
-    const ok=b.uit.zonder==="fout"&&b.uit.verder==="fout"&&verwacht.every(vs=>vs.some(v=>b.kanalen.includes(v)));
-    console.log(`  Chromium: ${ok?"fetch, beacon en route.continue() geblokkeerd en vastgelegd":"FOUT"} (${JSON.stringify(b)})`);
+    const verwacht=[["browser api.open-meteo.com"],["browser geocoding-api.open-meteo.com","browser-continue geocoding-api.open-meteo.com"],["browser-continue air-quality-api.open-meteo.com"],["browser-websocket marine-api.open-meteo.com"]];
+    const ok=b.uit.zonder==="fout"&&b.uit.verder==="fout"&&b.uit.ws==="gesloten 1008"&&verwacht.every(vs=>vs.some(v=>b.kanalen.includes(v)));
+    console.log(`  Chromium: ${ok?"fetch, beacon, route.continue() en WebSocket geblokkeerd en vastgelegd":"FOUT"} (${JSON.stringify(b)})`);
     if(!ok)fouten.push("Chromium");
   }
   fs.rmSync(map,{recursive:true,force:true});

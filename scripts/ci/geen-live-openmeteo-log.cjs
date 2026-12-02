@@ -104,10 +104,11 @@ function beoordeel({bestand,stappen,env=process.env,verwacht={}}){
     if(!resultaten.length)fouten.push("canarieresultaat ontbreekt in het log");
     else{
       const res=resultaten[resultaten.length-1];
-      const vereist=CANARIE_NODE.concat((Array.isArray(res.browsers)?res.browsers:[]).map(b=>"browser:"+b));
-      /* Browserkanalen: de canarie gebruikt per engine een eigen pad (https://canarie.open-meteo.invalid/<engine>). */
+      const vereist=CANARIE_NODE.concat(...(Array.isArray(res.browsers)?res.browsers:[]).map(b=>["browser:"+b,"browser-ws:"+b]));
+      /* Browserkanalen: de canarie gebruikt per engine een eigen pad (https://canarie.open-meteo.invalid/<engine>,
+         WebSocket wss://canarie.open-meteo.invalid/<engine>/ws, kanaal browser-websocket). */
       const engineVan=doel=>{try{return new URL(doel).pathname.replace(/^\/+/,"").split("/")[0];}catch(e){return "";}};
-      const gezien=new Set(regels.filter(j=>j.canarie===true&&j.stap===CANARIESTAP).map(j=>j.kanaal.startsWith("browser")?"browser:"+engineVan(j.doel):j.kanaal));
+      const gezien=new Set(regels.filter(j=>j.canarie===true&&j.stap===CANARIESTAP).map(j=>j.kanaal==="browser-websocket"?"browser-ws:"+engineVan(j.doel):j.kanaal.startsWith("browser")?"browser:"+engineVan(j.doel):j.kanaal));
       if(res.ok!==true)fouten.push("canarieresultaat is niet ok: "+JSON.stringify(res.fouten||[]).slice(0,300));
       for(const k of vereist){
         const viaResultaat=res.kanalen&&res.kanalen[k]==="geblokkeerd";

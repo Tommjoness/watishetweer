@@ -256,6 +256,34 @@ function veiligeHandler(handler){
   Object.defineProperty(handler,VEILIG,{value:veilig});
   return veilig;
 }
+/* WebSockets (R6). Playwright vervangt via routeWebSocket de WebSocket-klasse in iedere pagina en frame van de
+   context (een initscript, in alle engines gelijk). Een WebSocket naar Open-Meteo wordt daardoor gesloten vóór
+   er een verbinding is, ook in WebKit (zonder resolverregel). Een WebSocket-route van een test gaat vóór die van
+   de bewaker; roept zo'n route voor Open-Meteo connectToServer() aan, dan sluit de bewaker hem en weigert.
+   Niet gedekt: WebSockets uit een worker (geen initscript daar; restrisico R6). In Chromium houdt de resolverregel
+   ze tegen; het websocket-event hieronder legt ze vast waar de browser dat event geeft. Voor WebKit is preventie
+   noch registratie aangetoond. */
+const WS_REDEN="live Open-Meteo is in CI geblokkeerd";
+const VEILIG_WS=Symbol.for("wiw.geenLiveOpenMeteo.wsHandler");
+function veiligeWsHandler(handler){
+  if(typeof handler!=="function")return handler;
+  if(handler[VEILIG_WS])return handler[VEILIG_WS];
+  const veilig=function(ws){
+    let url="";try{url=ws.url();}catch(e){}
+    if(!isOpenMeteo(urlHost(url)))return handler.apply(this,arguments);
+    const omhulsel=new Proxy(ws,{get(doel,naam){
+      if(naam==="connectToServer")return ()=>{
+        leg("browser-websocket-verbinden",url);
+        try{doel.close({code:1008,reason:WS_REDEN});}catch(e){}
+        throw weigerFout(urlHost(url));
+      };
+      const w=doel[naam];return typeof w==="function"?w.bind(doel):w;
+    }});
+    return handler.call(this,omhulsel,...Array.prototype.slice.call(arguments,1));
+  };
+  Object.defineProperty(handler,VEILIG_WS,{value:veilig});
+  return veilig;
+}
 function beveiligRouteMethoden(doel){
   if(!doel||doel[VEILIG])return doel;
   Object.defineProperty(doel,VEILIG,{value:true});
@@ -263,11 +291,13 @@ function beveiligRouteMethoden(doel){
     const orig=doel[m];if(typeof orig!=="function")continue;
     doel[m]=function(...a){if(typeof a[1]==="function")a[1]=veiligeHandler(a[1]);return orig.apply(this,a);};
   }
+  const origWs=doel.routeWebSocket;
+  if(typeof origWs==="function")doel.routeWebSocket=function(...a){if(typeof a[1]==="function")a[1]=veiligeWsHandler(a[1]);return origWs.apply(this,a);};
   return doel;
 }
 function bewaakPagina(p){
   beveiligRouteMethoden(p);
-  try{p.on("websocket",ws=>{try{if(isOpenMeteo(urlHost(ws.url())))leg("browser-websocket",ws.url());}catch(e){}});}catch(e){}
+  try{p.on("websocket",ws=>{try{if(isOpenMeteo(urlHost(ws.url())))leg("browser-websocket-netwerk",ws.url());}catch(e){}});}catch(e){}
   return p;
 }
 async function beveiligContext(context){
@@ -276,6 +306,13 @@ async function beveiligContext(context){
   beveiligRouteMethoden(context);
   try{for(const p of context.pages())bewaakPagina(p);}catch(e){}
   try{context.on("page",p=>bewaakPagina(p));}catch(e){}
+  try{
+    if(typeof context.routeWebSocket==="function")await context.routeWebSocket(ROUTE,ws=>{
+      let url="";try{url=ws.url();}catch(e){}
+      leg("browser-websocket",url);
+      try{ws.close({code:1008,reason:WS_REDEN});}catch(e){}
+    });
+  }catch(e){}
   try{
     await context.route(ROUTE,route=>{leg("browser",route.request().url());return route.abort("blockedbyclient");});
     /* Wat toch het netwerk op ging (een andere browser of een gemiste route): een netwerkfout (DNS door de

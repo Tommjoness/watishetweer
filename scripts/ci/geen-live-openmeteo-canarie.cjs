@@ -88,7 +88,12 @@ async function browserKanalen(){
       /* Geblokkeerd telt alleen als de bewaker het verzoek zelf vastlegde (vangnet), niet bij een gewone DNS-fout. */
       const vastgelegd=logRegels().some(j=>j.canarie===true&&/^browser/.test(j.kanaal)&&j.doel==="https://"+HOST+"/"+naam);
       kanalen[sleutel]=r==="fout"&&vastgelegd?"geblokkeerd":"anders: "+r+(vastgelegd?"":", niet vastgelegd door de bewaker");
-    }catch(e){kanalen[sleutel]="anders: "+String(e&&e.message||e).split("\n")[0].slice(0,160);}
+      /* WebSocket (R6): geblokkeerd alleen bij sluiten met 1008 vóór iedere verbinding én een bewakerregel. */
+      const wsUrl="wss://"+HOST+"/"+naam+"/ws";
+      const w=await p.evaluate(u=>new Promise(k=>{try{const s=new WebSocket(u);s.onopen=()=>k("open");s.onclose=e=>k("gesloten "+e.code);setTimeout(()=>k("tijdslimiet"),3000);}catch(e){k("throw");}}),wsUrl);
+      const wsVastgelegd=logRegels().some(j=>j.canarie===true&&j.kanaal==="browser-websocket"&&j.doel===wsUrl);
+      kanalen["browser-ws:"+naam]=w==="gesloten 1008"&&wsVastgelegd?"geblokkeerd":"anders: "+w+(wsVastgelegd?"":", niet vastgelegd door de bewaker");
+    }catch(e){const m="anders: "+String(e&&e.message||e).split("\n")[0].slice(0,160);kanalen[sleutel]=kanalen[sleutel]||m;kanalen["browser-ws:"+naam]=kanalen["browser-ws:"+naam]||m;}
     finally{if(b)await b.close().catch(()=>{});}
   }
 }

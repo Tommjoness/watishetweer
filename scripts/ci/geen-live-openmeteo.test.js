@@ -201,8 +201,9 @@ const CANARIEKANALEN=["fetch","http.request","https.get","dns","dns.resolve4","d
 function geldigLog({browsers=[]}={}){
   const r=[basis(),basis({stap:"bewaakt_canarie"})];
   for(const k of CANARIEKANALEN)r.push(basis({stap:"bewaakt_canarie",kanaal:k,doel:"https://canarie.open-meteo.invalid/"+k,canarie:true}));
-  for(const b of browsers)r.push(basis({stap:"bewaakt_canarie",kanaal:"browser",doel:"https://canarie.open-meteo.invalid/"+b,canarie:true}));
-  const kanalen=Object.fromEntries(CANARIEKANALEN.concat(browsers.map(b=>"browser:"+b)).map(k=>[k,"geblokkeerd"]));
+  for(const b of browsers)r.push(basis({stap:"bewaakt_canarie",kanaal:"browser",doel:"https://canarie.open-meteo.invalid/"+b,canarie:true}),
+    basis({stap:"bewaakt_canarie",kanaal:"browser-websocket",doel:"wss://canarie.open-meteo.invalid/"+b+"/ws",canarie:true}));
+  const kanalen=Object.fromEntries(CANARIEKANALEN.concat(...browsers.map(b=>["browser:"+b,"browser-ws:"+b])).map(k=>[k,"geblokkeerd"]));
   r.push(basis({stap:"bewaakt_canarie",kanaal:"canarie-resultaat",ok:true,kanalen,browsers,fouten:[]}));
   return r;
 }
@@ -247,6 +248,9 @@ function controle(regelsOfTekst,env={},{metBewaker=false}={}){
   faal("canarieresultaat niet ok",l().map(x=>x.kanaal==="canarie-resultaat"?{...x,ok:false}:x),{},/niet ok/);
   faal("canariekanaal zonder bewakerregel",l().filter(x=>!(x.canarie&&x.kanaal==="dns.resolve4")),{},/kanaal dns\.resolve4 niet aantoonbaar/);
   faal("browsercanarie zonder bewakerregel",geldigLog({browsers:["webkit"]}).filter(x=>!(x.canarie&&x.kanaal==="browser")),{},/browser:webkit niet aantoonbaar/);
+  faal("WebSocket-canarie zonder bewakerregel",geldigLog({browsers:["webkit"]}).filter(x=>!(x.canarie&&x.kanaal==="browser-websocket")),{},/browser-ws:webkit niet aantoonbaar/);
+  faal("WebSocket-canarie niet geblokkeerd",geldigLog({browsers:["chromium"]}).map(x=>x.kanaal==="canarie-resultaat"?{...x,kanalen:{...x.kanalen,"browser-ws:chromium":"anders: open"}}:x),{},/browser-ws:chromium niet aantoonbaar/);
+  faal("worker-WebSocket telt als poging",l().concat([basis({kanaal:"browser-websocket-netwerk",doel:"wss://api.open-meteo.com/x",canarie:false})]),{},/1 live Open-Meteo-poging/);
   faal("poging",l().concat([basis({kanaal:"fetch",doel:"https://api.open-meteo.com/v1/forecast",canarie:false})]),{},/1 live Open-Meteo-poging/);
   faal("controle met bewaker geladen",l(),{},/draait met de bewaker geladen/,{metBewaker:true});
   assert.equal(controle(l().concat([basis({kanaal:"kind-aangevuld",doel:"spawn x",info:true})])).status,0,"aangevuld kindproces is informatie, geen fout");
@@ -298,6 +302,7 @@ const {start}=require(${JSON.stringify(PROXY)});
   const proxy=await start();
   const s=http.createServer((q,a)=>{
     if(q.url==="/sw.js"){a.setHeader("content-type","text/javascript");return a.end('self.addEventListener("message",e=>{fetch("https://sw.open-meteo.invalid/x").then(()=>e.source.postMessage("bereikt"),()=>e.source.postMessage("fout"));});');}
+    if(q.url==="/frame"){a.setHeader("content-type","text/html");return a.end('<!doctype html><script>const w=new WebSocket("wss://wsf.open-meteo.invalid/x");w.onopen=()=>parent.postMessage("open","*");w.onclose=e=>parent.postMessage("gesloten "+e.code,"*");</script>');}
     if(q.url==="/preconnect"){a.setHeader("content-type","text/html");return a.end('<!doctype html><link rel="preconnect" href="https://pc.open-meteo.invalid" crossorigin><link rel="dns-prefetch" href="//pc.open-meteo.invalid"><title>pc</title>');}
     a.setHeader("content-type","text/html");a.end("<!doctype html><title>t</title>");});
   await new Promise(r=>s.listen(0,"127.0.0.1",r));const root="http://127.0.0.1:"+s.address().port;
@@ -317,7 +322,13 @@ const {start}=require(${JSON.stringify(PROXY)});
   await p.route("https://e.open-meteo.invalid/**",r=>r.fallback());
   u.fallback=await ev(p,"https://e.open-meteo.invalid/x");
   try{await c.request.get("https://f.open-meteo.invalid/x",{timeout:5000});u.request="bereikt";}catch(e){u.request="fout";}
-  u.ws=await p.evaluate(()=>new Promise(r=>{try{const w=new WebSocket("wss://ws.open-meteo.invalid/x");w.onerror=()=>r("fout");w.onopen=()=>r("open");setTimeout(()=>r("tijdslimiet"),3000);}catch(e){r("throw");}}));
+  const wsProef=(p,url)=>p.evaluate(url=>new Promise(r=>{try{const w=new WebSocket(url);w.onopen=()=>r("open");w.onclose=e=>r("gesloten "+e.code);setTimeout(()=>r("tijdslimiet"),3000);}catch(e){r("throw");}}),url);
+  u.ws=await wsProef(p,"wss://ws.open-meteo.invalid/x");
+  await p.routeWebSocket("wss://wsr.open-meteo.invalid/**",ws=>{try{ws.connectToServer();u.wsEigen="verbonden";}catch(e){u.wsEigen=/geblokkeerd/.test(e.message)?"geweigerd":"fout: "+e.message;}});
+  u.wsRoute=await wsProef(p,"wss://wsr.open-meteo.invalid/x");
+  u.wsFrame=await p.evaluate(src=>new Promise(r=>{window.addEventListener("message",e=>r(e.data),{once:true});const f=document.createElement("iframe");f.src=src;document.body.appendChild(f);setTimeout(()=>r("tijdslimiet"),4000);}),root+"/frame");
+  u.wsWorker=await p.evaluate(()=>new Promise(r=>{const code='const w=new WebSocket("wss://wk.open-meteo.invalid/x");w.onopen=()=>postMessage("open");w.onclose=e=>postMessage("gesloten "+e.code);setTimeout(()=>postMessage("tijdslimiet"),3000);';const wk=new Worker(URL.createObjectURL(new Blob([code])));wk.onmessage=e=>r(e.data);setTimeout(()=>r("tijdslimiet"),4000);}));
+  await p.waitForTimeout(300);
   await p.goto(root+"/preconnect");await p.waitForTimeout(1500);
   if(${JSON.stringify(engine)}==="chromium"){
     u.beacon=await p.evaluate(()=>navigator.sendBeacon("https://beacon.open-meteo.invalid/b","x"));await p.waitForTimeout(300);
@@ -348,7 +359,15 @@ const {start}=require(${JSON.stringify(PROXY)});
     assert(heeft("browser-fetch","d.open-meteo.invalid"),L+"route.fetch() preventief");
     assert(heeft("browser","e.open-meteo.invalid"),L+"route.fallback() naar het vangnet");
     assert(kanalen.some(x=>/^https\.(request|get)$/.test(x.kanaal)&&x.doel.includes("f.open-meteo.invalid")),L+"context.request via Node geweigerd: "+JSON.stringify(kanalen.map(x=>x.kanaal+" "+x.doel)));
+    /* R6: een WebSocket uit de pagina wordt preventief gesloten (1008, vóór iedere verbinding), ook in WebKit;
+       connectToServer() vanuit een eigen WebSocket-route van een test wordt geweigerd. */
+    assert.equal(uit.ws,"gesloten 1008",L+"WebSocket niet preventief gesloten: "+uit.ws);
     assert(heeft("browser-websocket","ws.open-meteo.invalid"),L+"WebSocket vastgelegd");
+    assert.equal(uit.wsEigen,"geweigerd",L+"connectToServer() niet geweigerd: "+uit.wsEigen);
+    assert.equal(uit.wsRoute,"gesloten 1008",L+"eigen WebSocket-route niet gesloten: "+uit.wsRoute);
+    assert(heeft("browser-websocket-verbinden","wsr.open-meteo.invalid"),L+"connectToServer() vastgelegd");
+    assert.equal(uit.wsFrame,"gesloten 1008",L+"WebSocket uit een frame niet preventief gesloten: "+uit.wsFrame);
+    assert(heeft("browser-websocket","wsf.open-meteo.invalid"),L+"WebSocket uit een frame vastgelegd");
     assert(heeft("browser","g.open-meteo.invalid")&&heeft("browser","h.open-meteo.invalid"),L+"newPage en persistente context");
     assert(!kanalen.some(x=>x.doel.includes("api.open-meteo.com")),L+"fixture telt niet als poging");
     if(engine==="chromium"){
@@ -364,10 +383,17 @@ const {start}=require(${JSON.stringify(PROXY)});
     uit.opnames=uit.opnames.filter(x=>/open-meteo\./i.test(x.host));
     const http=uit.opnames.filter(x=>x.methode!=="CONNECT");
     assert.deepEqual(http,[],L+"HTTP-aanvraag via de proxy naar buiten: "+JSON.stringify(http));
-    const toegestaan=["pc.open-meteo.invalid","ws.open-meteo.invalid"];
+    /* Toegestaan: preconnect/dns-prefetch (R1) en de WebSocket uit een worker (rest van R6: geen initscript in
+       workers). Nooit de WebSockets uit de pagina of een frame (ws., wsr., wsf.): die zijn preventief gesloten. */
+    for(const h of ["ws.open-meteo.invalid","wsr.open-meteo.invalid","wsf.open-meteo.invalid"])assert(!uit.opnames.some(x=>x.host===h),L+"WebSocket uit de pagina ging toch naar de proxy: "+h);
+    const toegestaan=["pc.open-meteo.invalid","wk.open-meteo.invalid"];
     const onverwacht=uit.opnames.filter(x=>!toegestaan.includes(x.host));
     assert.deepEqual(onverwacht,[],L+"onverwachte verbinding via de proxy: "+JSON.stringify(onverwacht));
-    console.log(`  ${engine}: R1/R6-meting via de opnameproxy: ${uit.opnames.length?uit.opnames.map(x=>x.methode+" "+x.host+":"+x.poort).join(", "):"geen verbinding"} (geen HTTP-aanvraag)`);
+    /* Worker-WebSocket (rest van R6): in Chromium vastgelegd via het websocket-event (in CI zonder proxy houdt de
+       resolverregel hem tegen); voor WebKit alleen gemeten en gerapporteerd, niet als belofte. */
+    const wkVastgelegd=heeft("browser-websocket-netwerk","wk.open-meteo.invalid");
+    if(engine==="chromium")assert(wkVastgelegd,L+"worker-WebSocket niet vastgelegd");
+    console.log(`  ${engine}: R1/R6-meting via de opnameproxy: ${uit.opnames.length?uit.opnames.map(x=>x.methode+" "+x.host+":"+x.poort).join(", "):"geen verbinding"} (geen HTTP-aanvraag); WebSocket pagina ${uit.ws}, frame ${uit.wsFrame}, eigen route ${uit.wsRoute}, worker ${uit.wsWorker} (${wkVastgelegd?"vastgelegd":"niet vastgelegd"})`);
     assert.deepEqual(isolatieRegels,[],L+"Node-isolatielog leeg");
   }
   /* Canarie met browsers (als ze aanwezig zijn). */
@@ -533,5 +559,47 @@ function controleerWorkflows(bestanden){
   mutatie("KNMI laadt bewaker","knmi-modelverificatie.yml","name:","name: geen-live-openmeteo",/KNMI-uitzondering/);
 }
 
+/* J. Statische poort voor het restpunt R6. Een WebSocket vanuit een worker is in WebKit niet preventief te
+   blokkeren (Playwright vervangt de WebSocket-klasse alleen in pagina's en frames). Daarom mag geen code die in CI
+   draait of op de site terechtkomt WebSockets gebruiken: alle getrackte codebestanden (broncode, buildscripts die
+   code in de site zetten, Functions en tests) en, als die er is, de buildoutput in public/ (ook sw.js). Alleen de
+   bewaker zelf en zijn testbestanden noemen WebSocket. In een schone CI-checkout bestaat public/ nog niet wanneer
+   deze test draait; de buildoutput wordt dan afgeleid van de getrackte bestanden, die wel gecontroleerd zijn. */
+{
+  const CODE=/\.(m?js|cjs|html?|json|ts)$/i;
+  const EIGEN=/^scripts\/ci\/geen-live-openmeteo(\.test\.js|-canarie\.cjs|-e2e\.js|-log\.cjs|\.cjs)$/;
+  const WS=/\bWebSocket\b/;
+  function zoekWebSocket(basis,bestanden){
+    return bestanden.filter(b=>CODE.test(b)&&!EIGEN.test(b.split(path.sep).join("/"))).filter(b=>{
+      try{return WS.test(fs.readFileSync(path.join(basis,b),"utf8"));}catch(e){return false;}
+    });
+  }
+  function alleBestanden(dir,rel=""){
+    const uit=[];
+    for(const d of fs.readdirSync(path.join(dir,rel),{withFileTypes:true})){
+      const r=path.join(rel,d.name);
+      if(d.isDirectory())uit.push(...alleBestanden(dir,r));else uit.push(r);
+    }
+    return uit;
+  }
+  /* Zelftest: de zoekfunctie vindt een WebSocket in een worker-bestand en negeert andere bestanden. */
+  const proef=fs.mkdtempSync(path.join(os.tmpdir(),"wiw-ws-"));
+  fs.writeFileSync(path.join(proef,"sw.js"),'self.onmessage=()=>{const w=new WebSocket("wss://api.open-meteo.com/x");};');
+  fs.writeFileSync(path.join(proef,"ok.js"),"const x=1;");fs.writeFileSync(path.join(proef,"notitie.md"),"WebSocket");
+  assert.deepEqual(zoekWebSocket(proef,alleBestanden(proef)),["sw.js"],"zelftest WebSocket-poort");
+  fs.rmSync(proef,{recursive:true,force:true});
+
+  const git=spawnSync("git",["ls-files","-z"],{cwd:ROOT,encoding:"utf8"});
+  const getrackt=git.status===0?git.stdout.split("\0").filter(Boolean):alleBestanden(ROOT).filter(b=>!/^(node_modules|public|\.git)([\/]|$)/.test(b));
+  assert(getrackt.length>100,"te weinig bestanden gevonden voor de WebSocket-poort: "+getrackt.length);
+  const bron=zoekWebSocket(ROOT,getrackt);
+  assert.deepEqual(bron,[],"WebSocket gebruikt in code (R6: een worker-WebSocket is in WebKit niet preventief te blokkeren): "+bron.join(", "));
+  const pub=path.join(ROOT,"public");
+  if(fs.existsSync(pub)){
+    const uitvoer=zoekWebSocket(pub,alleBestanden(pub));
+    assert.deepEqual(uitvoer,[],"WebSocket in de buildoutput (public/): "+uitvoer.join(", "));
+  }
+}
+
 fs.rmSync(map,{recursive:true,force:true});
-console.log("Bewaker geen live Open-Meteo (fase B): herkenning, Node-kanalen (inclusief dns.resolve… en kindprocessen), onafhankelijke isolatie bij een defecte bewaker, strenge modus, alle faalwijzen van de controle, canarie (ook met defecte of ontbrekende bewaker), Playwright en het workflowcontract met mutaties geslaagd; alleen sentinelhosts, geen netwerk.");
+console.log("Bewaker geen live Open-Meteo (fase B): herkenning, Node-kanalen (inclusief dns.resolve… en kindprocessen), onafhankelijke isolatie bij een defecte bewaker, strenge modus, alle faalwijzen van de controle, canarie (ook met defecte of ontbrekende bewaker), Playwright (inclusief preventieve WebSocket-blokkade), het workflowcontract met mutaties en de WebSocket-poort geslaagd; alleen sentinelhosts, geen netwerk.");
