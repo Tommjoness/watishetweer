@@ -248,7 +248,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/main
-          test "$(git -C .vertrouwd rev-parse HEAD)" = "$VERTROUWDE_SHA"
+          test "$(git -c safe.directory="$PWD/.vertrouwd" -C .vertrouwd rev-parse HEAD)" = "$VERTROUWDE_SHA"
           for f in geen-live-openmeteo.cjs geen-live-openmeteo-log.cjs geen-live-openmeteo-controle.js geen-live-openmeteo-canarie.cjs; do test -f ".vertrouwd/scripts/ci/$f"; done
           if grep -nE '"[^"]+"[[:space:]]*:[[:space:]]*"[^"]*NODE_OPTIONS' package.json; then echo "::error::package.json-script zet NODE_OPTIONS"; exit 1; fi
           if grep -rnE --include='*.js' --include='*.cjs' --include='*.mjs' --exclude-dir=node_modules --exclude-dir=.vertrouwd --exclude-dir=.git -e 'delete[[:space:]]+process\.env\.NODE_OPTIONS' -e 'process\.env\.NODE_OPTIONS[[:space:]]*=[^=]' . | grep -v '^\./scripts/ci/geen-live-openmeteo\.test\.js:'; then echo "::error::PR-code wist of overschrijft NODE_OPTIONS"; exit 1; fi
@@ -423,7 +423,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/main
-          test "$(git -C .vertrouwd rev-parse HEAD)" = "$VERTROUWDE_SHA"
+          test "$(git -c safe.directory="$PWD/.vertrouwd" -C .vertrouwd rev-parse HEAD)" = "$VERTROUWDE_SHA"
           for f in geen-live-openmeteo.cjs geen-live-openmeteo-log.cjs geen-live-openmeteo-controle.js geen-live-openmeteo-canarie.cjs; do test -f ".vertrouwd/scripts/ci/$f"; done
           if grep -nE '"[^"]+"[[:space:]]*:[[:space:]]*"[^"]*NODE_OPTIONS' package.json; then echo "::error::package.json-script zet NODE_OPTIONS"; exit 1; fi
           if grep -rnE --include='*.js' --include='*.cjs' --include='*.mjs' --exclude-dir=node_modules --exclude-dir=.vertrouwd --exclude-dir=.git -e 'delete[[:space:]]+process\.env\.NODE_OPTIONS' -e 'process\.env\.NODE_OPTIONS[[:space:]]*=[^=]' . | grep -v '^\./scripts/ci/geen-live-openmeteo\.test\.js:'; then echo "::error::PR-code wist of overschrijft NODE_OPTIONS"; exit 1; fi
@@ -556,7 +556,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/main
-          test "$(git -C .vertrouwd rev-parse HEAD)" = "$VERTROUWDE_SHA"
+          test "$(git -c safe.directory="$PWD/.vertrouwd" -C .vertrouwd rev-parse HEAD)" = "$VERTROUWDE_SHA"
           for f in geen-live-openmeteo.cjs geen-live-openmeteo-log.cjs geen-live-openmeteo-controle.js geen-live-openmeteo-canarie.cjs; do test -f ".vertrouwd/scripts/ci/$f"; done
           if grep -nE '"[^"]+"[[:space:]]*:[[:space:]]*"[^"]*NODE_OPTIONS' package.json; then echo "::error::package.json-script zet NODE_OPTIONS"; exit 1; fi
           if grep -rnE --include='*.js' --include='*.cjs' --include='*.mjs' --exclude-dir=node_modules --exclude-dir=.vertrouwd --exclude-dir=.git -e 'delete[[:space:]]+process\.env\.NODE_OPTIONS' -e 'process\.env\.NODE_OPTIONS[[:space:]]*=[^=]' . | grep -v '^\./scripts/ci/geen-live-openmeteo\.test\.js:'; then echo "::error::PR-code wist of overschrijft NODE_OPTIONS"; exit 1; fi

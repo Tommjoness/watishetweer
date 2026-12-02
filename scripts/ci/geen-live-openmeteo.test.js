@@ -541,7 +541,7 @@ const START_STD=[
 const START_V=[
   "set -euo pipefail",
   `test "$GITHUB_REF" = refs/heads/main`,
-  `test "$(git -C .vertrouwd rev-parse HEAD)" = "$VERTROUWDE_SHA"`,
+  `test "$(git -c safe.directory="$PWD/.vertrouwd" -C .vertrouwd rev-parse HEAD)" = "$VERTROUWDE_SHA"`,
   `for f in geen-live-openmeteo.cjs geen-live-openmeteo-log.cjs geen-live-openmeteo-controle.js geen-live-openmeteo-canarie.cjs; do test -f ".vertrouwd/scripts/ci/$f"; done`,
   `if grep -nE '"[^"]+"[[:space:]]*:[[:space:]]*"[^"]*NODE_OPTIONS' package.json; then echo "::error::package.json-script zet NODE_OPTIONS"; exit 1; fi`,
   `if grep -rnE --include='*.js' --include='*.cjs' --include='*.mjs' --exclude-dir=node_modules --exclude-dir=.vertrouwd --exclude-dir=.git -e 'delete[[:space:]]+process\\.env\\.NODE_OPTIONS' -e 'process\\.env\\.NODE_OPTIONS[[:space:]]*=[^=]' . | grep -v '^\\./scripts/ci/geen-live-openmeteo\\.test\\.js:'; then echo "::error::PR-code wist of overschrijft NODE_OPTIONS"; exit 1; fi`,
@@ -699,6 +699,23 @@ function controleerWorkflows(bestanden){
   assert.equal(proef({"scripts/ci/geen-live-openmeteo.test.js":"delete process.env.NODE_OPTIONS;\n"}).status,0,"alleen de eigen negatieve test is uitgezonderd");
 }
 
+/* Getrackte bestanden voor de statische poorten (J, J2). In de Playwright-container is de werkmap van een andere
+   eigenaar dan de gebruiker die de stap draait; git weigert dan ("dubious ownership"). Daarom safe.directory alleen
+   voor deze werkmap, en anders een eigen doorloop van de werkmap (zonder node_modules, public en .git). */
+function alleBestandenIn(dir,rel=""){
+  const uit=[];
+  for(const d of fs.readdirSync(path.join(dir,rel),{withFileTypes:true})){
+    const r=path.join(rel,d.name);
+    if(d.isDirectory()){if(!rel&&/^(node_modules|public|\.git)$/.test(d.name))continue;uit.push(...alleBestandenIn(dir,r));}
+    else uit.push(r.split(path.sep).join("/"));
+  }
+  return uit;
+}
+function getrackteBestanden(){
+  const git=spawnSync("git",["-c","safe.directory="+ROOT,"ls-files","-z"],{cwd:ROOT,encoding:"utf8"});
+  return git.status===0?git.stdout.split("\0").filter(Boolean):alleBestandenIn(ROOT);
+}
+
 /* J. Statische poort voor het restpunt R6. Een WebSocket vanuit een worker is in WebKit niet preventief te
    blokkeren (Playwright vervangt de WebSocket-klasse alleen in pagina's en frames). Daarom mag geen code die in CI
    draait of op de site terechtkomt WebSockets gebruiken: alle getrackte codebestanden (broncode, buildscripts die
@@ -729,8 +746,7 @@ function controleerWorkflows(bestanden){
   assert.deepEqual(zoekWebSocket(proef,alleBestanden(proef)),["sw.js"],"zelftest WebSocket-poort");
   fs.rmSync(proef,{recursive:true,force:true});
 
-  const git=spawnSync("git",["ls-files","-z"],{cwd:ROOT,encoding:"utf8"});
-  const getrackt=git.status===0?git.stdout.split("\0").filter(Boolean):alleBestanden(ROOT).filter(b=>!/^(node_modules|public|\.git)([\/]|$)/.test(b));
+  const getrackt=getrackteBestanden();
   assert(getrackt.length>100,"te weinig bestanden gevonden voor de WebSocket-poort: "+getrackt.length);
   const bron=zoekWebSocket(ROOT,getrackt);
   assert.deepEqual(bron,[],"WebSocket gebruikt in code (R6: een worker-WebSocket is in WebKit niet preventief te blokkeren): "+bron.join(", "));
@@ -789,8 +805,7 @@ function controleerWorkflows(bestanden){
   mut("tweede fetch-handler","const uitHuidigeCache","self.addEventListener(\"fetch\",()=>{});\nconst uitHuidigeCache",/precies één fetch-handler/);
   mut("fetch met vrij doel","fetch(e.request).catch(","fetch(u).catch(",/onverwachte fetch/);
   /* Iedere service-workerregistratie in de getrackte code is /sw.js (behalve de proef in deze test). */
-  const git=spawnSync("git",["ls-files","-z"],{cwd:ROOT,encoding:"utf8"});
-  const getrackt=git.status===0?git.stdout.split("\0").filter(b=>/\.(m?js|cjs|html?)$/i.test(b)&&b!=="scripts/ci/geen-live-openmeteo.test.js"):[];
+  const getrackt=getrackteBestanden().filter(b=>/\.(m?js|cjs|html?)$/i.test(b)&&b!=="scripts/ci/geen-live-openmeteo.test.js");
   assert(getrackt.length>100,"te weinig bestanden voor de registratiecontrole: "+getrackt.length);
   const afwijkend=[];
   for(const b of getrackt){const t=fs.readFileSync(path.join(ROOT,b),"utf8");for(const m of t.matchAll(/serviceWorker\.register\(\s*([^,)]+)/g))if(!/^["']\/sw\.js["']$/.test(m[1].trim()))afwijkend.push(b+": "+m[1].trim());}
