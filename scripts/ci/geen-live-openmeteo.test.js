@@ -111,6 +111,13 @@ const b=require(${JSON.stringify(BEWAKER)});const http=require("http");
   u.getAnders=await get("http://anders.example.invalid/x");
   u.connectLokaal=await connect("127.0.0.1:"+s.address().port);
   u.getLokaal=await get("http://127.0.0.1:"+s.address().port+"/x");
+  /* Een client die een geweigerde CONNECT reset, mag de bewakerproxy en de opnameproxy van de tests niet laten
+     crashen (CI-ronde 8: ECONNRESET zonder handler in de opnameproxy). */
+  const net=require("net");const opname=await require(${JSON.stringify(PROXY)}).start();
+  const reset=(poort,doel)=>new Promise(k=>{const c=net.connect(poort,"127.0.0.1",()=>{c.write("CONNECT "+doel+" HTTP/1.1\\r\\nHost: "+doel+"\\r\\n\\r\\n");setImmediate(()=>{c.resetAndDestroy();k();});});c.on("error",()=>k());});
+  for(let i=0;i<20;i++){await reset(Number(px.port),"rst.open-meteo.invalid:443");await reset(Number(px.port),"anders.example.invalid:443");await reset(opname.poort,"rst.open-meteo.invalid:443");}
+  await new Promise(k=>setTimeout(k,300));await opname.sluit();
+  u.naReset=await connect("connect2.open-meteo.invalid:443");
   s.close();
   console.log(JSON.stringify(u));
 })().catch(e=>{console.error(e);process.exit(1);});`);
@@ -127,12 +134,18 @@ const b=require(${JSON.stringify(BEWAKER)});const http=require("http");
   assert(/eigen proxy wordt geweigerd/.test(uit.eigenProxy),"allow met eigen proxy geweigerd: "+uit.eigenProxy);
   assert.equal(uit.connectOM,403,"CONNECT naar Open-Meteo geweigerd");assert(/^403 /.test(uit.getOM),"HTTP naar Open-Meteo geweigerd: "+uit.getOM);
   assert.equal(uit.connectAnders,403,"CONNECT naar een ander extern doel geweigerd");assert(/^403 /.test(uit.getAnders),"HTTP naar een ander extern doel geweigerd: "+uit.getAnders);
+  assert.equal(uit.naReset,403,"bewakerproxy werkt nog na resets door de client");
   assert.equal(uit.connectLokaal,200,"CONNECT naar loopback doorgegeven");assert.equal(uit.getLokaal,"200 lokaal","HTTP naar loopback doorgegeven");
   const pogingen=bewakerRegels.filter(x=>x.kanaal!=="actief"&&!x.info);
   assert(pogingen.some(x=>x.kanaal==="browser-proxy"&&x.doel==="CONNECT connect.open-meteo.invalid:443"),"CONNECT naar Open-Meteo is een poging: "+JSON.stringify(pogingen));
   assert(pogingen.some(x=>x.kanaal==="browser-proxy"&&x.doel.includes("get.open-meteo.invalid")),"HTTP naar Open-Meteo is een poging");
-  assert.equal(pogingen.length,2,"alleen de twee Open-Meteo-doelen tellen als poging: "+JSON.stringify(pogingen));
-  assert.equal(bewakerRegels.filter(x=>x.kanaal==="browser-proxy-geweigerd"&&x.info).length,2,"andere externe doelen als informatie vastgelegd");
+  assert(pogingen.every(x=>x.kanaal==="browser-proxy"&&/(connect2?|get|rst)\.open-meteo\.invalid/.test(x.doel)),"alleen Open-Meteo-doelen tellen als poging: "+JSON.stringify(pogingen));
+  /* Of een direct gereset CONNECT nog wordt gelezen (en vastgelegd) hangt af van de timing; die tellen hier niet mee. */
+  for(const d of ["CONNECT connect.open-meteo.invalid:443","CONNECT connect2.open-meteo.invalid:443"])assert.equal(pogingen.filter(x=>x.doel===d).length,1,"poging "+d);
+  assert.equal(pogingen.filter(x=>x.doel.includes("get.open-meteo.invalid")).length,1,"poging HTTP get.open-meteo.invalid");
+  const overig=bewakerRegels.filter(x=>x.kanaal==="browser-proxy-geweigerd"&&x.info);
+  assert(overig.some(x=>x.doel==="CONNECT anders.example.invalid:443")&&overig.some(x=>x.doel==="GET http://anders.example.invalid"),"andere externe doelen als informatie vastgelegd: "+JSON.stringify(overig.map(x=>x.doel)));
+  assert(overig.every(x=>/anders\.example\.invalid/.test(x.doel)),"alleen de andere externe doelen als informatie");
   assert.deepEqual(isolatieRegels,[],"A2: geen netwerk buiten loopback");
 }
 

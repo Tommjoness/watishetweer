@@ -21,6 +21,9 @@ function start(){
     q.pipe(door);
   });
   server.on("connect",(q,sock,kop)=>{
+    /* Een browser kan een geweigerde verbinding resetten (ECONNRESET); zonder handler laat dat het proefproces
+       crashen (CI-ronde 8, checkpoint-npm-test). */
+    sock.on("error",()=>{});
     const [host,poortTekst]=String(q.url).split(/:(?=\d+$)/);
     const poort=Number(poortTekst)||443;
     if(!LOOPBACK.test(host.replace(/^\[|\]$/g,""))){
