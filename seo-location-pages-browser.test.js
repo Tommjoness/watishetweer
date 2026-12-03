@@ -58,7 +58,9 @@ const server=http.createServer((req,res)=>{
 
 async function controleer(type,naam){
   const browser=await type.launch({headless:true});
-  const context=await browser.newContext({viewport:{width:390,height:844}});
+  /* serviceWorkers:"allow" uitdrukkelijk: de SW-scope-assertie hieronder heeft een geregistreerde service worker nodig.
+     In CI zet de Open-Meteo-bewaker daarvoor in WebKit een weigerende contextproxy (OA1, docs/open-meteo-monitoring.md). */
+  const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:"allow"});
   const page=await context.newPage();
   await page.clock.setFixedTime(new Date(d.current.time+"+02:00"));
   const pageErrors=[],eigen404=[];

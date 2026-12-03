@@ -120,7 +120,8 @@ assert(packageJson.scripts.postbuild.includes("apply-cloudflare-web-analytics-cs
     const gebruik=naam==="release-recovery-verification.yml"
       ?"xvfb-run --auto-servernum node scripts/native-reload-driver-browser.js"
       :"xvfb-run --auto-servernum node scripts/production-release-recovery-navigation.js";
-    const gebruikRegel=regels.findIndex(regel=>regel.trim()==="run: "+gebruik);
+    /* Op de run:-regel zelf, of (fase B, previewjobs) als opdracht in een run: |-blok na de hashcontrole van .vertrouwd. */
+    const gebruikRegel=regels.findIndex((regel,i)=>regel.trim()==="run: "+gebruik||(regel.trim()===gebruik&&regels.slice(0,i).reverse().find(r=>/^\s*run:/.test(r))?.trim()==="run: |"));
     assert(gebruikRegel>start,`${naam}: ${gebruik} moet na de installatiestap draaien`);
     if(naam!=="release-recovery-verification.yml"){
       const omgeving=regels.slice(start,gebruikRegel).join("\n");
