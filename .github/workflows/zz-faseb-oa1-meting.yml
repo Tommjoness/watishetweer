@@ -1,0 +1,43 @@
+name: TIJDELIJK fase B OA1-meting
+
+# Tijdelijke meting voor open acceptatiepunt OA1 (HTTP vanuit een service worker in WebKit). Draait alleen bij een
+# push naar de proefbranch, die na afloop wordt verwijderd en nooit wordt gemerged. Geen secrets, geen
+# providerverkeer: alleen loopback en *.open-meteo.invalid, iedere browser achter een weigerende opnameproxy.
+on:
+  push:
+    branches:
+      - claude/eloquent-planck-1p4pu3-proef
+
+permissions:
+  contents: read
+
+jobs:
+  meting:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
+      options: --ipc=host
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - name: OA1-meting onder de bewaker (Chromium en WebKit)
+        shell: bash
+        env:
+          NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
+        run: |
+          set -euo pipefail
+          export GEEN_LIVE_OPENMETEO_LOG=/__w/_temp/oa1.jsonl
+          node --version
+          sha256sum scripts/ci/geen-live-openmeteo.cjs sw.js
+          node .github/faseb-oa1/oa1-meting.js chromium,webkit
+      - name: Bewakerlog (alleen niet-activeringsregels)
+        if: always()
+        shell: bash
+        run: grep -v '"kanaal":"actief"' /__w/_temp/oa1.jsonl || true
