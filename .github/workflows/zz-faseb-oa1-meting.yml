@@ -1,8 +1,8 @@
-name: TIJDELIJK fase B OA1-meting
+name: TIJDELIJK fase B OA1-validatie
 
-# Tijdelijke meting voor open acceptatiepunt OA1 (HTTP vanuit een service worker in WebKit). Draait alleen bij een
-# push naar de proefbranch, die na afloop wordt verwijderd en nooit wordt gemerged. Geen secrets, geen
-# providerverkeer: alleen loopback en *.open-meteo.invalid, iedere browser achter een weigerende opnameproxy.
+# Tijdelijke validatie van maatregel B+C (OA1) vóór de push naar PR #671. Draait alleen bij een push naar de
+# proefbranch, die na afloop wordt verwijderd en nooit wordt gemerged. Geen secrets; de bewaker is in iedere
+# Node-opdracht geladen, zoals in checkpoint-browsers.
 on:
   push:
     branches:
@@ -12,32 +12,90 @@ permissions:
   contents: read
 
 jobs:
-  meting:
+  validatie:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 120
     container:
       image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
       options: --ipc=host
+    env:
+      NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        env:
+          NODE_OPTIONS: ""
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Logpad
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
+          mkdir -p /tmp/oud
+          git -c safe.directory="$PWD" show 8ba23ba9f39bc4bd6e4f87b7a395a691c1426a43:scripts/ci/geen-live-openmeteo.cjs > /tmp/oud/geen-live-openmeteo.cjs
+          sha256sum scripts/ci/geen-live-openmeteo.cjs /tmp/oud/geen-live-openmeteo.cjs
+          # Deze tijdelijke workflow valt buiten het workflowcontract van de bewakertest.
+          mv .github/workflows/zz-faseb-oa1-meting.yml /tmp/
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
           package-manager-cache: false
       - run: npm ci --ignore-scripts
-      - name: OA1-meting onder de bewaker (Chromium en WebKit)
-        shell: bash
-        env:
-          NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
+      - name: Koppel Chromium
         run: |
-          set -euo pipefail
-          export GEEN_LIVE_OPENMETEO_LOG=/__w/_temp/oa1.jsonl
-          node --version
-          sha256sum scripts/ci/geen-live-openmeteo.cjs sw.js
-          node .github/faseb-oa1/oa1-meting.js chromium,webkit
-      - name: Bewakerlog (alleen niet-activeringsregels)
+          CHROME_PATH="$(node -e "process.stdout.write(require('playwright').chromium.executablePath())")"
+          ln -sf "$CHROME_PATH" /usr/local/bin/google-chrome
+          echo "CHROME_PATH=$CHROME_PATH" >> "$GITHUB_ENV"
+      - name: V1 bewakertest (Chromium en WebKit)
+        run: node scripts/ci/geen-live-openmeteo.test.js
+      - name: V2 mutant zonder werkerbeleid in newContext moet falen op de OA1-asserties
+        shell: bash
+        run: |
+          set -uo pipefail
+          cp scripts/ci/geen-live-openmeteo.cjs /tmp/bewaker-echt.cjs
+          python3 - <<'PY'
+          p="scripts/ci/geen-live-openmeteo.cjs";s=open(p).read()
+          oud="await nc(await metWerkerbeleid(opties,engineVan(browser)),...rest)"
+          assert s.count(oud)==1;open(p,"w").write(s.replace(oud,"await nc(opties,...rest)"))
+          PY
+          node scripts/ci/geen-live-openmeteo.test.js > /tmp/mutant.log 2>&1; st=$?
+          cp /tmp/bewaker-echt.cjs scripts/ci/geen-live-openmeteo.cjs
+          grep -v '^\s*at ' /tmp/mutant.log | tail -20
+          echo "mutant exit=$st"
+          test "$st" -ne 0
+          grep -E "webkit: .*(service worker|gecontroleerde pagina|standaardbeleid|eigen contextproxy|allow met eigen)" /tmp/mutant.log
+          sha256sum scripts/ci/geen-live-openmeteo.cjs
+      - name: V3 bouw
+        run: npm run build
+      - name: V4 alle WebKit-suites onder de nieuwe bewaker (bij falen ook onder de oude bewaker)
+        shell: bash
+        run: |
+          set -uo pipefail
+          fout=0
+          while read -r f; do
+            [ -z "$f" ] && continue
+            t0=$(date +%s)
+            node "$f" > /tmp/suite.log 2>&1; st=$?
+            echo "SUITE $f nieuw exit=$st ($(( $(date +%s)-t0 ))s)"
+            if [ $st -ne 0 ]; then
+              grep -v '^\s*at ' /tmp/suite.log | tail -15
+              NODE_OPTIONS=--require=/tmp/oud/geen-live-openmeteo.cjs GEEN_LIVE_OPENMETEO_LOG=/tmp/oud.jsonl node "$f" > /tmp/suite-oud.log 2>&1; so=$?
+              echo "SUITE $f oud exit=$so"
+              [ $so -eq 0 ] && fout=1
+            fi
+          done < .github/faseb-oa1/webkit-suites.txt
+          echo "regressie door de nieuwe bewaker: $fout"
+          exit $fout
+      - name: V5 pogingen en proxyregels in het bewakerlog
         if: always()
         shell: bash
-        run: grep -v '"kanaal":"actief"' /__w/_temp/oa1.jsonl || true
+        run: |
+          NODE_OPTIONS= node -e '
+            const r=require("fs").readFileSync(process.env.GEEN_LIVE_OPENMETEO_LOG,"utf8").split("\n").filter(Boolean).map(JSON.parse);
+            const p=r.filter(x=>x.kanaal!=="actief"&&!x.info&&!x.canarie);
+            const geenTest=p.filter(x=>!/geen-live-openmeteo\.test|proef\.js|esm\.mjs/.test(x.script));
+            console.log("regels",r.length,"pogingen totaal",p.length,"pogingen buiten de bewakertest",geenTest.length);
+            for(const x of geenTest)console.log("POGING",x.script,x.kanaal,x.doel);
+            for(const x of r.filter(x=>/^browser-proxy/.test(x.kanaal)))console.log("PROXY",x.script,x.kanaal,x.doel,x.info?"info":"poging");
+            process.exit(geenTest.length?1:0);'
