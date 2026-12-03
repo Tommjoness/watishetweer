@@ -100,7 +100,9 @@ function beoordeel({bestand,stappen,env=process.env,verwacht={}}){
       const uitkomst=context[id]&&context[id].outcome;
       if(typeof uitkomst!=="string"){fouten.push(`stap ${id}: uitkomst ontbreekt in de stappencontext`);continue;}
       if(!UITKOMSTEN.has(uitkomst)){fouten.push(`stap ${id}: onbekende uitkomst ${JSON.stringify(uitkomst)} in de stappencontext`);continue;}
-      if(uitkomst==="skipped"&&id!==CANARIESTAP){info.push(`${id}: overgeslagen (geen bewijs nodig)`);continue;}
+      /* Een overgeslagen stap heeft geen activeringsbewijs nodig. Een overgeslagen canarie faalt in punt 4
+         ("niet geslaagd"), niet hier met een misleidende melding over activering. */
+      if(uitkomst==="skipped"){if(id!==CANARIESTAP)info.push(`${id}: overgeslagen (geen bewijs nodig)`);continue;}
       const n=actief.get(id)||0;
       if(!n)fouten.push(`stap ${id} (${uitkomst}) is uitgevoerd zonder activeringsbewijs: de bewaker was daar niet aantoonbaar actief`);
       else info.push(`${id}: ${uitkomst}, bewaker actief in ${n} proces(sen)`);

@@ -23,6 +23,8 @@
         vangnet dat een verzoek afbreekt; een route van een test die voor deze hosts route.continue() of
         route.fetch() aanroept, wordt afgebroken in plaats van doorgestuurd. Fixtures (fulfill) werken
         ongewijzigd. Een WebSocket naar deze hosts vanuit een pagina of frame wordt gesloten vóór iedere verbinding.
+      - WebKit en service workers (OA1): een context zonder serviceWorkers-optie krijgt "block"; met
+        uitdrukkelijk "allow" krijgt hij een weigerende contextproxy van de bewaker (zie metWerkerbeleid).
       - Bewust NIET: een <link rel=preconnect|dns-prefetch> in WebKit opent DNS en TCP/TLS zonder HTTP-
         aanvraag (restpunt R1, docs/open-meteo-monitoring.md). Fase B blokkeert dus niet al het
         Open-Meteo-netwerkverkeer; wel iedere HTTP/API-aanvraag.
@@ -39,7 +41,7 @@ const os=require("os");
 const path=require("path");
 const crypto=require("crypto");
 
-const VERSIE="fase-b-2";
+const VERSIE="fase-b-3";
 const HOST=/(^|\.)open-meteo\.(com|invalid)\.?$/i;
 const CANARIE_HOST="canarie.open-meteo.invalid";
 const LOG=process.env.GEEN_LIVE_OPENMETEO_LOG||path.join(os.tmpdir(),"geen-live-openmeteo.jsonl");
@@ -354,11 +356,72 @@ async function beveiligContext(context){
   }catch(e){}
   return context;
 }
+/* Service workers in WebKit (OA1). Playwright-routes zien in WebKit (1.62.1) geen verzoek dat een service worker
+   zelf doet, en ook geen verzoek van een pagina die door een service worker wordt gecontroleerd, zelfs niet als
+   die service worker het verzoek ongemoeid laat (CI-meting op de proefbranch, december 2026). Het vangnet en
+   fixtures werken daar dus niet. Daarom:
+   B. Een WebKit-context zonder serviceWorkers-optie krijgt serviceWorkers:"block". register() lost dan op zonder
+      registratie; de site vangt dat af. Gemeten: routes en vangnet werken weer.
+   C. Een WebKit-context met uitdrukkelijk serviceWorkers:"allow" krijgt een contextproxy van de bewaker (een
+      contextproxy gaat in WebKit vóór een launch-proxy; gemeten). Loopback gaat er buitenom (bypass) of wordt
+      doorgestuurd; ieder ander doel wordt geweigerd zonder verbinding naar buiten. Een verbinding of aanvraag naar
+      Open-Meteo via deze proxy is een geblokkeerde poging. Een eigen contextproxy van de aanroeper naast "allow"
+      wordt geweigerd (fail-closed): dan zou het verkeer buiten de bewaker om kunnen gaan.
+   Chromium verandert niet: routes zien daar ook service-workerverkeer (gemeten) en de resolverregel geldt. */
+const LOOPBACK=/^(127\.\d+\.\d+\.\d+|::1|localhost)$/i;
+const PROXY_BYPASS="127.0.0.1,localhost";
+let proxyBelofte=null;
+function bewakerProxy(){
+  if(proxyBelofte)return proxyBelofte;
+  const http=require("http"),net=require("net");
+  const server=http.createServer((q,a)=>{
+    let doel;try{doel=new URL(q.url);}catch(e){a.writeHead(400);return a.end();}
+    const host=hostSchoon(doel.hostname);
+    if(LOOPBACK.test(host)){
+      const door=http.request({host,port:doel.port||80,path:doel.pathname+doel.search,method:q.method,headers:q.headers},r=>{a.writeHead(r.statusCode,r.headers);r.pipe(a);});
+      door.on("error",()=>{try{a.writeHead(502);a.end();}catch(e){}});
+      return q.pipe(door);
+    }
+    if(isOpenMeteo(host))leg("browser-proxy",q.method+" "+q.url,host);
+    else info("browser-proxy-geweigerd",q.method+" "+doel.origin);
+    a.writeHead(403,{"content-type":"text/plain"});a.end("geweigerd door de bewaker (geen live Open-Meteo in CI)");
+  });
+  server.on("connect",(q,sock,kop)=>{
+    const m=/^(\[[^\]]*\]|[^:]*)(?::(\d+))?$/.exec(String(q.url))||[];
+    const host=hostSchoon(m[1]||""),poort=Number(m[2])||443;
+    sock.on("error",()=>{});
+    if(LOOPBACK.test(host)){
+      const door=net.connect(poort,host,()=>{sock.write("HTTP/1.1 200 Connection Established\r\n\r\n");if(kop&&kop.length)door.write(kop);door.pipe(sock);sock.pipe(door);});
+      door.on("error",()=>sock.destroy());sock.on("close",()=>door.destroy());
+      return;
+    }
+    if(isOpenMeteo(host))leg("browser-proxy",`CONNECT ${host}:${poort}`,host);
+    else info("browser-proxy-geweigerd",`CONNECT ${host}:${poort}`);
+    sock.end("HTTP/1.1 403 Forbidden\r\n\r\n");
+  });
+  server.on("connection",s=>{try{s.unref();}catch(e){}});
+  proxyBelofte=new Promise((klaar,fout)=>{
+    server.once("error",e=>{proxyBelofte=null;fout(e);});
+    server.listen(0,"127.0.0.1",()=>{server.unref();klaar("http://127.0.0.1:"+server.address().port);});
+  });
+  return proxyBelofte;
+}
+async function metWerkerbeleid(opties,type){
+  if(type!=="webkit")return opties;
+  const o=Object.assign({},opties);
+  if(o.serviceWorkers===undefined){o.serviceWorkers="block";return o;}
+  if(o.serviceWorkers!=="allow")return o;
+  if(o.proxy)throw new Error("[geen-live-openmeteo] WebKit met serviceWorkers:\"allow\" en een eigen proxy wordt geweigerd: service-workerverkeer zou dan buiten de bewaker om gaan (OA1).");
+  o.proxy={server:await bewakerProxy(),bypass:PROXY_BYPASS};
+  return o;
+}
+function engineVan(browser){try{return browser.browserType().name();}catch(e){return "";}}
 function beveiligBrowser(browser){
   if(!browser||browser[KENMERK])return browser;
   browser[KENMERK]=true;
   const nc=browser.newContext.bind(browser),np=browser.newPage.bind(browser);
-  browser.newContext=async function(...a){return beveiligContext(await nc(...a));};
+  /* browser.newPage() roept intern this.newContext() aan en gaat dus ook door deze omhulling. */
+  browser.newContext=async function(opties,...rest){return beveiligContext(await nc(await metWerkerbeleid(opties,engineVan(browser)),...rest));};
   browser.newPage=async function(...a){const p=await np(...a);await beveiligContext(p.context());bewaakPagina(p);return p;};
   return browser;
 }
@@ -381,7 +444,7 @@ function installeerPlaywright(pw){
   proto[KENMERK]=true;
   const launch=proto.launch,persistent=proto.launchPersistentContext;
   proto.launch=async function(opties){return beveiligBrowser(await launch.call(this,metResolver(opties,this.name())));};
-  if(persistent)proto.launchPersistentContext=async function(map,opties){return beveiligContext(await persistent.call(this,map,metResolver(opties,this.name())));};
+  if(persistent)proto.launchPersistentContext=async function(map,opties){return beveiligContext(await persistent.call(this,map,await metWerkerbeleid(metResolver(opties,this.name()),this.name())));};
 }
 
 function installeer(){
@@ -409,4 +472,4 @@ function installeer(){
 
 installeer();
 
-module.exports={isOpenMeteo,isCanarie,RESOLVER,RESOLVER_REGELS,LOG,KENMERK,VERSIE,CANARIE_HOST,ROUTE,IS_OM_URL,metResolver};
+module.exports={isOpenMeteo,isCanarie,RESOLVER,RESOLVER_REGELS,LOG,KENMERK,VERSIE,CANARIE_HOST,ROUTE,IS_OM_URL,metResolver,metWerkerbeleid};

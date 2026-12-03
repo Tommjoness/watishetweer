@@ -86,6 +86,56 @@ console.log(JSON.stringify(u));`);
   assert.deepEqual(isolatieRegels,[],"pure proef: geen netwerk");
 }
 
+/* A2. Service-workerbeleid voor WebKit (OA1) en de weigerende contextproxy van de bewaker, zonder browser: alleen
+   loopback en sentinelhosts. De browserkant staat in H (Chromium en WebKit). */
+{
+  const {uit,r,bewakerRegels,isolatieRegels}=draai(`
+const b=require(${JSON.stringify(BEWAKER)});const http=require("http");
+(async()=>{
+  const u={};
+  u.chromium=await b.metWerkerbeleid({viewport:{width:1,height:1}},"chromium");
+  u.chromiumLeeg=await b.metWerkerbeleid(undefined,"chromium");
+  u.leeg=await b.metWerkerbeleid(undefined,"webkit");
+  u.zonder=await b.metWerkerbeleid({viewport:{width:1,height:1}},"webkit");
+  u.block=await b.metWerkerbeleid({serviceWorkers:"block"},"webkit");
+  u.allow=await b.metWerkerbeleid({serviceWorkers:"allow",locale:"nl-NL"},"webkit");
+  u.allow2=await b.metWerkerbeleid({serviceWorkers:"allow"},"webkit");
+  try{await b.metWerkerbeleid({serviceWorkers:"allow",proxy:{server:"http://127.0.0.1:9"}},"webkit");u.eigenProxy="aanvaard";}catch(e){u.eigenProxy=e.message;}
+  const px=new URL(u.allow.proxy.server);
+  const s=http.createServer((q,a)=>a.end("lokaal"));await new Promise(k=>s.listen(0,"127.0.0.1",k));
+  const connect=doel=>new Promise(k=>{const q=http.request({host:px.hostname,port:px.port,method:"CONNECT",path:doel});q.on("connect",(res,sock)=>{sock.destroy();k(res.statusCode);});q.on("error",e=>k("fout "+e.code));q.end();});
+  const get=url=>new Promise(k=>{const q=http.request({host:px.hostname,port:px.port,method:"GET",path:url},res=>{let t="";res.on("data",d=>t+=d);res.on("end",()=>k(res.statusCode+" "+t.slice(0,12)));});q.on("error",e=>k("fout "+e.code));q.end();});
+  u.connectOM=await connect("connect.open-meteo.invalid:443");
+  u.getOM=await get("http://get.open-meteo.invalid/x");
+  u.connectAnders=await connect("anders.example.invalid:443");
+  u.getAnders=await get("http://anders.example.invalid/x");
+  u.connectLokaal=await connect("127.0.0.1:"+s.address().port);
+  u.getLokaal=await get("http://127.0.0.1:"+s.address().port+"/x");
+  s.close();
+  console.log(JSON.stringify(u));
+})().catch(e=>{console.error(e);process.exit(1);});`);
+  assert.equal(r.status,0,"A2: "+r.stderr);
+  assert.deepEqual(uit.chromium,{viewport:{width:1,height:1}},"Chromium ongewijzigd");
+  assert.equal(uit.chromiumLeeg,undefined,"Chromium zonder opties ongewijzigd");
+  assert.deepEqual(uit.leeg,{serviceWorkers:"block"},"WebKit zonder opties: block");
+  assert.deepEqual(uit.zonder,{viewport:{width:1,height:1},serviceWorkers:"block"},"WebKit zonder serviceWorkers-optie: block");
+  assert.deepEqual(uit.block,{serviceWorkers:"block"},"WebKit block blijft block");
+  assert.equal(uit.allow.serviceWorkers,"allow");assert.equal(uit.allow.locale,"nl-NL","overige opties blijven");
+  assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(uit.allow.proxy.server),"WebKit allow: contextproxy van de bewaker op loopback: "+JSON.stringify(uit.allow.proxy));
+  assert.equal(uit.allow.proxy.bypass,"127.0.0.1,localhost","bypass alleen loopback");
+  assert.equal(uit.allow2.proxy.server,uit.allow.proxy.server,"één bewakerproxy per proces");
+  assert(/eigen proxy wordt geweigerd/.test(uit.eigenProxy),"allow met eigen proxy geweigerd: "+uit.eigenProxy);
+  assert.equal(uit.connectOM,403,"CONNECT naar Open-Meteo geweigerd");assert(/^403 /.test(uit.getOM),"HTTP naar Open-Meteo geweigerd: "+uit.getOM);
+  assert.equal(uit.connectAnders,403,"CONNECT naar een ander extern doel geweigerd");assert(/^403 /.test(uit.getAnders),"HTTP naar een ander extern doel geweigerd: "+uit.getAnders);
+  assert.equal(uit.connectLokaal,200,"CONNECT naar loopback doorgegeven");assert.equal(uit.getLokaal,"200 lokaal","HTTP naar loopback doorgegeven");
+  const pogingen=bewakerRegels.filter(x=>x.kanaal!=="actief"&&!x.info);
+  assert(pogingen.some(x=>x.kanaal==="browser-proxy"&&x.doel==="CONNECT connect.open-meteo.invalid:443"),"CONNECT naar Open-Meteo is een poging: "+JSON.stringify(pogingen));
+  assert(pogingen.some(x=>x.kanaal==="browser-proxy"&&x.doel.includes("get.open-meteo.invalid")),"HTTP naar Open-Meteo is een poging");
+  assert.equal(pogingen.length,2,"alleen de twee Open-Meteo-doelen tellen als poging: "+JSON.stringify(pogingen));
+  assert.equal(bewakerRegels.filter(x=>x.kanaal==="browser-proxy-geweigerd"&&x.info).length,2,"andere externe doelen als informatie vastgelegd");
+  assert.deepEqual(isolatieRegels,[],"A2: geen netwerk buiten loopback");
+}
+
 /* B. Node-kanalen met de sentinel: alles geweigerd en vastgelegd vóór het netwerk; de isolatielaag ziet alleen
    de bewust niet-herkende host (positieve controle van zowel de isolatie als het niet te ruim blokkeren). */
 const KANALEN_CODE=`
@@ -253,7 +303,7 @@ function controle(regelsOfTekst,env={},{metBewaker=false}={}){
   faal("geen bewaakte stap",l(),{GEEN_LIVE_OPENMETEO_STAPPEN:JSON.stringify({x:{outcome:"success"}})},/geen bewaakte stap/);
   faal("geen canariestap",l(),{GEEN_LIVE_OPENMETEO_STAPPEN:JSON.stringify({bewaakt_01:{outcome:"success"}})},/geen canariestap/);
   faal("canarie mislukt",l(),{GEEN_LIVE_OPENMETEO_STAPPEN:JSON.stringify({bewaakt_01:{outcome:"success"},bewaakt_canarie:{outcome:"failure"}})},/canariestap bewaakt_canarie is niet geslaagd/);
-  faal("canarie overgeslagen",l(),{GEEN_LIVE_OPENMETEO_STAPPEN:JSON.stringify({bewaakt_01:{outcome:"success"},bewaakt_canarie:{outcome:"skipped"}})},/niet geslaagd/);
+  faal("canarie overgeslagen",l(),{GEEN_LIVE_OPENMETEO_STAPPEN:JSON.stringify({bewaakt_01:{outcome:"success"},bewaakt_canarie:{outcome:"skipped"}})},/canariestap bewaakt_canarie is niet geslaagd \(skipped\)/);
   faal("canarieresultaat ontbreekt",l().filter(x=>x.kanaal!=="canarie-resultaat"),{},/canarieresultaat ontbreekt/);
   faal("canarieresultaat niet ok",l().map(x=>x.kanaal==="canarie-resultaat"?{...x,ok:false}:x),{},/niet ok/);
   faal("canariekanaal zonder bewakerregel",l().filter(x=>!(x.canarie&&x.kanaal==="dns.resolve4")),{},/kanaal dns\.resolve4 niet aantoonbaar/);
@@ -311,7 +361,7 @@ const {start}=require(${JSON.stringify(PROXY)});
 (async()=>{
   const proxy=await start();
   const s=http.createServer((q,a)=>{
-    if(q.url==="/sw.js"){a.setHeader("content-type","text/javascript");return a.end('self.addEventListener("message",e=>{fetch("https://sw.open-meteo.invalid/x").then(()=>e.source.postMessage("bereikt"),()=>e.source.postMessage("fout"));});');}
+    if(q.url==="/sw.js"){a.setHeader("content-type","text/javascript");return a.end('self.addEventListener("install",()=>self.skipWaiting());self.addEventListener("activate",e=>e.waitUntil(self.clients.claim()));self.addEventListener("fetch",e=>{if(new URL(e.request.url).origin!==location.origin)return;});self.addEventListener("message",e=>{fetch("https://sw.open-meteo.invalid/x").then(()=>e.source.postMessage("bereikt"),()=>e.source.postMessage("fout"));});');}
     if(q.url==="/lokaal"){a.setHeader("access-control-allow-origin","*");return a.end("lokaal");}
     if(q.url==="/frame"){a.setHeader("content-type","text/html");return a.end('<!doctype html><script>const w=new WebSocket("wss://wsf.open-meteo.invalid/x");w.onopen=()=>parent.postMessage("open","*");w.onclose=e=>parent.postMessage("gesloten "+e.code,"*");</script>');}
     if(q.url==="/preconnect"){a.setHeader("content-type","text/html");return a.end('<!doctype html><link rel="preconnect" href="https://pc.open-meteo.invalid" crossorigin><link rel="dns-prefetch" href="//pc.open-meteo.invalid"><title>pc</title>');}
@@ -345,7 +395,7 @@ const {start}=require(${JSON.stringify(PROXY)});
   /* unrouteAll() op de context verwijdert alle routes; het vangnet moet direct terug zijn. */
   await c.unrouteAll();
   u.naUnrouteAll=await ev(p,"https://na-unroute.open-meteo.invalid/x");
-  /* fetch() vanuit een dedicated worker (Chromium verplicht; WebKit alleen gemeten, restrisico). */
+  /* fetch() vanuit een dedicated worker (beide engines verplicht geblokkeerd en vastgelegd). */
   u.workerFetch=await p.evaluate(()=>new Promise(r=>{const code='fetch("https://wf.open-meteo.invalid/x").then(()=>postMessage("bereikt"),()=>postMessage("fout"));setTimeout(()=>postMessage("tijdslimiet"),4000);';const wk=new Worker(URL.createObjectURL(new Blob([code])));wk.onmessage=e=>r(e.data);setTimeout(()=>r("tijdslimiet"),5000);}));
   try{await c.request.get("https://f.open-meteo.invalid/x",{timeout:5000});u.request="bereikt";}catch(e){u.request="fout";}
   const wsProef=(p,url)=>p.evaluate(url=>new Promise(r=>{try{const w=new WebSocket(url);w.onopen=()=>r("open");w.onclose=e=>r("gesloten "+e.code);setTimeout(()=>r("tijdslimiet"),3000);}catch(e){r("throw");}}),url);
@@ -359,12 +409,29 @@ const {start}=require(${JSON.stringify(PROXY)});
   if(${JSON.stringify(engine)}==="chromium"){
     u.beacon=await p.evaluate(()=>navigator.sendBeacon("https://beacon.open-meteo.invalid/b","x"));await p.waitForTimeout(300);
   }
-  /* Service worker: in Chromium verplicht geblokkeerd; in WebKit gemeten (restrisico, zie docs). */
+  /* Service workers (OA1). Met uitdrukkelijk serviceWorkers:"allow": fetch() uit de service worker zelf én een
+     verzoek van een pagina onder controle van een service worker (met origin-uitstap, zoals sw.js van de site). In
+     WebKit zien routes die niet; de bewaker zet daar een weigerende contextproxy (die gaat vóór de launch-proxy
+     van deze test). Loopback blijft werken. */
   {
     const c2=await b.newContext({serviceWorkers:"allow"});const p2=await c2.newPage();await p2.goto(root+"/");
     u.sw=await p2.evaluate(async()=>{try{const reg=await navigator.serviceWorker.register("/sw.js");await navigator.serviceWorker.ready;return await new Promise(r=>{navigator.serviceWorker.onmessage=e=>r(e.data);reg.active.postMessage("go");setTimeout(()=>r("tijdslimiet"),4000);});}catch(e){return "geen sw: "+e.message;}});
+    u.swGecontroleerd=await p2.evaluate(async()=>{for(let i=0;i<50&&!navigator.serviceWorker.controller;i++)await new Promise(r=>setTimeout(r,100));return !!navigator.serviceWorker.controller;});
+    u.swPagina=await ev(p2,"https://swp.open-meteo.invalid/x");
+    u.swLokaal=await ev(p2,root+"/lokaal");
     await c2.close();
   }
+  /* Zonder serviceWorkers-optie: in WebKit zet de bewaker "block" (register() lost op zonder registratie en het
+     vangnet werkt); Chromium blijft ongewijzigd. */
+  {
+    const c3=await b.newContext();const p5=await c3.newPage();await p5.goto(root+"/");
+    u.standaardRegister=await p5.evaluate(async()=>{try{const r=await navigator.serviceWorker.register("/sw.js");return r?"geregistreerd":"geen registratie";}catch(e){return "verworpen: "+e.message;}});
+    u.standaardPagina=await ev(p5,"https://std.open-meteo.invalid/x");
+    await c3.close();
+  }
+  /* "allow" met een eigen contextproxy: in WebKit geweigerd (verkeer zou buiten de bewaker om gaan). */
+  try{const c4=await b.newContext({serviceWorkers:"allow",proxy:{server:proxy.url}});u.eigenProxyAllow="aanvaard";await c4.close();}
+  catch(e){u.eigenProxyAllow=/eigen proxy wordt geweigerd/.test(e.message)?"geweigerd":"fout: "+String(e.message).slice(0,120);}
   await c.close();
   const p3=await b.newPage();await p3.goto(root+"/");u.newPage=await ev(p3,"https://g.open-meteo.invalid/x");await p3.close();
   await b.close();
@@ -405,15 +472,23 @@ const {start}=require(${JSON.stringify(PROXY)});
     assert(heeft("browser","g.open-meteo.invalid")&&heeft("browser","h.open-meteo.invalid"),L+"newPage en persistente context");
     assert(!kanalen.some(x=>x.doel.includes("api.open-meteo.com")),L+"fixture telt niet als poging");
     /* Workers (HTTP). Dedicated worker: in beide engines verplicht geblokkeerd en vastgelegd (WebKit aangetoond in
-       CI-ronde 5). Service worker: in Chromium verplicht; in WebKit alleen gemeten (open acceptatiepunt, zie docs;
-       de service worker van de site valt onder het statische contract J2). */
-    const workerMeting={worker:uit.workerFetch,workerVastgelegd:heeft("browser","wf.open-meteo.invalid"),sw:uit.sw,swVastgelegd:heeft("browser","sw.open-meteo.invalid")};
+       CI-ronde 5). Service workers (OA1): in beide engines verplicht geblokkeerd en als poging vastgelegd, zowel
+       fetch() uit de service worker als een verzoek van een gecontroleerde pagina. Chromium via route/vangnet
+       ("browser"), WebKit via de contextproxy van de bewaker ("browser-proxy"); nooit via de proxy van deze test. */
+    const swKanaal=engine==="webkit"?"browser-proxy":"browser";
+    const workerMeting={worker:uit.workerFetch,workerVastgelegd:heeft("browser","wf.open-meteo.invalid"),sw:uit.sw,swVastgelegd:heeft(swKanaal,"sw.open-meteo.invalid"),swPagina:uit.swPagina,swPaginaVastgelegd:heeft(swKanaal,"swp.open-meteo.invalid")};
     assert.equal(uit.workerFetch,"fout",L+"fetch uit een dedicated worker");assert(workerMeting.workerVastgelegd,L+"worker-fetch vastgelegd");
     assert(!uit.opnames.some(x=>x.host==="wf.open-meteo.invalid"),L+"worker-fetch ging toch naar de proxy");
-    if(engine==="chromium"){
-      assert.equal(uit.sw,"fout",L+"service worker");assert(heeft("browser","sw.open-meteo.invalid"),L+"service worker vastgelegd");
-      assert(heeft("browser","beacon.open-meteo.invalid"),L+"sendBeacon vastgelegd");
-    }
+    assert.equal(uit.sw,"fout",L+"fetch uit een service worker niet geblokkeerd: "+uit.sw);
+    assert(workerMeting.swVastgelegd,L+"fetch uit een service worker niet vastgelegd ("+swKanaal+")");
+    assert.equal(uit.swGecontroleerd,true,L+"proefpagina kwam niet onder controle van de service worker");
+    assert.equal(uit.swPagina,"fout",L+"verzoek van een door een service worker gecontroleerde pagina niet geblokkeerd: "+uit.swPagina);
+    assert(workerMeting.swPaginaVastgelegd,L+"verzoek van een gecontroleerde pagina niet vastgelegd ("+swKanaal+")");
+    assert.equal(uit.swLokaal,"bereikt:lokaal",L+"loopback onder service-workercontrole werkt niet meer: "+uit.swLokaal);
+    assert.equal(uit.standaardRegister,engine==="webkit"?"geen registratie":"geregistreerd",L+"standaardbeleid service workers: "+uit.standaardRegister);
+    assert.equal(uit.standaardPagina,"fout",L+"standaardcontext: Open-Meteo bereikt");assert(heeft("browser","std.open-meteo.invalid"),L+"standaardcontext: vangnet");
+    assert.equal(uit.eigenProxyAllow,engine==="webkit"?"geweigerd":"aanvaard",L+"allow met eigen contextproxy: "+uit.eigenProxyAllow);
+    if(engine==="chromium")assert(heeft("browser","beacon.open-meteo.invalid"),L+"sendBeacon vastgelegd");
     /* Opnameproxy: nooit een gewone HTTP-aanvraag naar buiten; alleen verbindingen (CONNECT) naar de bekende
        restpunten: preconnect/dns-prefetch (R1) en een WebSocket (R6: WebSockets worden door routes niet onderschept;
        met deze proefproxy geldt de resolverregel van Chromium niet, zonder proxy (CI) houdt die Chromium wel tegen,
@@ -426,7 +501,7 @@ const {start}=require(${JSON.stringify(PROXY)});
     /* Toegestaan: preconnect/dns-prefetch (R1) en de WebSocket uit een worker (rest van R6: geen initscript in
        workers). Nooit de WebSockets uit de pagina of een frame (ws., wsr., wsf.): die zijn preventief gesloten. */
     for(const h of ["ws.open-meteo.invalid","wsr.open-meteo.invalid","wsf.open-meteo.invalid"])assert(!uit.opnames.some(x=>x.host===h),L+"WebSocket uit de pagina ging toch naar de proxy: "+h);
-    const toegestaan=["pc.open-meteo.invalid","wk.open-meteo.invalid"].concat(engine==="webkit"?["sw.open-meteo.invalid"]:[]);
+    const toegestaan=["pc.open-meteo.invalid","wk.open-meteo.invalid"];
     for(const h of ["punt.open-meteo.invalid.","punt.open-meteo.invalid","ovr.open-meteo.invalid","ovrf.open-meteo.invalid","na-unroute.open-meteo.invalid"])assert(!uit.opnames.some(x=>x.host===h),L+"ging toch naar de proxy: "+h);
     const onverwacht=uit.opnames.filter(x=>!toegestaan.includes(x.host));
     assert.deepEqual(onverwacht,[],L+"onverwachte verbinding via de proxy: "+JSON.stringify(onverwacht));
@@ -436,7 +511,7 @@ const {start}=require(${JSON.stringify(PROXY)});
     if(engine==="chromium")assert(wkVastgelegd,L+"worker-WebSocket niet vastgelegd");
     console.log(`  ${engine}: R1/R6-meting via de opnameproxy: ${uit.opnames.length?uit.opnames.map(x=>x.methode+" "+x.host+":"+x.poort).join(", "):"geen verbinding"} (geen HTTP-aanvraag); WebSocket pagina ${uit.ws}, frame ${uit.wsFrame}, eigen route ${uit.wsRoute}, worker ${uit.wsWorker} (${wkVastgelegd?"vastgelegd":"niet vastgelegd"})`);
     const viaProxy=h=>uit.opnames.some(x=>x.host===h)?"wel via de proxy":"niet via de proxy";
-    console.log(`  ${engine}: worker-HTTP-meting: dedicated worker ${workerMeting.worker} (${workerMeting.workerVastgelegd?"vastgelegd":"niet vastgelegd"}, ${viaProxy("wf.open-meteo.invalid")}); service worker ${workerMeting.sw} (${workerMeting.swVastgelegd?"vastgelegd":"niet vastgelegd"}, ${viaProxy("sw.open-meteo.invalid")})`);
+    console.log(`  ${engine}: worker-HTTP-meting: dedicated worker ${workerMeting.worker} (${workerMeting.workerVastgelegd?"vastgelegd":"niet vastgelegd"}, ${viaProxy("wf.open-meteo.invalid")}); service worker ${workerMeting.sw} (${workerMeting.swVastgelegd?"vastgelegd":"niet vastgelegd"}, ${viaProxy("sw.open-meteo.invalid")}), gecontroleerde pagina ${workerMeting.swPagina} (${workerMeting.swPaginaVastgelegd?"vastgelegd":"niet vastgelegd"}, ${viaProxy("swp.open-meteo.invalid")}); standaard ${uit.standaardRegister}`);
     assert.deepEqual(isolatieRegels,[],L+"Node-isolatielog leeg");
   }
   /* Canarie met browsers (als ze aanwezig zijn). */
@@ -757,9 +832,10 @@ function getrackteBestanden(){
   }
 }
 
-/* J2. Statisch contract op de service worker van de site (open acceptatiepunt "HTTP vanuit service workers in
-   WebKit"). Playwright-routes zien in WebKit geen verzoeken die een service worker zelf doet (CI-meting, ronde 5); in
-   Chromium wel. Daarom mag sw.js zelf nooit een ander doel dan de eigen origin ophalen:
+/* J2. Statisch contract op de service worker van de site (OA1 "HTTP vanuit service workers in WebKit"; aanvulling op
+   de runtime-maatregel in de bewaker, getoetst in H). Playwright-routes zien in WebKit geen verzoeken die een service
+   worker zelf doet, noch verzoeken van een gecontroleerde pagina; in Chromium wel. Daarom mag sw.js zelf nooit een
+   ander doel dan de eigen origin ophalen:
    - precies één fetch-handler, die vóór iedere respondWith/fetch uitstapt voor andere origins;
    - iedere fetch( in sw.js is fetch(e.request) (na die uitstap) of de shellinstallatie via new Request(vers.href),
      met vers afgeleid van new URL(u,self.location.href) en uitsluitend relatieve shellpaden ("./…");
@@ -810,7 +886,19 @@ function getrackteBestanden(){
   const afwijkend=[];
   for(const b of getrackt){const t=fs.readFileSync(path.join(ROOT,b),"utf8");for(const m of t.matchAll(/serviceWorker\.register\(\s*([^,)]+)/g))if(!/^["']\/sw\.js["']$/.test(m[1].trim()))afwijkend.push(b+": "+m[1].trim());}
   assert.deepEqual(afwijkend,[],"service-workerregistratie anders dan /sw.js: "+afwijkend.join(", "));
+  /* OA1: uitdrukkelijk serviceWorkers:"allow" alleen in een vaste lijst. In WebKit zet de bewaker zonder optie "block"
+     en bij "allow" zijn weigerende contextproxy (H); deze lijst maakt iedere nieuwe "allow" een bewuste keuze.
+     Waarde per bestand: de engines waarin het bestand "allow" gebruikt ("chromium" = het bestand noemt geen WebKit;
+     "bewaker" = de bewaker zelf, die de optie alleen beschrijft en afdwingt). */
+  const ALLOW={"scripts/ci/geen-live-openmeteo.cjs":"bewaker","seo-location-pages-browser.test.js":"chromium,webkit","scripts/ci/geen-live-openmeteo.test.js":"chromium,webkit",
+    "browser-serviceworker-upgrade.test.js":"chromium","scripts/production-release-recovery-navigation.js":"chromium"};
+  const ALLOW_RE=/serviceWorkers\s*:\s*["'`]allow["'`]/;
+  const metAllow=getrackteBestanden().filter(b=>/\.(m?js|cjs)$/i.test(b)&&ALLOW_RE.test(fs.readFileSync(path.join(ROOT,b),"utf8")));
+  const buitenLijst=metAllow.filter(b=>!ALLOW[b]);
+  assert.deepEqual(buitenLijst,[],"serviceWorkers:\"allow\" buiten de toegestane lijst (OA1): "+buitenLijst.join(", "));
+  assert(metAllow.includes("seo-location-pages-browser.test.js"),"SEO-plaatsbrowsertest gebruikt geen uitdrukkelijke serviceWorkers:\"allow\" meer (nodig voor de SW-scope-assertie)");
+  for(const b of metAllow)if(ALLOW[b]==="chromium")assert(!/\bwebkit\b/i.test(fs.readFileSync(path.join(ROOT,b),"utf8")),b+": staat als alleen-Chromium op de allow-lijst maar noemt WebKit");
 }
 
 fs.rmSync(map,{recursive:true,force:true});
-console.log("Bewaker geen live Open-Meteo (fase B): herkenning, Node-kanalen (inclusief dns.resolve… en kindprocessen), onafhankelijke isolatie bij een defecte bewaker, strenge modus, alle faalwijzen van de controle, canarie (ook met defecte of ontbrekende bewaker), Playwright (inclusief preventieve WebSocket-blokkade), het workflowcontract met mutaties en de WebSocket-poort geslaagd; alleen sentinelhosts, geen netwerk.");
+console.log("Bewaker geen live Open-Meteo (fase B): herkenning, Node-kanalen (inclusief dns.resolve… en kindprocessen), onafhankelijke isolatie bij een defecte bewaker, strenge modus, alle faalwijzen van de controle, canarie (ook met defecte of ontbrekende bewaker), Playwright (inclusief preventieve WebSocket-blokkade en service workers, ook WebKit via block/bewakerproxy), het workflowcontract met mutaties en de WebSocket-poort geslaagd; alleen sentinelhosts, geen netwerk.");
