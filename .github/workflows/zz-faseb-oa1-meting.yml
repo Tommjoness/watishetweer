@@ -52,7 +52,7 @@ jobs:
       - name: V2 mutant zonder werkerbeleid in newContext moet falen op de OA1-asserties
         shell: bash
         run: |
-          set -uo pipefail
+          set +e -uo pipefail
           cp scripts/ci/geen-live-openmeteo.cjs /tmp/bewaker-echt.cjs
           python3 - <<'PY'
           p="scripts/ci/geen-live-openmeteo.cjs";s=open(p).read()
@@ -63,7 +63,8 @@ jobs:
           cp /tmp/bewaker-echt.cjs scripts/ci/geen-live-openmeteo.cjs
           grep -v '^\s*at ' /tmp/mutant.log | tail -20
           echo "mutant exit=$st"
-          test "$st" -ne 0
+          grep -m3 -E "AssertionError|^  (chromium|webkit): " /tmp/mutant.log
+          test "$st" -ne 0 || exit 1
           grep -E "webkit: .*(service worker|gecontroleerde pagina|standaardbeleid|eigen contextproxy|allow met eigen)" /tmp/mutant.log
           sha256sum scripts/ci/geen-live-openmeteo.cjs
       - name: V3 bouw
@@ -71,7 +72,7 @@ jobs:
       - name: V4 alle WebKit-suites onder de nieuwe bewaker (bij falen ook onder de oude bewaker)
         shell: bash
         run: |
-          set -uo pipefail
+          set +e -uo pipefail
           fout=0
           while read -r f; do
             [ -z "$f" ] && continue
