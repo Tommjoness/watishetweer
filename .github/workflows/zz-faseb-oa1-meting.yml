@@ -65,7 +65,7 @@ jobs:
           echo "mutant exit=$st"
           grep -m3 -E "AssertionError|^  (chromium|webkit): " /tmp/mutant.log
           test "$st" -ne 0 || exit 1
-          grep -E "webkit: .*(service worker|gecontroleerde pagina|standaardbeleid|eigen contextproxy|allow met eigen)" /tmp/mutant.log
+          grep -E "webkit: .*(service worker|gecontroleerde pagina|standaardbeleid|eigen contextproxy|allow met eigen)" /tmp/mutant.log || exit 1
           sha256sum scripts/ci/geen-live-openmeteo.cjs
       - name: V3 bouw
         run: npm run build
