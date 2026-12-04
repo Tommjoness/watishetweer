@@ -14,6 +14,7 @@ import { createRequire } from "node:module";
 import api from "../api/waarschuwingen.mjs";
 import { onRequest as waarschuwingenFunctie } from "../functions/api/waarschuwingen.js";
 import { _intern as edgeIntern } from "../lib/cloudflare-edge-cache.mjs";
+import { controleerDiagnoseGrens } from "./waarschuwing-diagnose-grens.test.mjs";
 
 const require = createRequire(import.meta.url);
 const lib = require("../lib/waarschuwingen.cjs");
@@ -383,6 +384,7 @@ try {
     }
   }
 
+  await controleerDiagnoseGrens(headers);
   origineel.log("waarschuwing-diagnose: elk antwoord één pad en één klasse; upstream/intern gescheiden; HIT/MISS/BYPASS en achtergrond correct; geen coördinaten, IP of foutteksten (AC-2.1, AC-2.2)");
 } finally {
   console.log = origineel.log;
