@@ -303,7 +303,7 @@ De rate-limitimplementatie gebruikt bewust één Free-planregel-slot: 60 request
 
 ### Externe databron valt uit
 
-Controleer eerst welke bron faalt. De hoofdforecast heeft een begrensde fallbackketen; waarschuwingen en verrijkingen horen fail-closed of met een expliciete niet-beschikbaarstate te eindigen. Presenteer ontbrekende data nooit als nul. Pas providerlogica generiek aan en voeg een regressietest toe; maak geen plaats-specifieke uitzondering.
+Controleer eerst welke bron faalt. Voor waarschuwingen staat dat per antwoord in de header `X-WIW-Waarschuwing-Pad` (pad, klasse en uitkomst per bron; zie README). Functions-logs worden door Cloudflare Pages niet bewaard en zijn alleen live te volgen. De hoofdforecast heeft een begrensde fallbackketen; waarschuwingen en verrijkingen horen fail-closed of met een expliciete niet-beschikbaarstate te eindigen. Presenteer ontbrekende data nooit als nul. Pas providerlogica generiek aan en voeg een regressietest toe; maak geen plaats-specifieke uitzondering.
 
 ### Cloudflare-token of account wisselt
 
