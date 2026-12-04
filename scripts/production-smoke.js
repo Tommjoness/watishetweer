@@ -10,7 +10,7 @@ const pogingen=Number(process.env.SMOKE_ATTEMPTS||36);
 const requestTimeoutMs=Number(process.env.SMOKE_REQUEST_TIMEOUT_MS||10000);
 const retryDelayMs=Number(process.env.SMOKE_RETRY_DELAY_MS||300);
 
-if(!/^[0-9a-f]{7,40}$/i.test(verwacht))throw new Error("EXPECTED_SHA ontbreekt of is ongeldig voor production-smoke.");
+if(require.main===module&&!/^[0-9a-f]{7,40}$/i.test(verwacht))throw new Error("EXPECTED_SHA ontbreekt of is ongeldig voor production-smoke.");
 if(!Number.isFinite(requestTimeoutMs)||requestTimeoutMs<1000||requestTimeoutMs>30000)throw new Error("SMOKE_REQUEST_TIMEOUT_MS moet tussen 1000 en 30000 ms liggen.");
 const slaap=ms=>new Promise(r=>setTimeout(r,ms));
 
@@ -58,6 +58,18 @@ function controleerCloudflare(response,label,opt={}){
   if(hsts)assert.equal(response.headers.get("strict-transport-security"),"max-age=31536000",`${label}: HSTS-contract ontbreekt of wijkt af`);
 }
 
+function controleerWaarschuwingenContract(waarschuwingen){
+  assert.equal(waarschuwingen.response.headers.get("x-wiw-edge-cache"),"BYPASS","waarschuwingen-sensor moet met no-cache de edge-routecache omzeilen");
+  assert.equal(waarschuwingen.response.status,200,"waarschuwingen-API moet voor geldige coordinaten 200 teruggeven");
+  controleerCloudflare(waarschuwingen.response,"waarschuwingen-API");
+  const waarschuwing=leesJson(waarschuwingen,"waarschuwingen-API");
+  assert(waarschuwing&&typeof waarschuwing==="object"&&!Array.isArray(waarschuwing),"waarschuwingen-API moet een JSON-object teruggeven");
+  assert.equal(waarschuwing.land,"NL","waarschuwingen-API moet de expliciete landcode behouden");
+  assert.equal(typeof waarschuwing.dekking,"boolean","waarschuwingen-API dekking moet boolean zijn");
+  assert(Array.isArray(waarschuwing.lijst),"waarschuwingen-API lijst moet een array zijn");
+  assert(waarschuwing.lijst.every(item=>item&&item.plaatsSpecifiek===true),"waarschuwingen-API mag alleen plaatsgebonden waarschuwingen publiceren");
+}
+
 /* Alle routes die hieronder op build-SHA worden vergeleken. Een nieuwe deployment
    verschijnt niet op iedere route op exact hetzelfde moment; de smoke begint pas
    te vergelijken als ze allemaal de verwachte build tonen. Blijft een route oud,
@@ -85,7 +97,9 @@ async function wachtOpExacteDeployment(){
   throw new Error(`Production bereikte verwachte SHA niet op alle buildroutes: verwacht=${verwacht}, zichtbaar=${laatst||"onbekend"}, fout=${lastError&&lastError.message}`);
 }
 
-(async()=>{
+module.exports={haal,controleerWaarschuwingenContract};
+
+if(require.main===module)(async()=>{
   const root=await wachtOpExacteDeployment();
   assert(root.response.ok,"homepage is niet 2xx");
   controleerCloudflare(root.response,"homepage");
@@ -188,15 +202,20 @@ async function wachtOpExacteDeployment(){
     assert.equal(regen.reden,"KNMI-neerslag tijdelijk niet beschikbaar","gedegradeerde neerslag-API mag geen intern providerdetail publiceren");
   }
 
-  const waarschuwingen=await haal(ROOT+"/api/waarschuwingen?lat=52.3508&lon=5.2647&land=NL",{accept:"application/json"});
-  assert.equal(waarschuwingen.response.status,200,"waarschuwingen-API moet voor geldige coordinaten 200 teruggeven");
-  controleerCloudflare(waarschuwingen.response,"waarschuwingen-API");
-  const waarschuwing=leesJson(waarschuwingen,"waarschuwingen-API");
-  assert(waarschuwing&&typeof waarschuwing==="object"&&!Array.isArray(waarschuwing),"waarschuwingen-API moet een JSON-object teruggeven");
-  assert.equal(waarschuwing.land,"NL","waarschuwingen-API moet de expliciete landcode behouden");
-  assert.equal(typeof waarschuwing.dekking,"boolean","waarschuwingen-API dekking moet boolean zijn");
-  assert(Array.isArray(waarschuwing.lijst),"waarschuwingen-API lijst moet een array zijn");
-  assert(waarschuwing.lijst.every(item=>item&&item.plaatsSpecifiek===true),"waarschuwingen-API mag alleen plaatsgebonden waarschuwingen publiceren");
+  const {observeer}=await import("./waarschuwing-responscontrole.mjs");
+  const fs=require("fs"),path=require("path");
+  // De bestaande aanvraag blijft dezelfde sensor. Geen verborgen retry vóór de
+  // classifier: ook een eerste 503 gevolgd door klaargezette 200 moet rood zijn.
+  const context=process.env.RUNNER_TEMP?JSON.parse(fs.readFileSync(path.join(process.env.RUNNER_TEMP,"ap2c-context.json"),"utf8")):null;
+  const waarschuwingControle=await observeer({
+    deadline:context?context.deadline:Date.now()+22*60*1000,
+    haal:()=>haal(ROOT+"/api/waarschuwingen?lat=52.3508&lon=5.2647&land=NL",{accept:"application/json",retry:false,timeoutMs:10000}),
+    contract:waarschuwingen=>{
+      controleerWaarschuwingenContract(waarschuwingen);
+    },
+    publiceer:r=>{if(process.env.RUNNER_TEMP)fs.writeFileSync(path.join(process.env.RUNNER_TEMP,"ap2c-resultaat.json"),JSON.stringify(r));}
+  });
+  assert(waarschuwingControle.compleet&&!["hard","unknown"].includes(waarschuwingControle.uitkomst),"waarschuwingsresponscontrole: interne fout, contractfout, onbekende diagnose of onvoltooide observatie");
 
   /* Park- en vakantiepagina's (verslag B6). De statische pagina's moeten bereikbaar
      zijn en de runtime-configuratie bevatten (anders faalt de smoke). Voor de
