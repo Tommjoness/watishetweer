@@ -336,12 +336,33 @@ ${urenTabel(n.uren)}`;
       return { naam, lat, lon, tz, nl: false };
     } catch (e) { return null; }
   }
+  function actueleDpr() { return Math.round(Math.min(3, Math.max(1, window.devicePixelRatio || 1)) * 100) / 100; }
+  function volgDpr(fn) {
+    let media = null, vorig = actueleDpr();
+    const controleer = () => { const nu = actueleDpr(); if (nu !== vorig) { vorig = nu; fn(); } };
+    function bijWissel() { koppel(); controleer(); }
+    function koppel() {
+      if (media) {
+        if (media.removeEventListener) media.removeEventListener("change", bijWissel);
+        else if (media.removeListener) media.removeListener(bijWissel);
+        media = null;
+      }
+      if (typeof window.matchMedia === "function" && Number.isFinite(window.devicePixelRatio)) {
+        media = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+        if (media.addEventListener) media.addEventListener("change", bijWissel, { once: true });
+        else if (media.addListener) media.addListener(bijWissel);
+      }
+    }
+    koppel();
+    window.addEventListener("resize", () => { koppel(); controleer(); });
+  }
   function maanPagina() {
     const eigen = eigenPlaats(), r = eigen || { ...cfg.referentie, tz: TZ, nl: true };
     const m = K.maanOverzicht(Date.now(), r.lat, r.lon, r.tz);
-    /* Ongewijzigde uitkomst (de pagina wordt iedere minuut opnieuw berekend) raakt de DOM en de maanfoto niet. */
+    /* Ongewijzigde uitkomst (de pagina wordt iedere minuut opnieuw berekend) raakt de DOM en de maanfoto niet;
+       bij een echte DPR- of zoomwissel schaalt de canvas-backing-store mee zonder extra netwerkaanvraag. */
     const momenten = K.maanTijdenOpVolgorde(m);
-    const handtekening = JSON.stringify([r.naam, r.tz, r.nl, m.datum, m.naam, Math.round(m.ill * 100), momenten.map(e => [e.type, e.tijd]), Math.round(m.rand), m.draai, m.fasen.map(f => f.datum + f.tijd)]);
+    const handtekening = JSON.stringify([r.naam, r.tz, r.nl, m.datum, m.naam, Math.round(m.ill * 100), momenten.map(e => [e.type, e.tijd]), Math.round(m.rand), m.draai, m.fasen.map(f => f.datum + f.tijd), actueleDpr()]);
     if (handtekening === st.html.maan) return;
     st.html.maan = handtekening;
     const set = (id, tekst) => { const el = document.getElementById(id); if (el) el.textContent = tekst; };
@@ -388,7 +409,7 @@ ${urenTabel(n.uren)}`;
     const canvas = document.createElement("canvas"), ctx = canvas.getContext && canvas.getContext("2d");
     const tekening = () => { el.innerHTML = maanSvg(ill, rand, draai, maat, sleutel); };
     if (!ctx) { tekening(); return; }
-    const dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1)), n = Math.round(maat * dpr);
+    const dpr = actueleDpr(), n = Math.round(maat * dpr);
     canvas.width = canvas.height = n;
     canvas.className = "nz-maan-svg";
     canvas.style.width = canvas.style.height = maat + "px";
@@ -461,5 +482,5 @@ ${urenTabel(n.uren)}`;
 
   if (cfg.soort === "park") park();
   else if (cfg.soort === "overzicht") overzicht();
-  else if (cfg.soort === "maan") { maanPagina(); houdBij(() => { maanPagina(); return true; }, null, true); }
+  else if (cfg.soort === "maan") { maanPagina(); volgDpr(maanPagina); houdBij(() => { maanPagina(); return true; }, null, true); }
 })();
