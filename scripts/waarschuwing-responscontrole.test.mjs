@@ -131,6 +131,13 @@ await asyncOk("bootstrap H zonder fictief oud H", async () => {
   const f = fixture({ verander: m => { m.set(`/actions/workflows/${WORKFLOW_ID}/runs?per_page=100&page=1`, { data: { workflow_runs: [run()] } }); } });
   f.resultaat = resultaat("healthy"); const r = await beoordeelHistorie(f); assert.equal(r.code, "resetanker"); assert.equal(r.anker, 1000);
 });
+await asyncOk("v1-markers nooit v2 historisch resetanker",async()=>{
+  const f=fixture({uitkomsten:["healthy","upstream"]});
+  const steps=f.gegevens.get(`/actions/runs/${f.runs[1].id}/attempts/1/jobs?per_page=100&page=1`).data.jobs[0].steps;
+  for(const s of steps)s.name=s.name.replace(MARKER,"AP2c v1 ");
+  assert((await beoordeelHistorie(f)).rood);
+});
+ok("v1-resultaat nooit v2 respons",()=>assert.equal(valideerResultaat({...resultaat("healthy"),epoch:"ap2c-response-v1"}),false));
 const fouten = [
   ["missing historie", (m, r) => m.delete(`/actions/runs/${r[1].id}/attempts/1/jobs?per_page=100&page=1`)],
   ["unknown voorganger", (m, r) => m.set(`/actions/runs/${r[1].id}/attempts/1/jobs?per_page=100&page=1`, { data: jobs(r[1], "unknown") })],

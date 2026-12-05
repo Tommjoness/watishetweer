@@ -1,13 +1,13 @@
 import { valideerWaarschuwingDiagnose, ONBEKENDE_DIAGNOSE } from "../lib/waarschuwing-diagnose.mjs";
 
-export const EPOCH = "ap2c-response-v1";
+export const EPOCH = "ap2c-response-v2";
 export const UUR = 60 * 60 * 1000;
 export const JOB_MS = 22 * 60 * 1000;
 export const REQUEST_MS = 10000;
 export const METADATA_MAX = 12;
 export const HEROBSERVATIE_MS = 60000;
 export const UITKOMSTEN = ["healthy", "upstream", "hard", "unknown"];
-export const MARKER = "AP2c v1 ";
+export const MARKER = "AP2c v2 ";
 export const PROTOCOL_FILES = [
   ".github/workflows/production-smoke.yml", "lib/waarschuwing-diagnose.mjs",
   "scripts/production-smoke.js", "scripts/waarschuwing-responscontrole.mjs",

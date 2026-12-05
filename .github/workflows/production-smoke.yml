@@ -86,22 +86,24 @@ jobs:
       - name: Classificeer respons en controleer geplande historie
         id: bewaakt_monitor_afronding
         if: always()
+        env:
+          MONITOR_INIT_UITKOMST: ${{ steps.bewaakt_monitor_start.outcome }}
         run: node scripts/waarschuwing-monitor.mjs afronden
       # Native attempt-1-stapmetadata is het register, vóór de finale rode gate.
       # Geen Node in markerstappen: uitsluitend vaste namen en conclusies.
-      - name: AP2c v1 observation-complete
+      - name: AP2c v2 observation-complete
         if: ${{ always() && steps.bewaakt_monitor_afronding.outputs.compleet == 'true' }}
         run: ':'
-      - name: AP2c v1 healthy
+      - name: AP2c v2 healthy
         if: ${{ always() && steps.bewaakt_monitor_afronding.outputs.uitkomst == 'healthy' }}
         run: ':'
-      - name: AP2c v1 upstream
+      - name: AP2c v2 upstream
         if: ${{ always() && steps.bewaakt_monitor_afronding.outputs.uitkomst == 'upstream' }}
         run: ':'
-      - name: AP2c v1 hard
+      - name: AP2c v2 hard
         if: ${{ always() && steps.bewaakt_monitor_afronding.outputs.uitkomst == 'hard' }}
         run: ':'
-      - name: AP2c v1 unknown
+      - name: AP2c v2 unknown
         if: ${{ always() && steps.bewaakt_monitor_afronding.outputs.uitkomst == 'unknown' }}
         run: ':'
       - name: Gate periodieke waarschuwingsrespons

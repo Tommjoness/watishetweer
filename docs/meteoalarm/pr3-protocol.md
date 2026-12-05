@@ -1,4 +1,15 @@
-# PR-3 / AP-2c — responsprotocol v1
+# PR-3 / AP-2c — responsprotocol v2 (P32-A)
+
+P32-A, C065/E74, 5 december 2026: uitsluitend vaste initdiagnostiek, betrouwbare
+pogingentelling en begrensde SHA-mismatchdiagnostiek. Basis main
+`3cb16f5cec38395a786752efa446d29c1960e6ba`. Geen wijziging van cadence, requests,
+retries, timeouts, classifier of escalatie. Dit is één nieuwe protocolrelease;
+de init- en SHA-wijzigingen blijven afzonderlijk beoordeelbaar. Historische v1-H's
+worden niet gemigreerd: eerste natuurlijke v2 schedule/attempt-1-H is een nieuw
+resetanker. Eerste v2-D zonder betrouwbare v2-voorgeschiedenis blijft unknown/rood;
+drie bewezen opeenvolgende v2-D-vensters kunnen zelfstandig escaleren. Push,
+dispatch en rerun vormen nooit de bootstrap. Hieronder blijven de oorspronkelijke
+budgetafleiding en overige voorwaarden ongewijzigd gelden.
 
 Vastgelegd vóór implementatie, 4 december 2026. Basis: main
 `ee6aeeac9d0295b2f7d93a40e7701e0b10f1aea1`, het oorspronkelijke fase-2a-rapport
@@ -58,7 +69,7 @@ De pagina-1-grens en huidige runidentiteit worden opnieuw gelezen; verschoven
 pagination of instroom tijdens de snapshot geeft conservatief unknown. De actuele
 main-ref moet vóór publicatie nog gelijk zijn aan de run-SHA; geen extra live-aanvraag.
 
-Epoch `ap2c-response-v1` is inhoudsgebonden: workflow, collector, historische lezer,
+Epoch `ap2c-response-v2` is inhoudsgebonden: workflow, collector, historische lezer,
 finalizer, protocol en gedeelde semantische validator moeten dezelfde Git-blob-SHA's
 hebben als de huidige checkout. Historische main-commits moeten voorouder zijn van
 current main-run-SHA. Relevante wijzigingen starten dus expliciet een nieuwe bootstrap;
@@ -71,7 +82,7 @@ het benodigde pad wordt nooit overgeslagen naar een ouder gunstig record.
 ## Register, bewijs en aanvraagbudget
 
 Native attempt-1-stapmetadata is het register tussen runs, binnen beschikbare
-GitHub-retentie; niet permanent of onafhankelijk beschikbaar. Vaste v1-markers:
+GitHub-retentie; niet permanent of onafhankelijk beschikbaar. Vaste v2-markers:
 observation-complete plus exact één healthy/upstream/hard/unknown success, andere
 uitkomsten skipped. Geen complete bij ontbrekende/onvoltooide collector of onbetrouwbare huidige
 main-/snapshot-/tijdprovenance; een losse H bij zo'n fout is geen resetanker.
@@ -95,6 +106,42 @@ quota is niet gegarandeerd. HTTP-/quota-/schema-/tijd-/snapshotfouten zijn rood,
 geen authenticatiefallback. Reruns/andere events lezen geen historische reeks.
 
 ## Rapportage en grenzen
+
+Initialisatie heeft een afzonderlijk atomair geschreven, canoniek JSON-record,
+vóór Git/fetch aangemaakt en in finally afgerond. Het record bevat alleen epoch,
+een SHA-256-binding aan repository-ID, run-ID, attempt, bron-SHA, event en ref,
+de gesloten INIT-code, afgerond-vlag en pogingen/HTTP-responses/geldige metadata
+(elk 0 of 1, onderling consistent). Maximaal 1024 bytes; de eigen canonieke
+schrijver blijft onder 512 bytes. Extra/dubbele velden, een andere binding/epoch,
+onafgeronde/corrupte/te grote registratie of een symlink zijn onbetrouwbaar.
+Het record is diagnostiek, nooit zelfstandig historische provenance.
+
+De poging wordt vóór fetch geregistreerd. Kan dat niet, dan vindt de fetch niet
+plaats en is nul alleen bij een alsnog geldige finally-registratie aantoonbaar.
+Een procesonderbreking of falende finally-write geeft een onbekende telling,
+geen fictieve nul. Een poging bewijst geen ontvangst door GitHub; een ontvangen
+HTTP-response is nog geen geldige metadataresponse. De init telt metadata pas als
+geldig nadat ook de run-/lokale identiteit en actualiteit zijn gevalideerd. INIT_OK vereist 1/1/1 én
+een geldige bijbehorende context én een geslaagde initiestap uit de native
+stappencontext; een oud OK-record na een gefaalde/ontbrekende initiestap is
+onbetrouwbaar. Iedere andere code laat context buiten gebruik.
+Ontbrekende context betekent geen verdere metadata-GETs, unknown/rood en geen H.
+Bij onbetrouwbare registratie wordt één initpoging conservatief gereserveerd,
+terwijl de summary het totaal als onbekend toont. Geen extra budget of retry.
+
+INIT-codes staan als gesloten allowlist in waarschuwing-monitor.mjs; onbekende
+excepties krijgen INIT_INTERNAL. Gitstderr, Error.message/stack, HTTP-body,
+credentials en vrije headers/URL's worden niet overgenomen. Ook het inlezen van
+init/contextbestanden levert geen ruwe fouttekst op. Een initcode beschrijft de
+vastgestelde faalfase, geen retrospectief bewezen oorzaak van run47472787937.
+
+SHA-diagnostiek gebruikt uitsluitend reeds opgehaalde statische responses. Een
+mismatch blijft hard rood. Alleen vaste route-ID, verwachte/waargenomen SHA of
+ontbreekt/ongeldig, HTTP-status, meettijd en cf-cache-status/age uit gesloten
+waardeformats worden gemeld. Bij uitgeput pollbudget hoogstens tien records,
+eenmaal; geen nieuwe poll of request. Pollcadans, totale pogingen en latere
+onafhankelijke routeasserties blijven behouden. De oude cutoveroorzaak blijft
+onbewezen. P32-B/Shadow, sharding, gates en productiegedrag vallen buiten P32-A.
 
 Summary toont epoch, responsklasse/cachecontext, sampleaantal, tijd, bijdrage ja/nee,
 bootstrap/reset/reeksbewijs, monitorstatus en gate. H na D heet opnieuw gezond

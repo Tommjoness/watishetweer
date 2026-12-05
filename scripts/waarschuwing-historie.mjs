@@ -13,18 +13,24 @@ export const tijd = v => { const t = Date.parse(v); eis(Number.isFinite(t), "tij
 export const vak = run => Math.floor((tijd(run.created_at) - 17 * 60000) / UUR);
 export const vakeinde = run => (vak(run) + 1) * UUR + 17 * 60000;
 
-export function publiekeApi({ fetcher = fetch, nu = Date.now, deadline = Infinity, verbruikt = 0 } = {}) {
+export function publiekeApi({ fetcher = fetch, nu = Date.now, deadline = Infinity, verbruikt = 0, bijPoging = () => {} } = {}) {
   let aantal = verbruikt;
+  let ontvangen = 0, geldig = 0;
   const quota = [];
-  return { get aantal() { return aantal; }, quota, async get(pad) {
+  return { get aantal() { return aantal; }, get ontvangen() { return ontvangen; }, get geldig() { return geldig; }, quota, async get(pad) {
     eis(/^\/(actions\/runs\/\d+|actions\/runs\/\d+\/attempts\/1\/jobs\?per_page=100&page=1|actions\/workflows\/334589964\/runs\?per_page=100&page=[12]|git\/trees\/[a-f0-9]{40}\?recursive=1|compare\/[a-f0-9]{40}\.\.\.[a-f0-9]{40}|git\/ref\/heads\/main)$/.test(pad), "api_pad");
     eis(aantal < METADATA_MAX && nu() + REQUEST_MS < deadline, "metadata_budget");
     aantal++;
+    // Schrijf de gereserveerde poging vóór fetch. Bij schrijffalen is aantoonbaar
+    // niets verstuurd; de finally-registratie kan dan de werkelijke nul bewaren.
+    try { bijPoging(); } catch (e) { aantal--; throw e; }
     // Geen token, credentials, redirect of retry. Het vaste pad komt nooit uit de response.
-    const r = await fetcher(`https://api.github.com/repos/${REPO}${pad}`, {
+    let r;
+    try { r = await fetcher(`https://api.github.com/repos/${REPO}${pad}`, {
       redirect: "error", credentials: "omit", signal: AbortSignal.timeout(REQUEST_MS),
       headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" }
-    });
+    }); } catch { throw new ProtocolFout("metadata_transport"); }
+    ontvangen++;
     eis(r.status === 200, `metadata_http_${r.status}`);
     const rawLimiet = r.headers.get("x-ratelimit-limit"), rawResterend = r.headers.get("x-ratelimit-remaining");
     eis(typeof rawLimiet === "string" && /^\d+$/.test(rawLimiet) && typeof rawResterend === "string" && /^\d+$/.test(rawResterend), "metadata_quota_vorm");
@@ -34,9 +40,12 @@ export function publiekeApi({ fetcher = fetch, nu = Date.now, deadline = Infinit
       && limiet > 0 && r.headers.has("x-ratelimit-remaining") && Number.isSafeInteger(resterend) && resterend >= 0, "metadata_quota");
     quota.push({ limiet, resterend });
     eis(resterend >= METADATA_MAX - aantal, "metadata_quota_onvoldoende");
-    const tekst = await r.text();
+    let tekst;
+    try { tekst = await r.text(); } catch { throw new ProtocolFout("metadata_transport"); }
     eis(Buffer.byteLength(tekst) <= 4 * 1024 * 1024, "metadata_omvang");
-    const data = JSON.parse(tekst);
+    let data;
+    try { data = JSON.parse(tekst); } catch { throw new ProtocolFout("metadata_json"); }
+    geldig++;
     return { data, volgende: /rel="next"/.test(r.headers.get("link") || "") };
   } };
 }

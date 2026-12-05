@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const map = fs.mkdtempSync(path.join(os.tmpdir(), "ap2c-mutaties-"));
 const bestanden = ["production-smoke.js", "waarschuwing-responscontrole.mjs", "waarschuwing-historie.mjs",
-  "waarschuwing-monitor.mjs", "waarschuwing-responscontrole.test.mjs"];
+  "waarschuwing-monitor.mjs", "waarschuwing-responscontrole.test.mjs", "p32-a-diagnostiek.test.mjs"];
 try {
   for (const dir of ["api", "functions", "lib"]) fs.cpSync(path.join(root, dir), path.join(map, dir), { recursive: true });
   fs.mkdirSync(path.join(map, "scripts"));
@@ -39,4 +39,27 @@ try {
     console.log("MUTATIE GEVANGEN: " + naam);
   }
   console.log("AP-2c: 10 negatieve tegenproeven gevangen; 0 live aanvragen.");
+  const p32Draai=()=>spawnSync(process.execPath,[path.join(map,"scripts","p32-a-diagnostiek.test.mjs")],
+    {encoding:"utf8",timeout:10000,env:{...process.env,RUNNER_TEMP:"",NODE_OPTIONS:""}});
+  const p32Basis=p32Draai();assert.equal(p32Basis.status,0,p32Basis.stdout+p32Basis.stderr);
+  const p32Mutaties=[
+    ["init-teller verliest poging","waarschuwing-historie.mjs","get aantal() { return aantal; }","get aantal() { return 0; }"],
+    ["oude epoch geaccepteerd","waarschuwing-monitor.mjs","record.epoch !== EPOCH || ",""],
+    ["onafgerond record geaccepteerd","waarschuwing-monitor.mjs","record.afgerond !== true","false"],
+    ["ruwe SHA gelekt","production-smoke.js","waargenomen:veiligeSha(gevonden)","waargenomen:gevonden"],
+    ["SHA-mismatch niet rood","production-smoke.js","assert.fail(d.code);","/* gate verwijderd */"],
+    ["ruwe initfoutcode","waarschuwing-monitor.mjs",'return "INIT_INTERNAL";',"return e.message;"],
+    ["dubbele JSON-sleutels toegelaten","waarschuwing-monitor.mjs","tekst === JSON.stringify(record)","true"],
+    ["response als geldige metadata geteld","waarschuwing-historie.mjs","ontvangen++;","ontvangen++; geldig++;"],
+    ["tegenstrijdige init-telling toegelaten","waarschuwing-monitor.mjs","if (vormen[record.code] && !vormen[record.code].includes(telling)) return false;",""],
+    ["attempt niet gebonden","waarschuwing-monitor.mjs","keys.map(k => env[k])",'keys.filter(k => k !== "GITHUB_RUN_ATTEMPT").map(k => env[k])'],
+    ["prototypecode buiten enum","waarschuwing-monitor.mjs","Object.hasOwn(codes, e.message)","e.message in codes"]
+  ];
+  for(const [naam,b,zoek,vervang] of p32Mutaties){
+    const p=path.join(map,"scripts",b),origineel=fs.readFileSync(p,"utf8");assert(origineel.includes(zoek),"P32-mutatieanker: "+naam);
+    fs.writeFileSync(p,origineel.replace(zoek,vervang));const r=p32Draai();fs.writeFileSync(p,origineel);
+    assert.notEqual(r.status,0,"P32-mutatie overleeft: "+naam);assert(/AssertionError/.test(r.stdout+r.stderr),"geen betekenisvolle P32-assertie: "+naam);
+    console.log("P32-A MUTATIE GEVANGEN: "+naam);
+  }
+  console.log("P32-A: 11 negatieve tegenproeven gevangen; 0 live aanvragen.");
 } finally { fs.rmSync(map, { recursive: true, force: true }); }
