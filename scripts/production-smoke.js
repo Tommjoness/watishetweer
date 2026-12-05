@@ -43,6 +43,22 @@ async function haal(url,opt={}){
   throw laatsteFout||new Error(`Request naar ${url} mislukte.`);
 }
 function buildSha(html){return /<meta name="weather-build-sha" content="([^"]+)">/.exec(html)?.[1]||null;}
+const SHA_ROUTES=["homepage","plaatsindex","almere","www","over","privacy","herfstvakantie","nachtzicht","park","maan"];
+function veiligeSha(waarde){return waarde===null?"ontbreekt":/^[a-f0-9]{7,40}$/i.test(waarde)?waarde.toLowerCase():"ongeldig";}
+function buildDiagnose(r,route,sha,nu=Date.now){
+  const gevonden=buildSha(r.text);
+  if(gevonden===sha)return null;
+  const cache=r.response.headers.get("cf-cache-status"),age=r.response.headers.get("age");
+  return {code:gevonden===null?"PRODUCTIE_SHA_ONTBREEKT":veiligeSha(gevonden)==="ongeldig"?"PRODUCTIE_SHA_ONGELDIG":"PRODUCTIE_SHA_AFWIJKEND",
+    route:SHA_ROUTES.includes(route)?route:"onbekend",verwacht:veiligeSha(sha),waargenomen:veiligeSha(gevonden),
+    status:Number.isInteger(r.response.status)&&r.response.status>=100&&r.response.status<=599?r.response.status:"onbekend",
+    gemetenOp:new Date(nu()).toISOString(),cache:{cfCacheStatus:["HIT","MISS","DYNAMIC","BYPASS","EXPIRED","STALE","UPDATING","REVALIDATED","NONE","UNKNOWN"].includes(cache)?cache:"onbekend",
+      age:typeof age==="string"&&/^\d{1,10}$/.test(age)?age:"onbekend"}};
+}
+function controleerBuildSha(r,route){
+  const d=buildDiagnose(r,route,verwacht);
+  if(d){console.error("::error::"+JSON.stringify(d));assert.fail(d.code);}
+}
 function geenNoindex(response,label){
   const robots=response.headers.get("x-robots-tag")||"";
   assert(!/noindex/i.test(robots),`${label}: productie mag geen x-robots-tag noindex hebben (${robots})`);
@@ -80,24 +96,27 @@ const INFO_ROUTES=["/over/","/privacy","/herfstvakantie/","/nachtzicht/","/nacht
 const BUILD_ROUTES=[ROOT+"/",ROOT+"/weer/",ROOT+"/weer/almere/",WWW+"/",...INFO_ROUTES];
 
 async function wachtOpExacteDeployment(){
-  let laatst="",lastError=null;
+  let laatst="",lastError=null,laatsteDiagnoses=[];
   for(let i=1;i<=pogingen;i++){
     try{
       const resultaten=await Promise.all(BUILD_ROUTES.map(url=>haal(url,{retry:false,timeoutMs:Math.min(requestTimeoutMs,4000)})));
       lastError=null;
-      laatst=resultaten.map((r,j)=>`${BUILD_ROUTES[j].replace(/^https:\/\//,"")}=${r.response.status}/${buildSha(r.text)||"geen"}`).join(", ");
+      laatsteDiagnoses=resultaten.map((r,j)=>buildDiagnose(r,SHA_ROUTES[j],verwacht)).filter(Boolean);
+      laatst=resultaten.map((r,j)=>`${BUILD_ROUTES[j].replace(/^https:\/\//,"")}=${r.response.status}/${veiligeSha(buildSha(r.text))}`).join(", ");
       if(resultaten.every(r=>r.response.ok&&buildSha(r.text)===verwacht)){
         console.log(`Production deployment zichtbaar op alle ${BUILD_ROUTES.length} buildroutes na poging ${i}: ${verwacht}.`);
         return resultaten[0];
       }
       console.log(`Wacht op production ${verwacht}: poging ${i}/${pogingen}, ${laatst}.`);
-    }catch(e){lastError=e;console.log(`Wacht op production ${verwacht}: poging ${i}/${pogingen}, fetchfout=${e.message}.`);}
+    }catch{lastError="PRODUCTIE_SHA_TRANSPORT";laatsteDiagnoses=[];console.log(`Wacht op production ${verwacht}: poging ${i}/${pogingen}, fetchfout=${lastError}.`);}
     if(i<pogingen)await slaap(wachtMs);
   }
-  throw new Error(`Production bereikte verwachte SHA niet op alle buildroutes: verwacht=${verwacht}, zichtbaar=${laatst||"onbekend"}, fout=${lastError&&lastError.message}`);
+  // Hoogstens tien vaste routerecords, eenmaal bij uitgeput wachtbudget. Geen extra requests.
+  if(laatsteDiagnoses.length)console.error("::error::"+JSON.stringify(laatsteDiagnoses));
+  throw new Error(`Production bereikte verwachte SHA niet op alle buildroutes: verwacht=${verwacht}, zichtbaar=${laatst||"onbekend"}, fout=${lastError||"geen"}`);
 }
 
-module.exports={haal,controleerWaarschuwingenContract};
+module.exports={haal,controleerWaarschuwingenContract,buildDiagnose,controleerBuildSha};
 
 if(require.main===module)(async()=>{
   const root=await wachtOpExacteDeployment();
@@ -138,13 +157,13 @@ if(require.main===module)(async()=>{
   geenNoindex(hub.response,"/weer/");
   assert(hub.text.includes('<link rel="canonical" href="https://watishetweer.nl/weer/">'),"plaatsindex canonical ontbreekt");
   assert(hub.text.includes('href="/weer/almere/"')&&hub.text.includes("Weer per plaats"),"plaatsindex mist crawlbare inhoud");
-  assert.equal(buildSha(hub.text),verwacht,"plaatsindex komt uit andere deployment dan homepage");
+  controleerBuildSha(hub,"plaatsindex");
 
   const almere=await haal(ROOT+"/weer/almere/");
   assert(almere.response.ok,"Almere-route is niet 2xx");
   controleerCloudflare(almere.response,"/weer/almere/");
   geenNoindex(almere.response,"/weer/almere/");
-  assert.equal(buildSha(almere.text),verwacht,"Almere-route komt uit andere deployment dan homepage");
+  controleerBuildSha(almere,"almere");
   assert(almere.text.includes("<title>Weer Almere vandaag, morgen en per uur</title>"),"Almere-route mist unieke title");
   assert(almere.text.includes('<link rel="canonical" href="https://watishetweer.nl/weer/almere/">'),"Almere-route mist unieke canonical");
   assert(!almere.text.includes('<base href="/">'),"Almere-route mag geen door productie-CSP geblokkeerde root-base bevatten");
@@ -166,7 +185,7 @@ if(require.main===module)(async()=>{
   controleerCloudflare(www.response,"www-homepage");
   geenNoindex(www.response,"www-homepage");
   assert(www.text.includes('<link rel="canonical" href="https://watishetweer.nl/">'),"www-homepage canonicaliseert niet naar root");
-  assert.equal(buildSha(www.text),verwacht,"www-homepage komt uit andere deployment");
+  controleerBuildSha(www,"www");
 
   const share=await haal(ROOT+"/?lat=52.3508&lon=5.2647&plaats=Almere&land=NL");
   assert(share.response.ok,"share-URL is niet 2xx");

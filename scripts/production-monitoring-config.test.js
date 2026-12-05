@@ -112,7 +112,7 @@ assert(smoke.includes('redirect:"manual"'),"production-smoke moet de www-redirec
   const routes=/const BUILD_ROUTES=\[([^\]]+)\]/.exec(smoke);
   assert(routes,"production-smoke mist de lijst met buildroutes voor de wachtlus");
   const gewacht=routes[1].split(",").map(s=>s.trim());
-  const vergeleken=[...smoke.matchAll(/const (\w+)=await haal\(([^,)]+)\)[^]*?assert\.equal\(buildSha\(\1\.text\),verwacht/g)].map(m=>m[2].trim());
+  const vergeleken=[...smoke.matchAll(/const (\w+)=await haal\(([^,)]+)\)[^]*?controleerBuildSha\(\1,/g)].map(m=>m[2].trim());
   assert(vergeleken.length>=3,"production-smoke vergelijkt onverwacht weinig routes op build-SHA");
   for(const route of vergeleken)assert(gewacht.includes(route),`production-smoke vergelijkt ${route} op build-SHA zonder erop te wachten`);
   assert(/resultaten\.every\(r=>r\.response\.ok&&buildSha\(r\.text\)===verwacht\)/.test(smoke),"wachtlus moet op alle buildroutes de exacte SHA eisen");
@@ -131,9 +131,10 @@ assert(smoke.includes("item.plaatsSpecifiek===true"),"waarschuwingencontract moe
 assert(workflow.includes('cron: "17 * * * *"'),"AP-2c mag de uurplanning niet wijzigen");
 assert(workflow.includes('timeout-minutes: 22'),"AP-2c mag het jobbudget niet verhogen");
 assert(/haal\(ROOT\+"\/api\/waarschuwingen\?[^"\n]+",\{accept:"application\/json",retry:false,timeoutMs:10000\}\)/.test(smoke),"waarschuwingssensor moet de bestaande request zonder verborgen retry gebruiken");
-assert(workflow.indexOf('name: AP2c v1 upstream')<workflow.indexOf('name: Gate periodieke waarschuwingsrespons'),"D-marker moet vóór escalatiegate staan");
+assert(workflow.indexOf('name: AP2c v2 upstream')<workflow.indexOf('name: Gate periodieke waarschuwingsrespons'),"D-marker moet vóór escalatiegate staan");
 for(const id of ["bewaakt_monitor_start","bewaakt_monitor_afronding"])assert(workflow.includes("id: "+id),"nieuwe Node-stap moet onder Open-Meteo-bewaker vallen: "+id);
-for(const naam of ["observation-complete","healthy","upstream","hard","unknown"])assert.equal(workflow.split("name: AP2c v1 "+naam+"\n").length-1,1,"precies één markerstap "+naam);
+assert(workflow.includes('MONITOR_INIT_UITKOMST: ${{ steps.bewaakt_monitor_start.outcome }}'),"afronder moet de native uitkomst van de initiestap ontvangen");
+for(const naam of ["observation-complete","healthy","upstream","hard","unknown"])assert.equal(workflow.split("name: AP2c v2 "+naam+"\n").length-1,1,"precies één markerstap "+naam);
 assert(/name: Gate periodieke waarschuwingsrespons\n        if: always\(\)/.test(workflow),"ontbrekende afronderoutput moet fail-closed gate opleveren");
 
 assert.equal(sitemapContract.VERWACHTE_URLS.length,verwachtSitemapAantal,`huidig sitemapcontract moet exact ${verwachtSitemapAantal} canonieke URLs bevatten`);
