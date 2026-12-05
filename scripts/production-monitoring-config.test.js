@@ -127,6 +127,15 @@ assert(smoke.includes("/api/neerslag?lat=52.3508&lon=5.2647&land=NL"),"productio
 assert(smoke.includes("/api/waarschuwingen?lat=52.3508&lon=5.2647&land=NL"),"production-smoke mist waarschuwingen-API-contract");
 assert(smoke.includes("item.plaatsSpecifiek===true"),"waarschuwingencontract moet plaatsgebonden filtering bewaken");
 
+// AP-2c: behoud bestaande cadence/budget/guard en geen retry voor de classifier.
+assert(workflow.includes('cron: "17 * * * *"'),"AP-2c mag de uurplanning niet wijzigen");
+assert(workflow.includes('timeout-minutes: 22'),"AP-2c mag het jobbudget niet verhogen");
+assert(/haal\(ROOT\+"\/api\/waarschuwingen\?[^"\n]+",\{accept:"application\/json",retry:false,timeoutMs:10000\}\)/.test(smoke),"waarschuwingssensor moet de bestaande request zonder verborgen retry gebruiken");
+assert(workflow.indexOf('name: AP2c v1 upstream')<workflow.indexOf('name: Gate periodieke waarschuwingsrespons'),"D-marker moet vóór escalatiegate staan");
+for(const id of ["bewaakt_monitor_start","bewaakt_monitor_afronding"])assert(workflow.includes("id: "+id),"nieuwe Node-stap moet onder Open-Meteo-bewaker vallen: "+id);
+for(const naam of ["observation-complete","healthy","upstream","hard","unknown"])assert.equal(workflow.split("name: AP2c v1 "+naam+"\n").length-1,1,"precies één markerstap "+naam);
+assert(/name: Gate periodieke waarschuwingsrespons\n        if: always\(\)/.test(workflow),"ontbrekende afronderoutput moet fail-closed gate opleveren");
+
 assert.equal(sitemapContract.VERWACHTE_URLS.length,verwachtSitemapAantal,`huidig sitemapcontract moet exact ${verwachtSitemapAantal} canonieke URLs bevatten`);
 assert.equal(new Set(sitemapContract.VERWACHTE_URLS).size,sitemapContract.VERWACHTE_URLS.length,"verwacht sitemapcontract mag geen duplicaten bevatten");
 assert(sitemapContract.VERWACHTE_URLS.includes("https://watishetweer.nl/over/"),"verwacht sitemapcontract moet /over/ bevatten");

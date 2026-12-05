@@ -69,6 +69,9 @@ jobs:
           [[ "$main_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::De main-head kon niet worden bepaald."; exit 1; }
           [ "$INVOER_SHA" = "$main_sha" ] || { echo "::error::productie_sha $INVOER_SHA is niet de huidige main-head $main_sha."; exit 1; }
           echo "Verwachte productie-SHA: $INVOER_SHA (huidige main-head; de smokes eisen exact deze SHA live)"
+      - name: Initialiseer begrensde waarschuwingsmonitor
+        id: bewaakt_monitor_start
+        run: node scripts/waarschuwing-monitor.mjs start
       - name: Controleer exacte productie, routes, redirects en API-contracten
         id: bewaakt_01
         env:
@@ -80,6 +83,32 @@ jobs:
       - name: Controleer exact live sitemapcontract
         id: bewaakt_02
         run: node scripts/production-sitemap-contract.js
+      - name: Classificeer respons en controleer geplande historie
+        id: bewaakt_monitor_afronding
+        if: always()
+        run: node scripts/waarschuwing-monitor.mjs afronden
+      # Native attempt-1-stapmetadata is het register, vóór de finale rode gate.
+      # Geen Node in markerstappen: uitsluitend vaste namen en conclusies.
+      - name: AP2c v1 observation-complete
+        if: ${{ always() && steps.bewaakt_monitor_afronding.outputs.compleet == 'true' }}
+        run: ':'
+      - name: AP2c v1 healthy
+        if: ${{ always() && steps.bewaakt_monitor_afronding.outputs.uitkomst == 'healthy' }}
+        run: ':'
+      - name: AP2c v1 upstream
+        if: ${{ always() && steps.bewaakt_monitor_afronding.outputs.uitkomst == 'upstream' }}
+        run: ':'
+      - name: AP2c v1 hard
+        if: ${{ always() && steps.bewaakt_monitor_afronding.outputs.uitkomst == 'hard' }}
+        run: ':'
+      - name: AP2c v1 unknown
+        if: ${{ always() && steps.bewaakt_monitor_afronding.outputs.uitkomst == 'unknown' }}
+        run: ':'
+      - name: Gate periodieke waarschuwingsrespons
+        if: always()
+        env:
+          MONITOR_ROOD: ${{ steps.bewaakt_monitor_afronding.outputs.rood }}
+        run: '[ "$MONITOR_ROOD" = "false" ]'
       - name: Canarie geen live Open-Meteo
         # Bewijst met de sentinel canarie.open-meteo.invalid (nooit providerverkeer) dat de bewaker hier werkt.
         id: bewaakt_canarie
