@@ -49,26 +49,56 @@ function draai(indexen, p, rapport, bestandsnaam, stopBijFout) {
   return gefaald;
 }
 
-function nieuwRapport(rol, extra) {
-  return { familie: FAMILIE, rol, ...extra, node: process.version, platform: `${os.platform()}-${os.arch()}`, cpus: os.cpus().length, begin: new Date().toISOString(), commandos: [] };
+function nieuwRapport(rol, extra, manifest) {
+  return {
+    familie: FAMILIE,
+    rol,
+    ...extra,
+    manifestVersie: manifest.manifestVersie,
+    commandosSha256: manifest.commandosSha256,
+    node: process.version,
+    platform: `${os.platform()}-${os.arch()}`,
+    cpus: os.cpus().length,
+    begin: new Date().toISOString(),
+    commandos: []
+  };
+}
+
+function laadGevalideerdPlan() {
+  const manifestPad = process.env.CI_SHADOW_MANIFEST ? path.resolve(T.ROOT, process.env.CI_SHADOW_MANIFEST) : T.MANIFEST_BESTAND;
+  let manifest;
+  try {
+    manifest = T.leesTestplanManifest(manifestPad);
+  } catch (err) {
+    console.error(`✗ testplanmanifest onleesbaar: ${err.message}`);
+    process.exit(1);
+  }
+  const p = T.plan();
+  const problemen = T.verifieerPlanTegenManifest(p, manifest);
+  if (problemen.length) {
+    for (const x of problemen.slice(0, 40)) console.error(`✗ ${x}`);
+    process.exit(1);
+  }
+  return { p, manifest };
 }
 
 const [, , opdracht, a1, a2] = process.argv;
-const p = T.plan();
 
 if (opdracht === "bouw") {
+  const { p, manifest } = laadGevalideerdPlan();
   /* Net als `npm test` stoppen we bij de eerste mislukking: de latere stappen bouwen voort op de eerdere. */
-  const rapport = nieuwRapport("bouw", { van: 1 });
+  const rapport = nieuwRapport("bouw", { van: 1 }, manifest);
   const gefaald = draai(p.bouw, p, rapport, `${FAMILIE}-bouw.json`, true);
   process.exit(gefaald ? 1 : 0);
 } else if (opdracht === "shard") {
+  const { p, manifest } = laadGevalideerdPlan();
   const n = Number(a1), van = Number(a2);
   if (!(Number.isInteger(n) && Number.isInteger(van) && van === p.shards.length && n >= 1 && n <= van)) {
     console.error(`ongeldige shard ${a1}/${a2}; het plan kent ${p.shards.length} shards`);
     process.exit(2);
   }
   /* Een shard draait al zijn tests en rapporteert alle mislukkingen (meer diagnose); de job faalt als er één mislukt. */
-  const rapport = nieuwRapport("shard", { shard: n, van });
+  const rapport = nieuwRapport("shard", { shard: n, van }, manifest);
   const gefaald = draai(p.shards[n - 1].indexen, p, rapport, `${FAMILIE}-shard-${n}.json`, false);
   process.exit(gefaald ? 1 : 0);
 } else if (opdracht === "pak") {

@@ -1,17 +1,18 @@
-# Shadow-testketen (P3-4, PR B): dezelfde 285 testcommando's als `npm test`, maar de bouwfase één keer per testfamily en de 72 tests ná de laatste
-# artifact-mutatie verdeeld over vier shards op eigen runners. Dit is een AANVULLENDE, NIET-VERPLICHTE controle naast de bestaande jobs:
+# Shadow-testketen (P3-4 / P32-B): dezelfde 302 testcommando's als `npm test` (vastgelegd in scripts/ci/shadow-testplan-manifest.json),
+# met de bouwfase (227 commando's) één keer per testfamily en de 75 tests ná de laatste artifact-mutatie verdeeld over vier shards op eigen runners.
+# Dit is een AANVULLENDE, NIET-VERPLICHTE controle naast de bestaande jobs:
 # `test` (ci-interpretatie-v2.yml) en `checkpoint-npm-test` (checkpoint-eindronde.yml) blijven ongewijzigd en blijven de vereiste checks.
 # De jobnamen hier beginnen bewust met `shadow-`, zodat ze nooit met een vereiste check verward worden.
 #
 # Twee testfamilies, elk met een eigen bouwjob zodat de runner- en browseromgevingen behouden blijven:
 #   test        gewone ubuntu-latest met de systeem-Chrome (zoals de job `test`)
 #   checkpoint  Playwright-container met gekoppelde Chromium (zoals `checkpoint-npm-test`), incl. CLS-budget en staff-audit in Chromium en WebKit
-# Per testfamily draait elke test precies één keer; verifieer-dekking.js bewijst dat vooraf (plan) en achteraf (de rapporten van alle jobs).
+# Per testfamily draait elke test precies één keer; verifieer-dekking.js bewijst dat vooraf (plan tegen het manifest) en achteraf (de rapporten van alle jobs).
 # Performance-isolatie: iedere runner voert steeds één commando tegelijk uit, net als `npm test`; de tijdgevoelige CLS-budgetcontrole heeft een
 # eigen runner. De aggregatie is fail-closed: een job die niet `success` is (ook skipped of cancelled), een ontbrekend, onleesbaar, dubbel of
 # onafgerond resultaat of een niet precies één keer uitgevoerd commando maakt `shadow-aggregatie` rood.
 # Concurrency: een shadow-run tegelijk (de rest wacht). Model: bestaande keten piek 8 gelijktijdige jobs, met één shadow-run piek 16 (docs/gesharde-testketen.md); daarom draait
-# deze workflow in fase 1 alleen bij wijzigingen aan de shadow-bestanden en via workflow_dispatch, niet bij elke PR.
+# deze workflow in fase 1 alleen bij wijzigingen aan de shadow-bestanden of package.json en via workflow_dispatch, niet bij elke PR.
 name: Shadow testketen (niet verplicht)
 
 on:
@@ -19,6 +20,7 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - "package.json"
       - "scripts/ci/**"
       - ".github/workflows/test-shadow.yml"
       - "docs/gesharde-testketen.md"
@@ -65,7 +67,7 @@ jobs:
       - name: Eenheidstests van de shardlogica (fail-closed aggregatie, artifact, gevoelige gegevens)
         id: bewaakt_01
         run: node scripts/ci/testketen.test.js
-      - name: Dekkingsbewijs vooraf (285 commando's, precies één keer, volgorde)
+      - name: Dekkingsbewijs vooraf (manifestgestuurd: 302 commando's, identiteit, volgorde)
         id: bewaakt_02
         run: node scripts/ci/verifieer-dekking.js plan
 
@@ -488,7 +490,7 @@ jobs:
             exit "$code"
           fi
 
-  # Fail-closed aggregatie: draait altijd; alleen groen als ALLE jobs `success` zijn en alle 285 commando's per testfamily precies één keer zijn uitgevoerd.
+  # Fail-closed aggregatie: draait altijd; alleen groen als ALLE verwachte jobs `success` zijn en alle 302 commando's uit het manifest per testfamily precies één keer zijn uitgevoerd.
       - name: Canarie geen live Open-Meteo
         # Bewijst met de sentinel canarie.open-meteo.invalid (nooit providerverkeer) dat de bewaker hier werkt.
         id: bewaakt_canarie
