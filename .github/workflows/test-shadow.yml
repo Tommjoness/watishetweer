@@ -67,7 +67,7 @@ jobs:
       - name: Eenheidstests van de shardlogica (fail-closed aggregatie, artifact, gevoelige gegevens)
         id: bewaakt_01
         run: node scripts/ci/testketen.test.js
-      - name: Dekkingsbewijs vooraf (manifestgestuurd: 302 commando's, identiteit, volgorde)
+      - name: Dekkingsbewijs vooraf (manifestgestuurd, 302 commando's, identiteit, volgorde)
         id: bewaakt_02
         run: node scripts/ci/verifieer-dekking.js plan
 
