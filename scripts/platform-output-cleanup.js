@@ -31,6 +31,30 @@ const ROUTE_BOOTSTRAP=/^\s*window\.__WEATHERNOW_ROUTE_LOCATION__=Object\.freeze\
 const BEWAAR_COMMENTS=/NEERSLAGPRESENTATIE V2|CHECKPOINT 25 Q1|GEDEELDE URL PLAATSIDENTITEIT/;
 const HASHED_RUNTIME=/^(?:app|early|page)-[0-9a-f]{12}\.min\.js$|^bootstrap-[0-9a-f]{12}(?:\.min)?\.js$/;
 const BOOTSTRAP_RUNTIME=/^bootstrap-[0-9a-f]{12}\.min\.js$/;
+/* CleanCSS 5.3.3 gebruikt met rebase:false en sourceMap:false uitsluitend @import
+   voor schijf-/externe context; de tokenizer voegt commentaar tussen letters van
+   een at-rule samen, daarom dekt deze detectie ook tussenliggende CSS-commentaren. */
+const CSS_IMPORT_RE=/@(?:\/\*[\s\S]*?\*\/)*i(?:\/\*[\s\S]*?\*\/)*m(?:\/\*[\s\S]*?\*\/)*p(?:\/\*[\s\S]*?\*\/)*o(?:\/\*[\s\S]*?\*\/)*r(?:\/\*[\s\S]*?\*\/)*t/i;
+function heeftContextAfhankelijkeCss(css){
+  const tekst=String(css||"");
+  return tekst.includes("@")&&CSS_IMPORT_RE.test(tekst);
+}
+function valideerInvoerCache(invoerCache){
+  if(invoerCache===null||invoerCache===undefined)return null;
+  if(!(invoerCache instanceof Map))throw new TypeError("invoerCache moet een Map of null zijn.");
+  return invoerCache;
+}
+function maakCleanCssOpties(){
+  return {level:{1:{all:true},2:false},rebase:false};
+}
+function maakTerserOpties(){
+  return {
+    ecma:2020,
+    compress:{passes:2,defaults:true},
+    mangle:{toplevel:false},
+    format:{comments:new RegExp(BEWAAR_COMMENTS.source,BEWAAR_COMMENTS.flags),semicolons:true}
+  };
+}
 
 function htmlBestanden(dir){
   const uit=[];
@@ -75,11 +99,18 @@ function hardenRuntime(html){
   }
   return bron;
 }
-function cssMinify(html){
+function cssMinify(html,invoerCache=null){
+  const cache=valideerInvoerCache(invoerCache);
   let fout=null;
   const uit=String(html).replace(/<style([^>]*)>([\s\S]*?)<\/style>/gi,(vol,attrs,css)=>{
-    const resultaat=new CleanCSS({level:{1:{all:true},2:false},rebase:false}).minify(css);
+    const magCachen=Boolean(cache)&&!heeftContextAfhankelijkeCss(css);
+    if(magCachen&&cache.has(css)){
+      const geraakt=cache.get(css);
+      if(typeof geraakt==="string")return "<style"+attrs+">"+geraakt+"</style>";
+    }
+    const resultaat=new CleanCSS(maakCleanCssOpties()).minify(css);
     if(resultaat.errors&&resultaat.errors.length){fout=new Error("CSS-minificatie mislukt: "+resultaat.errors.join("; "));return vol;}
+    if(magCachen&&!fout)cache.set(css,resultaat.styles);
     return "<style"+attrs+">"+resultaat.styles+"</style>";
   });
   if(fout)throw fout;
@@ -117,18 +148,19 @@ function verzamelRuntime(html){
 function routePrelude(){
   return '(function(){const el=document.getElementById("weather-now-route");if(!el)return;try{window.__WEATHERNOW_ROUTE_LOCATION__=Object.freeze(JSON.parse(el.textContent||"null"));}catch(e){window.__WEATHERNOW_ROUTE_LOCATION__=null;}})();\n';
 }
-async function minifyRuntime(scripts,routeData){
+async function minifyRuntime(scripts,routeData,invoerCache=null){
+  const cache=valideerInvoerCache(invoerCache);
   const bron=(routeData?routePrelude():"")+scripts.join("\n;\n");
   if(!bron.trim())return null;
+  if(cache&&cache.has(bron)){
+    const geraakt=cache.get(bron);
+    if(typeof geraakt==="string"&&geraakt.length>0)return {bron,code:geraakt};
+  }
   new vm.Script(bron,{filename:"delivery-runtime-source.js"});
-  const resultaat=await minify(bron,{
-    ecma:2020,
-    compress:{passes:2,defaults:true},
-    mangle:{toplevel:false},
-    format:{comments:BEWAAR_COMMENTS,semicolons:true}
-  });
+  const resultaat=await minify(bron,maakTerserOpties());
   if(!resultaat||!resultaat.code)throw new Error("Terser leverde geen runtime op.");
   new vm.Script(resultaat.code,{filename:"delivery-runtime-min.js"});
+  if(cache)cache.set(bron,resultaat.code);
   return {bron,code:resultaat.code};
 }
 function hash12(v){return crypto.createHash("sha256").update(v).digest("hex").slice(0,12);}
@@ -168,10 +200,10 @@ function voegBundleToe(html,naam){
   if((bron.split("</body>").length-1)!==1)throw new Error("body-einde ontbreekt of is dubbel bij delivery.");
   return bron.replace("</body>",'<script src="/'+naam+'" defer></script>\n</body>');
 }
-async function vervangVroegeScripts(html,earlyScripts,cache){
+async function vervangVroegeScripts(html,earlyScripts,cache,invoerCache=null){
   let bron=String(html);
   for(const vroeg of earlyScripts||[]){
-    const runtime=await minifyRuntime([vroeg.body],null);
+    const runtime=await minifyRuntime([vroeg.body],null,invoerCache);
     if(!runtime)throw new Error("Lege vroege runtime kan pre-paintvolgorde niet bewaren.");
     let naam=cache.get(runtime.code);
     if(!naam){
@@ -225,21 +257,21 @@ async function optimaliseerPublic(publicDir=PUBLIC){
   verwijderOudeBundles(new Set([bootstrapBundle]));
   const bestanden=htmlBestanden(PUBLIC).sort();
   if(!bestanden.includes(path.join(PUBLIC,"index.html")))throw new Error("public/index.html ontbreekt voor delivery-optimalisatie.");
-  const bundleCache=new Map();const earlyCache=new Map();let rootBundle=null,rootBron=null;
+  const bundleCache=new Map();const earlyCache=new Map();const runtimeInvoerCache=new Map();const cssInvoerCache=new Map();let rootBundle=null,rootBron=null;
   const appBundles=new Set(),pageBundles=new Set();
   for(const bestand of bestanden){
     /* Pressure-retirement hoort bewust hier: dit is de laatste deliverymutator,
        ná alle historische UI/runtimelagen en vóór bundling/minificatie. */
     let html=retirePressure(fs.readFileSync(bestand,"utf8"));
-    if(!/<script/i.test(html)){fs.writeFileSync(bestand,cssMinify(migreerCspNaarHeader(html)),"utf8");continue;}
+    if(!/<script/i.test(html)){fs.writeFileSync(bestand,cssMinify(migreerCspNaarHeader(html),cssInvoerCache),"utf8");continue;}
     html=hardenRuntime(html);
     const verzameld=verzamelRuntime(html);
-    let geleverd=await vervangVroegeScripts(verzameld.html,verzameld.earlyScripts,earlyCache);
+    let geleverd=await vervangVroegeScripts(verzameld.html,verzameld.earlyScripts,earlyCache,runtimeInvoerCache);
     if(!verzameld.scripts.length){
-      fs.writeFileSync(bestand,cssMinify(migreerCspNaarHeader(geleverd)),"utf8");
+      fs.writeFileSync(bestand,cssMinify(migreerCspNaarHeader(geleverd),cssInvoerCache),"utf8");
       continue;
     }
-    const runtime=await minifyRuntime(verzameld.scripts,verzameld.routeData);
+    const runtime=await minifyRuntime(verzameld.scripts,verzameld.routeData,runtimeInvoerCache);
     const weatherApp=isWeatherAppBestand(bestand);
     if(bestand===path.join(PUBLIC,"index.html")){rootBron=runtime.bron;fs.writeFileSync(BRON_SNAPSHOT,rootBron,"utf8");}
     const prefix=weatherApp?"app":"page";
@@ -253,7 +285,7 @@ async function optimaliseerPublic(publicDir=PUBLIC){
     if(weatherApp)appBundles.add(naam);else pageBundles.add(naam);
     if(bestand===path.join(PUBLIC,"index.html"))rootBundle=naam;
     let uit=voegBundleToe(geleverd,naam);
-    uit=cssMinify(uit);
+    uit=cssMinify(uit,cssInvoerCache);
     fs.writeFileSync(bestand,uit,"utf8");
   }
   if(!rootBundle||!rootBron)throw new Error("Homepage-runtime is niet verpakt.");
