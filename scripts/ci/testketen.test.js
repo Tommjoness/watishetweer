@@ -29,7 +29,9 @@ const VERWACHT_LAATSTE_MUTATOR_CMD = "node scripts/apply-tekstgrootte-desktop-g2
 const manifest = T.leesTestplanManifest();
 gelijk(T.valideerTestplanManifest(manifest), [], "shadow-testplan-manifest.json is intern geldig");
 gelijk(manifest.schemaVersie, 1, "manifest schemaVersie is 1");
-gelijk(manifest.manifestVersie, "p32-b-v1", "manifest manifestVersie is p32-b-v1");
+gelijk(manifest.manifestVersie, "p32-c-v2", "manifest manifestVersie is p32-c-v2 (C.4-2: zes shards)");
+gelijk(manifest.aantalShards, 6, "manifest aantalShards is 6");
+gelijk(T.AANTAL_SHARDS, 6, "testketen.js AANTAL_SHARDS is 6");
 gelijk(manifest.verwachtTotaal, VERWACHT_TOTAAL, "manifest verwacht exact 302 top-level commando's");
 gelijk(manifest.commandos.length, VERWACHT_TOTAAL, "manifest.commandos bevat exact 302 commando's");
 gelijk(manifest.verwachtBouwAantal, VERWACHT_BOUW, "manifest verwacht exact 227 bouwcommando's");
@@ -54,7 +56,7 @@ gelijk(p.shardbaar.length, VERWACHT_SHARDBAAR, "shardfase telt 75 commando's");
 ok(p.shardbaar.every(i => !T.isMutator(p.alle[i])), "geen muterend commando in de shards");
 ok(T.isMutator(p.alle[p.laatsteMutator]), "het laatste muterende commando is een mutator");
 gelijk(p.alle[p.laatsteMutator], VERWACHT_LAATSTE_MUTATOR_CMD, "laatste mutator is apply-tekstgrootte-desktop-g2d-20261125.js");
-gelijk(p.shards.length, 4, "vier shards");
+gelijk(p.shards.length, 6, "zes shards");
 ok(p.shards.every(s => s.indexen.length > 0), "geen lege shard");
 gelijk(p.bouw.length + p.shardbaar.length, VERWACHT_TOTAAL, "bouw en shardbaar tellen op tot 302");
 ok(p.alle.slice(0, p.laatsteMutator + 1).some(c => /run-prelaunch-isolated/.test(c)), "run-prelaunch-isolated (herstelt public/ tijdelijk) zit in de bouwfase");
@@ -156,11 +158,11 @@ const planUitLijst = lijst => T.plan({ test: lijst.join(" && ") });
 
 /* ---------- Verdeling: deterministisch, gebalanceerd, elk commando één keer ---------- */
 const duren = T.leesDuren();
-const v1 = T.verdeel(p.shardbaar, p.alle, 4, duren), v2 = T.verdeel(p.shardbaar, p.alle, 4, duren);
+const v1 = T.verdeel(p.shardbaar, p.alle, T.AANTAL_SHARDS, duren), v2 = T.verdeel(p.shardbaar, p.alle, T.AANTAL_SHARDS, duren);
 gelijk(v1, v2, "de verdeling is deterministisch");
 const gewichten = v1.map(s => s.gewicht), zwaarste = Math.max(...Object.values(duren));
 ok(Math.max(...gewichten) - Math.min(...gewichten) <= zwaarste, `shards zijn gebalanceerd (verschil ${Math.max(...gewichten) - Math.min(...gewichten)} s <= zwaarste test ${zwaarste} s)`);
-const onbekend = T.verdeel(p.shardbaar, p.alle, 4, {});
+const onbekend = T.verdeel(p.shardbaar, p.alle, T.AANTAL_SHARDS, {});
 ok(onbekend.every(s => s.indexen.length > 0) && onbekend.flatMap(s => s.indexen).length === VERWACHT_SHARDBAAR, "zonder duren worden alle 75 commando's toch verdeeld");
 
 /* ---------- Fail-closed beoordeling van uitvoerrapporten ---------- */
@@ -168,7 +170,7 @@ const rapport = (familie, rol, shard, indexen, wijzig = {}) => ({
   familie,
   rol,
   shard,
-  van: rol === "bouw" ? 1 : 4,
+  van: rol === "bouw" ? 1 : T.AANTAL_SHARDS,
   manifestVersie: manifest.manifestVersie,
   commandosSha256: manifest.commandosSha256,
   klaar: true,
@@ -204,11 +206,11 @@ const mutaties = {
   "corrupt commandorecord (null)": r => r.map((x, i) => (i === 2 ? { ...x, commandos: [null, ...x.commandos.slice(1)] } : x)),
   "afwijkende manifestVersie in rapport": r => r.map((x, i) => (i === 1 ? { ...x, manifestVersie: "oud-v0" } : x)),
   "afwijkende commandosSha256 in rapport": r => r.map((x, i) => (i === 1 ? { ...x, commandosSha256: "f".repeat(64) } : x)),
-  "extra shard 5": r => [...r, rapport("test", "shard", 5, [])],
+  "extra shard voorbij het aantal shards": r => [...r, rapport("test", "shard", T.AANTAL_SHARDS + 1, [])],
   "rapport van andere familie": r => [...r, rapport("checkpoint", "shard", 1, p.shards[0].indexen)],
   "onleesbaar rapport": r => [...r, null],
   "rapport zonder commandolijst": r => r.map((x, i) => (i === 2 ? { ...x, commandos: undefined } : x)),
-  "shard voor een ander aantal shards": r => r.map((x, i) => (i === 2 ? { ...x, van: 5 } : x)),
+  "shard voor een ander aantal shards": r => r.map((x, i) => (i === 2 ? { ...x, van: 4 } : x)),
   "alles leeg": () => []
 };
 for (const [naam, f] of Object.entries(mutaties)) {
@@ -299,7 +301,7 @@ try {
   /* Negatieve run-fase-proef met ongeldig manifest (faalt fail-closed vóór uitvoering) */
   const kapotManifest = path.join(map, "kapot-manifest.json");
   fs.writeFileSync(kapotManifest, "{kapot");
-  const rfFail = spawnSync("node", [path.join(__dirname, "run-fase.js"), "shard", "1", "4"], {
+  const rfFail = spawnSync("node", [path.join(__dirname, "run-fase.js"), "shard", "1", String(T.AANTAL_SHARDS)], {
     encoding: "utf8",
     env: { ...process.env, CI_SHADOW_MANIFEST: kapotManifest }
   });
