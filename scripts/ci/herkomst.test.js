@@ -702,7 +702,7 @@ if (spawnSync("jq", ["--version"]).status !== 0) {
   for (const fam of T.FAMILIES) {
     const sj = jobs[`shadow-${fam}-shards`], bj = jobs[`shadow-${fam}-bouw`];
     ok(sj.includes(`        shard: ${reeks}\n`), `${fam}: matrix ${reeks}`);
-    ok(/\n      max-parallel: 2\n/.test(sj), `${fam}: max-parallel: 2 behouden`);
+    ok(/\n    strategy:\n      fail-fast: false\n      matrix:\n/.test(sj) && !/max-parallel/i.test(sj), `${fam}: geen max-parallel in de shardmatrix (C.4-3-proef, D100/D102)`);
     ok(sj.includes(`run: node scripts/ci/run-fase.js shard \${{ matrix.shard }} ${K}\n`) && sj.includes(`Shard \${{ matrix.shard }} van ${K}\n`), `${fam}: shardstap voor ${K} shards`);
     const pak = /\n      - name: Artifact vastleggen[^\n]*\n        id: (bewaakt_\d+)\n        run: node scripts\/ci\/run-fase\.js pak\n/.exec(bj);
     ok(pak, `${fam}: pak-stap met id gevonden`);
@@ -739,7 +739,7 @@ if (spawnSync("jq", ["--version"]).status !== 0) {
   ok(/      - name: Herkomst, selectie per slot[^\n]*\n        env:\n          CI_RUNNER_NAAM: \$\{\{ runner\.name \}\}\n          CI_CHECK_RUN_ID: \$\{\{ job\.check_run_id \}\}\n        run: \|\n/.test(ag), "F05 aggregatie: eigen runnernaam en check_run_id in de beoordelingsstap");
   ok((wf.match(/CI_CHECK_RUN_ID: \$\{\{ job\.check_run_id \}\}/g) || []).length === 6, "F03: check_run_id in alle zes rapporterende of beoordelende stappen");
   ok(/\n    if: always\(\)\n/.test(ag), "aggregatie draait altijd");
-  ok((wf.match(/^ +max-parallel: 2$/gm) || []).length === 2 && !/^ +max-parallel: (?!2$)/m.test(wf), "precies twee max-parallel-sleutels, beide 2");
+  ok(!/max-parallel/i.test(wf), "geen enkele max-parallel in de workflow, ook niet in commentaar (C.4-3-proef, D100/D102)");
   ok(!/retention-days: 1\n/.test(wf), "geen artifact met bewaartermijn 1 dag");
 }
 
