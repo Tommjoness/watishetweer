@@ -552,7 +552,18 @@ groen(maakWereld({ A: 3, uitv: { "checkpoint-shard-2": [{ a: 3, c: "success" }] 
     ok(spawnSync("node", [path.join(__dirname, "verifieer-dekking.js"), "herkomst"], { encoding: "utf8" }).status === 2, "CLI herkomst: zonder map exit 2");
 
     /* run-fase binding en extra-rapport */
-    const rf = (args, env) => spawnSync("node", [path.join(__dirname, "run-fase.js"), ...args], { encoding: "utf8", env: { PATH: process.env.PATH, ...env } });
+    /* H8 (C160/D92): deze kindprocessen draaien met een gesimuleerde CI-identiteit (GITHUB_RUN_ID 900 of leeg, een
+       lege of afwijkende poging en job). In een bewaakte CI-stap vult de Open-Meteo-bewaker hun NODE_OPTIONS aan; zonder
+       eigen log schreven zij hun activeringsregels met die nepidentiteit in het echte bewakerlog van de job, en de
+       afsluitende controle wijst zulke regels terecht af. Daarom krijgen zij, zoals in geen-live-openmeteo.test.js, een
+       eigen bewakerlog. De bewaker blijft in deze kinderen actief; dat log wordt na afloop fail-closed gecontroleerd. */
+    const rfLog = path.join(map, "rf-bewakerlog.jsonl");
+    let rfAantal = 0;
+    /* C162/D94: per gestart rf-kind de werkelijke pid (spawnSync) en de doorgegeven synthetische omgeving, voor de
+       binding van iedere activering aan precies dat kind. */
+    const rfKinderen = [];
+    const rfStart = Date.now();
+    const rf = (args, env) => { rfAantal++; const r = spawnSync("node", [path.join(__dirname, "run-fase.js"), ...args], { encoding: "utf8", env: { PATH: process.env.PATH, ...env, GEEN_LIVE_OPENMETEO_LOG: rfLog } }); rfKinderen.push({ pid: r.pid, env }); return r; };
     const benv = { CI_FAMILIE: "checkpoint", GITHUB_RUN_ATTEMPT: "1", CI_PRODUCENT_POGING: "1", CI_ARTIFACT_NAAM: "artifact-checkpoint-a1", CI_VERWACHTE_BOOMHASH: BOOM.checkpoint };
     gelijk(rf(["binding"], benv).status, 0, "run-fase binding: geldig is exit 0");
     gelijk(rf(["binding"], { ...benv, CI_ARTIFACT_NAAM: "" }).status, 1, "run-fase binding: lege needs-output is exit 1 (geen download)");
@@ -582,6 +593,34 @@ groen(maakWereld({ A: 3, uitv: { "checkpoint-shard-2": [{ a: 3, c: "success" }] 
     for (const u of ["failure", "skipped", "cancelled", ""]) {
       const r = rf(["extra-rapport"], { ...xenv, CI_EXTRA_UITKOMST_2: u });
       ok(r.status === 1 && H.beoordeelExtra(JSON.parse(fs.readFileSync(path.join(res, "checkpoint-extra.json"), "utf8")), manifest).length > 0, `extra-rapport: uitkomst ${JSON.stringify(u)} is rood`);
+    }
+    /* H8: eigen bewakerlog van de rf-kinderen. Nooit een geblokkeerde poging (zelfde definitie als
+       geen-live-openmeteo-log.cjs: geen activering, informatie, canarie of canarieresultaat). Draait deze test onder de
+       bewaker, dan is ieder rf-kind aantoonbaar door de bewaker van deze job (zelfde nonce) bewaakt. */
+    const rfRegels = fs.existsSync(rfLog) ? fs.readFileSync(rfLog, "utf8").split("\n").filter(r => r.trim()).map(r => JSON.parse(r)) : [];
+    gelijk(rfRegels.filter(j => j.kanaal !== "actief" && !j.info && !j.canarie && j.kanaal !== "canarie-resultaat").length, 0, "H8: geen geblokkeerde Open-Meteo-poging in de rf-kinderen");
+    if (/geen-live-openmeteo\.cjs/.test(process.env.NODE_OPTIONS || "")) {
+      const rfActief = rfRegels.filter(j => j.kanaal === "actief" && /run-fase\.js$/.test(String(j.script)));
+      gelijk(rfActief.length, rfAantal, `H8: bewaker actief in alle ${rfAantal} rf-kinderen (eigen log)`);
+      ok(rfActief.every(j => j.nonce === (process.env.GEEN_LIVE_OPENMETEO_NONCE || "")), "H8: rf-kinderen bewaakt met het nonce van deze job");
+      /* C162/D94 (G1–G3). Ieder rf-kind schrijft bij het starten precies één activeringsregel en spawnSync wacht tot het
+         kind klaar is; regel i hoort dus bij kind i. Het rf-log moet precies die regels bevatten, in startvolgorde, elk
+         gebonden aan de werkelijke pid van het gestarte kind en aan deze test als ouder (G1), met alle verplichte velden
+         en de synthetische identiteit die aan dat kind is meegegeven (G2), en met de versie en SHA-256 van de bewaker
+         die hier geladen is (G3). Geen bescherming tegen vervalsing binnen dezelfde job (restpunten R2/R3). */
+      const bewakerPad = path.join(__dirname, "geen-live-openmeteo.cjs");
+      const bewakerHash = crypto.createHash("sha256").update(fs.readFileSync(bewakerPad)).digest("hex");
+      const bewakerVersie = require.cache[bewakerPad] ? require.cache[bewakerPad].exports.VERSIE : undefined;
+      const rfEind = Date.now();
+      ok(rfKinderen.length === rfAantal && rfKinderen.every(k => Number.isInteger(k.pid) && k.pid > 0), "H8 (C162 G1): ieder rf-kind is werkelijk gestart (pid)");
+      const rfVerwacht = rfKinderen.map(k => ({ kanaal: "actief", versie: bewakerVersie, sha256: bewakerHash, nonce: process.env.GEEN_LIVE_OPENMETEO_NONCE || "",
+        pid: k.pid, ppid: process.pid, script: path.join(__dirname, "run-fase.js"), tijdGeldig: true,
+        stap: k.env.GITHUB_ACTION || "", job: k.env.GITHUB_JOB || "", run: k.env.GITHUB_RUN_ID || "", poging: k.env.GITHUB_RUN_ATTEMPT || "" }));
+      const rfGezien = rfRegels.map(j => ({ kanaal: j.kanaal, versie: j.versie, sha256: j.sha256, nonce: j.nonce, pid: j.pid, ppid: j.ppid,
+        script: typeof j.script === "string" && j.script ? path.resolve(j.script) : j.script,
+        tijdGeldig: typeof j.tijd === "string" && Date.parse(j.tijd) >= rfStart - 2000 && Date.parse(j.tijd) <= rfEind + 2000,
+        stap: j.stap, job: j.job, run: j.run, poging: j.poging }));
+      gelijk(rfGezien, rfVerwacht, `H8 (C162 G1–G3): rf-log bevat precies één volledige activering per gestart rf-kind (${rfAantal}), in startvolgorde, met pid, ouder, identiteit, versie en bewakerhash`);
     }
   } finally { fs.rmSync(map, { recursive: true, force: true }); }
 }
