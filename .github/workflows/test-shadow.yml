@@ -16,10 +16,16 @@
 # artifactbinding. Bouwartifacts en resultaten heten per poging (…-a<run_attempt>); shards en extra downloaden uitsluitend het artifact uit de
 # job-outputs van hun bouwjob en eisen dezelfde boomhash. De aggregatie leest via de GitHub-API (alleen lezen) alle jobrecords en artifacts van
 # de eigen run en accepteert per slot alleen het rapport van de werkelijk laatst uitgevoerde job (artifact-ID en digest), zonder terugval naar
-# een oudere poging. Verdrongen pogingen blijven zichtbaar in provenance.json en de stapsamenvatting. Praktijkbewijs van reruns (H8) is nog open.
-# Concurrency: een shadow-run tegelijk (de rest wacht). Historisch startten per familie hooguit 2 shards tegelijk (C122); voor de ene C.4-3-proef
-# (D100/D102) is die parallelgrens uit beide shardmatrices verwijderd, zonder algemene vrijgave. Zie docs/gesharde-testketen.md; daarom draait
-# deze workflow in fase 1 alleen bij wijzigingen aan de shadow-bestanden of package.json en via workflow_dispatch, niet bij elke PR.
+# een oudere poging. Verdrongen pogingen blijven zichtbaar in provenance.json en de stapsamenvatting. Praktijkbewijs van reruns (H8) is geleverd
+# (D99, mixed-attempt op de kandidaat); de oorspronkelijke H8-poging 1 blijft FAIL.
+# Concurrency (K3, C.4-4): een eigen groep per PR (bij workflow_dispatch de ref). Een nieuwe head van dezelfde PR annuleert de lopende of
+# wachtende shadow-run van die PR. Bij workflow_dispatch wordt een lopende run niet geannuleerd, maar een nog wachtende run wordt door een
+# nieuwere run op dezelfde ref vervangen. Na een annulering zijn start en conclusie van shadow-aggregatie (if: always()) niet gegarandeerd;
+# een geannuleerde run telt nooit als uitkomst. Andere PR's blokkeren of annuleren elkaar niet.
+# Historisch startten per familie hooguit 2 shards tegelijk (C122). Voor de C.4-3-proeven (D100/D102; twee metingen afgerond, D104/D107) is die
+# parallelgrens uit beide shardmatrices verwijderd; onbegrensde k6 is daarnaast tijdelijk toegestaan uitsluitend voor de C.4-4-proeven (D114),
+# zonder algemene vrijgave. Zie docs/gesharde-testketen.md. Deze workflow draait
+# in fase 1 alleen bij wijzigingen aan de shadow-bestanden of package.json en via workflow_dispatch, niet bij elke PR.
 name: Shadow testketen (niet verplicht)
 
 on:
@@ -36,8 +42,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: shadow-testketen
-  cancel-in-progress: false
+  group: shadow-testketen-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   shadow-plan:
@@ -561,7 +567,7 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  # Fail-closed aggregatie: draait altijd; alleen groen als ALLE verwachte jobs `success` zijn en alle 302 commando's uit het manifest per testfamily precies één keer zijn uitgevoerd.
+  # Fail-closed aggregatie: draait altijd (na een annulering niet gegarandeerd); alleen groen als ALLE verwachte jobs `success` zijn en alle 302 commando's uit het manifest per testfamily precies één keer zijn uitgevoerd.
       - name: Canarie geen live Open-Meteo
         # Bewijst met de sentinel canarie.open-meteo.invalid (nooit providerverkeer) dat de bewaker hier werkt.
         id: bewaakt_canarie
