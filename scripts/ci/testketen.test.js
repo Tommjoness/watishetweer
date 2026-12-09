@@ -240,6 +240,12 @@ for (const slecht of ["failure", "cancelled", "skipped", "", null, undefined]) {
   ok(/^\s*-\s*"scripts\/ci\/\*\*"\s*$/m.test(wf), "test-shadow.yml behoudt scripts/ci/**-trigger");
   ok(/^\s*-\s*"\.github\/workflows\/test-shadow\.yml"\s*$/m.test(wf), "test-shadow.yml behoudt eigen workflow-trigger");
   ok(/^\s*-\s*"docs\/gesharde-testketen\.md"\s*$/m.test(wf), "test-shadow.yml behoudt document-trigger");
+  /* K3 (C.4-4): concurrencygroep per PR, ref-terugval bij workflow_dispatch, annuleren uitsluitend bij pull_request. */
+  const conc = /\nconcurrency:\n  group: ([^\n]*)\n  cancel-in-progress: ([^\n]*)\n(?! )/.exec(wf);
+  ok(conc && (wf.match(/^concurrency:/gm) || []).length === 1 && !/^    concurrency:/m.test(wf), "K3: precies één concurrencyblok, op workflowniveau");
+  ok(conc && conc[1] === "shadow-testketen-${{ github.event.pull_request.number || github.ref }}", "K3: groep per PR met ref-terugval bij dispatch");
+  ok(conc && conc[2] === "${{ github.event_name == 'pull_request' }}", "K3: cancel-in-progress alleen bij pull_request");
+  ok(!/^\s*group: shadow-testketen\s*$/m.test(wf), "K3: geen globale shadow-groep meer");
   const agg = wf.slice(wf.indexOf("  shadow-aggregatie:"));
   for (const jobNaam of T.VERWACHTE_SHADOW_JOBS) {
     ok(new RegExp(`^\\s*-\\s*${jobNaam}\\s*$`, "m").test(agg), `shadow-aggregatie needs bevat ${jobNaam}`);
