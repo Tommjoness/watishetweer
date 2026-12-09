@@ -11,6 +11,9 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # Geslaagde test-jobs (laatste 100 runs t/m 7 december 2026, n=71): mediaan 62,4 en maximaal 70,7 minuten. 95 = maximum + max(15 min, 30%),
+    # naar boven afgerond op 5 minuten (C163/D95). Een time-out annuleert de job (conclusie cancelled); de verplichte check `test` wordt dan niet groen.
+    timeout-minutes: 95
     env:
       # Bewaker tegen live Open-Meteo in iedere Node-opdracht van deze job. Niet via $GITHUB_ENV: GitHub weigert
       # NODE_OPTIONS daar. Stappen met een eigen NODE_OPTIONS zetten de bewaker zelf vooraan.
