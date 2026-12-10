@@ -1,3 +1,16 @@
+# Verplichte testfamilie `test` (P32-C D1): dezelfde 302 testcommando's als `npm test` (vastgelegd in scripts/ci/shadow-testplan-manifest.json),
+# met de bouwfase (227 commando's) één keer in `test-bouw` en de 75 tests ná de laatste artifact-mutatie verdeeld over zes shards op eigen runners
+# (manifest p32-c-v2; verdeling op maximumgewichten in scripts/ci/test-duren.json). Vervangt de vroegere seriële job `test` (npm ci, e2e-isolatie,
+# npm test, canarie, controle); alle stappen daarvan zitten hierin: de e2e-isolatieproef in test-bouw, de 302 commando's in test-bouw en test-shard,
+# en de bewaker, canarie en controle in iedere job. De aggregatiejob heet `test` en is de vereiste check; checkpoint en quality zijn ongewijzigd.
+# Herkomst en herhalingen (H1–H6): elk rapport draagt run, poging, job, runner, GITHUB_SHA, head/base, checkout, tree en de artifactbinding.
+# Bouwartifacts en resultaten heten per poging (…-a<run_attempt>); shards downloaden uitsluitend het artifact uit de job-outputs van test-bouw
+# en eisen dezelfde boomhash. `test` leest via de GitHub-API (alleen lezen) alle jobrecords en artifacts van de eigen run en accepteert per slot
+# alleen het rapport van de werkelijk laatst uitgevoerde job (artifact-ID en digest), zonder terugval naar een oudere poging.
+# Geen paths-filter: de workflow draait op iedere pull request naar main, zodat de vereiste check altijd wordt aangeboden.
+# Concurrency (K3, C.4-4): een eigen groep per PR. Een nieuwe head van dezelfde PR annuleert de lopende run van die PR; een geannuleerde run hoort
+# bij een verouderde head en telt nooit als uitkomst. Andere PR's blokkeren of annuleren elkaar niet. De groepsnaam verschilt van die van de
+# Shadow-workflow (concurrencygroepen gelden repo-breed). Per familie hooguit 2 shards tegelijk (C122).
 name: Test WeatherNow
 
 on:
@@ -8,13 +21,79 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: testketen-test-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  test:
+  test-plan:
+    name: test-plan
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
       # Bewaker tegen live Open-Meteo in iedere Node-opdracht van deze job. Niet via $GITHUB_ENV: GitHub weigert
       # NODE_OPTIONS daar. Stappen met een eigen NODE_OPTIONS zetten de bewaker zelf vooraan.
       NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        env:
+          # Het bewakerbestand bestaat vóór de checkout nog niet.
+          NODE_OPTIONS: ""
+      - name: Bewaker tegen live Open-Meteo
+        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). NODE_OPTIONS in de env van de job laadt
+        # scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht (activeringsbewijs, blokkeren, vastleggen). Deze stap
+        # zet het logpad en een nonce per job en legt nonce, starttijd en de SHA-256 van de bewaker vast als step outputs;
+        # de afsluitende controle eist precies die waarden (fail-closed). Zie docs/open-meteo-monitoring.md.
+        id: bewaker_start
+        shell: bash
+        run: |
+          set -euo pipefail
+          nonce="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          start="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          sha="$(sha256sum scripts/ci/geen-live-openmeteo.cjs | cut -d' ' -f1)"
+          { echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl"; echo "GEEN_LIVE_OPENMETEO_NONCE=$nonce"; } >> "$GITHUB_ENV"
+          { echo "nonce=$nonce"; echo "start=$start"; echo "sha256=$sha"; echo "log=$RUNNER_TEMP/geen-live-openmeteo.jsonl"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Eenheidstests van de shardlogica (fail-closed aggregatie, artifact, gevoelige gegevens)
+        id: bewaakt_01
+        run: node scripts/ci/testketen.test.js
+      - name: Dekkingsbewijs vooraf (manifestgestuurd, 302 commando's, identiteit, volgorde)
+        id: bewaakt_02
+        run: node scripts/ci/verifieer-dekking.js plan
+      - name: Eenheidstests herkomst en rerunselectie (H7, fail-closed fixtures)
+        id: bewaakt_03
+        run: node scripts/ci/herkomst.test.js
+      - name: Canarie geen live Open-Meteo
+        # Bewijst met de sentinel canarie.open-meteo.invalid (nooit providerverkeer) dat de bewaker hier werkt.
+        id: bewaakt_canarie
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/geen-live-openmeteo-canarie.cjs
+      - name: Controle geen live Open-Meteo
+        if: always()
+        env:
+          GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_NONCE: ${{ steps.bewaker_start.outputs.nonce }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_START: ${{ steps.bewaker_start.outputs.start }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_SHA256: ${{ steps.bewaker_start.outputs.sha256 }}
+        run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js "${{ steps.bewaker_start.outputs.log }}"
+  test-bouw:
+    name: test-bouw
+    needs: test-plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      # H2: het artifact van precies deze uitvoering (naam per poging, boomhash, poging); de shards binden hieraan.
+      artifactNaam: ${{ steps.bewaakt_03.outputs.artifactNaam }}
+      boomhash: ${{ steps.bewaakt_03.outputs.boomhash }}
+      poging: ${{ steps.bewaakt_03.outputs.poging }}
+    env:
+      # Bewaker tegen live Open-Meteo in iedere Node-opdracht van deze job. Niet via $GITHUB_ENV: GitHub weigert
+      # NODE_OPTIONS daar. Stappen met een eigen NODE_OPTIONS zetten de bewaker zelf vooraan.
+      NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
+      CI_FAMILIE: test
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         env:
@@ -53,13 +132,37 @@ jobs:
             "GEEN_LIVE_OPENMETEO_LOG=$GEEN_LIVE_OPENMETEO_LOG" "GEEN_LIVE_OPENMETEO_NONCE=$GEEN_LIVE_OPENMETEO_NONCE" \
             "GITHUB_ACTION=$GITHUB_ACTION" "GITHUB_JOB=$GITHUB_JOB" "GITHUB_RUN_ID=$GITHUB_RUN_ID" "GITHUB_RUN_ATTEMPT=$GITHUB_RUN_ATTEMPT" \
             unshare --net -- sh -c "ip link set lo up && exec setpriv --reuid=$uid --regid=$gid --init-groups -- node scripts/ci/geen-live-openmeteo-e2e.js"
-      # Eén keer volledig testen en bouwen. Hier stond na `npm test` nog `npm run build`; die herbouw (ca. 10,5 minuten op de Ubuntu-runner:
-      # prebuild-tests, artifact:base, test:built en de 73 stappen van het postbuild-script) herhaalde stappen die `npm test` zelf al uitvoert
-      # (`npm test` begint met `npm run build`-onderdelen en voert dezelfde postbuild-stappen uit; gecontroleerd: alle 193 commando's van
-      # `npm run build` staan, even vaak, in `npm test`). Kwaliteitsgates zijn daarmee niet verminderd: de build wordt nog in `npm test` gedaan en
-      # onafhankelijk opnieuw in checkpoint-browsers (schone checkout), de preview-, cwv-, quality- en taalbewaker-jobs.
-      - run: npm test
+      - name: Bouwfase (commando 0 t/m het laatste muterende commando van npm test, oorspronkelijke volgorde)
         id: bewaakt_02
+        env:
+          CI_RUNNER_NAAM: ${{ runner.name }}
+          CI_CHECK_RUN_ID: ${{ job.check_run_id }}
+        run: node scripts/ci/run-fase.js bouw
+      - name: Artifact vastleggen (manifest, scan op gevoelige gegevens)
+        id: bewaakt_03
+        run: node scripts/ci/run-fase.js pak
+      - name: Geen schrijfacties buiten de verwachte plekken (gevolgde bestanden ongewijzigd, geen nieuwe bestanden)
+        id: bewaakt_04
+        run: node scripts/ci/run-fase.js schoon
+      - name: Resultaat van de bouwfase bewaren
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: resultaat-test-bouw-a${{ github.run_attempt }}
+          path: ci-resultaat/test-bouw.json
+          if-no-files-found: error
+          retention-days: 3
+      - name: Artifact publiceren voor de shards
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ${{ steps.bewaakt_03.outputs.artifactNaam }}
+          path: |
+            public
+            .weather-runtime-source.tmp
+            ci-resultaat/artifact-manifest.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
       - name: Canarie geen live Open-Meteo
         # Bewijst met de sentinel canarie.open-meteo.invalid (nooit providerverkeer) dat de bewaker hier werkt.
         id: bewaakt_canarie
@@ -73,3 +176,137 @@ jobs:
           GEEN_LIVE_OPENMETEO_VERWACHT_START: ${{ steps.bewaker_start.outputs.start }}
           GEEN_LIVE_OPENMETEO_VERWACHT_SHA256: ${{ steps.bewaker_start.outputs.sha256 }}
         run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js "${{ steps.bewaker_start.outputs.log }}"
+
+  test-shards:
+    name: test-shard
+    needs: test-bouw
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      # C122: hooguit 2 shards tegelijk per familie (geen algemene opheffing van de grens; D113/D114).
+      max-parallel: 2
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    env:
+      # Bewaker tegen live Open-Meteo in iedere Node-opdracht van deze job. Niet via $GITHUB_ENV: GitHub weigert
+      # NODE_OPTIONS daar. Stappen met een eigen NODE_OPTIONS zetten de bewaker zelf vooraan.
+      NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
+      CI_FAMILIE: test
+      CI_ARTIFACT_NAAM: ${{ needs.test-bouw.outputs.artifactNaam }}
+      CI_VERWACHTE_BOOMHASH: ${{ needs.test-bouw.outputs.boomhash }}
+      CI_PRODUCENT_POGING: ${{ needs.test-bouw.outputs.poging }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        env:
+          # Het bewakerbestand bestaat vóór de checkout nog niet.
+          NODE_OPTIONS: ""
+      - name: Bewaker tegen live Open-Meteo
+        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). NODE_OPTIONS in de env van de job laadt
+        # scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht (activeringsbewijs, blokkeren, vastleggen). Deze stap
+        # zet het logpad en een nonce per job en legt nonce, starttijd en de SHA-256 van de bewaker vast als step outputs;
+        # de afsluitende controle eist precies die waarden (fail-closed). Zie docs/open-meteo-monitoring.md.
+        id: bewaker_start
+        shell: bash
+        run: |
+          set -euo pipefail
+          nonce="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          start="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          sha="$(sha256sum scripts/ci/geen-live-openmeteo.cjs | cut -d' ' -f1)"
+          { echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl"; echo "GEEN_LIVE_OPENMETEO_NONCE=$nonce"; } >> "$GITHUB_ENV"
+          { echo "nonce=$nonce"; echo "start=$start"; echo "sha256=$sha"; echo "log=$RUNNER_TEMP/geen-live-openmeteo.jsonl"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+        id: bewaakt_01
+      - name: Artifactbinding aan de bouwjob controleren (H2, fail-closed vóór download)
+        id: bewaakt_02
+        run: node scripts/ci/run-fase.js binding
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.test-bouw.outputs.artifactNaam }}
+          path: .
+      - name: Artifact controleren tegen het manifest van de bouwjob
+        id: bewaakt_03
+        run: node scripts/ci/run-fase.js controleer
+      - name: Shard ${{ matrix.shard }} van 6
+        id: bewaakt_04
+        env:
+          CI_RUNNER_NAAM: ${{ runner.name }}
+          CI_CHECK_RUN_ID: ${{ job.check_run_id }}
+        run: node scripts/ci/run-fase.js shard ${{ matrix.shard }} 6
+      - name: Artifact na afloop ongewijzigd en geen schrijfacties buiten de verwachte plekken
+        id: bewaakt_05
+        if: always()
+        run: |
+          node scripts/ci/run-fase.js controleer
+          node scripts/ci/run-fase.js schoon
+      - name: Resultaat van de shard bewaren
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: resultaat-test-shard-${{ matrix.shard }}-a${{ github.run_attempt }}
+          path: ci-resultaat/test-shard-${{ matrix.shard }}.json
+          if-no-files-found: error
+          retention-days: 3
+      - name: Canarie geen live Open-Meteo
+        # Bewijst met de sentinel canarie.open-meteo.invalid (nooit providerverkeer) dat de bewaker hier werkt.
+        id: bewaakt_canarie
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/geen-live-openmeteo-canarie.cjs
+      - name: Controle geen live Open-Meteo
+        if: always()
+        env:
+          GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_NONCE: ${{ steps.bewaker_start.outputs.nonce }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_START: ${{ steps.bewaker_start.outputs.start }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_SHA256: ${{ steps.bewaker_start.outputs.sha256 }}
+        run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js "${{ steps.bewaker_start.outputs.log }}"
+
+  # Verplichte check `test` (ruleset "Protect main"): fail-closed aggregatie van de gesharde testfamilie. Draait altijd (if: always(),
+  # nooit overgeslagen: een overgeslagen verplichte check telt bij GitHub als geslaagd). Alleen groen als alle needs `success` zijn en
+  # alle 302 commando's uit het manifest precies één keer geslaagd zijn in de werkelijk laatst uitgevoerde job van elk slot, met
+  # kloppende herkomst, boomhash, artifact-ID en digest. Geen andere job in de repository heet `test`.
+  test:
+    name: test
+    if: always()
+    needs:
+      - test-plan
+      - test-bouw
+      - test-shards
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # Alleen lezen: jobrecords en artifacts (incl. zips) van de eigen run voor de herkomstcontrole (H3–H5).
+      actions: read
+    env:
+      NEEDS_JSON: ${{ toJSON(needs) }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Jobrecords en resultaat-artifacts van deze run ophalen (GitHub-API, alleen lezen; alle pogingen)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/herkomst-ophalen.sh ci-herkomst
+      - name: Herkomst, selectie per slot, dekking en jobresultaten beoordelen (fail-closed)
+        env:
+          CI_RUNNER_NAAM: ${{ runner.name }}
+          CI_CHECK_RUN_ID: ${{ job.check_run_id }}
+        run: |
+          JOBS="$(printf '%s' "$NEEDS_JSON" | jq -c 'with_entries(.value |= .result)')"
+          echo "Jobresultaten: $JOBS"
+          node scripts/ci/verifieer-dekking.js herkomst ci-herkomst --keten test --jobs "$JOBS" --uit ci-herkomst/provenance.json
+      - name: Provenance bewaren (H5)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: test-herkomst-a${{ github.run_attempt }}
+          path: ci-herkomst/provenance.json
+          if-no-files-found: error
+          retention-days: 3
