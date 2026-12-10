@@ -31,10 +31,16 @@ export function classificeer(resultaat, contract) {
   // Deze sensor vraagt expliciet NL; een op zichzelf geldige diagnose voor een
   // andere route/landselectie is hier geen bewijs van een gezonde respons.
   const body = JSON.parse(resultaat.text);
+  // Geldig neutraal scopeantwoord (lib/waarschuwing-scope.cjs): de bron is bereikbaar, maar geen
+  // enkele kaart is bewezen plaatsgebonden. Het telt uitsluitend buiten pad "geen" (daar blijft alleen
+  // "bron onbereikbaar" geldig) en alleen met precies deze vier bodykenmerken. Dit is
+  // responsgezondheid, geen bewijs van plaatsgebonden dekking.
+  const neutraalScope = body.dekking === false && body.reden === "geen plaats-specifieke dekking"
+    && Array.isArray(body.lijst) && body.lijst.length === 0 && body.plaatsSpecifiek === false;
   if (d.land !== "query" || !["compat", "feedcache_vers", "feedcache_stale", "atom", "geen"].includes(pad)
       || body.bron !== "MeteoAlarm netherlands"
       || (pad === "geen" ? body.dekking !== false || body.lijst.length !== 0 || body.reden !== "bron onbereikbaar"
-        : body.dekking !== true || Object.hasOwn(body, "reden"))) {
+        : !neutraalScope && (body.dekking !== true || Object.hasOwn(body, "reden")))) {
     return { uitkomst: "hard", code: "diagnose_body_contract", cache };
   }
   if (d.klasse.startsWith("upstream_")) return { uitkomst: "upstream", code: d.klasse, cache };
