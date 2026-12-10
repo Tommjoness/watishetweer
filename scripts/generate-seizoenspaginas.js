@@ -155,15 +155,19 @@ function rijen(lijst){
      scherm over twee regels. */
   return regels.map(({kop,p,regio})=>`<tr data-regio="${esc(regio)}"><th scope="row">${esc(kop)}</th><td${p.van.slice(0,4)!==p.tot.slice(0,4)?' class="jaargrens"':""}>${esc(runtime.periodeTekst(p.van,p.tot))}</td></tr>`).join("\n");
 }
+/* Jaarspecifieke toelichting (uitleg.perJaar) staat in het blok van dat vakantiejaar en verdwijnt dus
+   samen met de tabel van dat jaar; een jaar zonder perioden breekt de build. */
 function periodenHtml(cfg,jaar){
   if(!cfg.perioden)return "";
   const jaren=Object.keys(cfg.perioden).map(Number).sort((a,b)=>a-b);
+  const perJaar=(cfg.uitleg&&cfg.uitleg.perJaar)||{};
+  for(const j of Object.keys(perJaar))if(!cfg.perioden[j])throw new Error(`${cfg.slug}: uitleg.perJaar noemt ${j}, maar daarvoor zijn geen vakantiedata`);
   return jaren.map(j=>`
 <div class="seizoen-dag seizoen-perioden" data-jaar="${j}"${j===jaar?"":" hidden"}>
 <h3>${esc(cfg.naam)} ${j}</h3>
 <table><thead><tr><th scope="col">Regio</th><th scope="col">Vakantie</th></tr></thead><tbody>
 ${rijen(cfg.perioden[j])}
-</tbody></table>
+</tbody></table>${(perJaar[j]||[]).map(a=>`\n<p class="klein seizoen-jaaruitleg">${esc(a)}</p>`).join("")}
 </div>`).join("");
 }
 
