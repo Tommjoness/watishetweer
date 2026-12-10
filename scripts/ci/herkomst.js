@@ -46,9 +46,21 @@ const sha256 = buf => crypto.createHash("sha256").update(buf).digest("hex");
 
 /* ---------- Slots ---------- */
 
-function slots(aantal = T.AANTAL_SHARDS) {
+/* D1: een keten (T.KETENS.test of T.KETENS.shadow) bepaalt welke families, welke plan- en aggregatiejob en welke needs in één run horen.
+   Fail-closed: een onbekende of inconsistente keten is rood. */
+function valideerKeten(keten) {
+  if (!keten || typeof keten !== "object" || Array.isArray(keten)) return ["keten ontbreekt of is ongeldig"];
+  const p = [];
+  const f = keten.families;
+  if (!Array.isArray(f) || !f.length || f.some(x => !T.FAMILIES.includes(x)) || new Set(f).size !== f.length) p.push(`keten ${JSON.stringify(keten.naam)}: ongeldige families ${JSON.stringify(f)}`);
+  for (const v of ["naam", "planJob", "aggregatieJob", "herkomstArtifact"]) if (!tekstOfNull(keten[v])) p.push(`keten: ${v} ontbreekt`);
+  if (!p.length && JSON.stringify(keten.verwachteJobs) !== JSON.stringify(T.maakKeten(keten).verwachteJobs)) p.push(`keten ${keten.naam}: verwachteJobs wijkt af van de families`);
+  return p;
+}
+
+function slots(aantal = T.AANTAL_SHARDS, families = T.FAMILIES) {
   const uit = [];
-  for (const familie of T.FAMILIES) {
+  for (const familie of families) {
     uit.push({ familie, rol: "bouw", shard: null });
     for (let n = 1; n <= aantal; n++) uit.push({ familie, rol: "shard", shard: n });
     if (familie === "checkpoint") uit.push({ familie, rol: "extra", shard: null });
@@ -56,8 +68,8 @@ function slots(aantal = T.AANTAL_SHARDS) {
   return uit;
 }
 const slotSleutel = s => `${s.familie}-${s.rol === "shard" ? `shard-${s.shard}` : s.rol}`;
-const jobNaam = s => (s.rol === "shard" ? `shadow-${s.familie}-shard (${s.shard})` : `shadow-${s.familie}-${s.rol}`);
-const jobSleutel = s => (s.rol === "shard" ? `shadow-${s.familie}-shards` : `shadow-${s.familie}-${s.rol}`);
+const jobNaam = s => (s.rol === "shard" ? `${T.JOB_PREFIX[s.familie]}-shard (${s.shard})` : `${T.JOB_PREFIX[s.familie]}-${s.rol}`);
+const jobSleutel = s => (s.rol === "shard" ? `${T.JOB_PREFIX[s.familie]}-shards` : `${T.JOB_PREFIX[s.familie]}-${s.rol}`);
 const resultaatPrefix = s => `resultaat-${slotSleutel(s)}`;
 const rapportBestand = s => `${slotSleutel(s)}.json`;
 const bouwArtifactNaam = (familie, poging) => `artifact-${familie}-a${poging}`;
@@ -251,8 +263,7 @@ function uitvoering(naam, jobs, poging) {
 /* F-05: de aggregatiejob draait zelf nog tijdens deze controle. Eisen: per poging 1..A precies één record, head_sha gelijk aan de
    context, eerdere pogingen afgerond, en het record van poging A is in_progress en is exact deze job (id = job.check_run_id,
    runner = runner.name). Dat de runtimewaarden gelijk zijn aan het API-record, is pas met H8 bewezen; afwijking = rood. */
-function aggregatieRecords(jobs, poging, ctx) {
-  const naam = "shadow-aggregatie";
+function aggregatieRecords(jobs, poging, ctx, naam) {
   const { problemen, per } = recordsPerPoging(naam, jobs, poging);
   for (const lijst of per.values()) for (const r of lijst) if (r.head_sha !== ctx.headSha) problemen.push(`${naam}: jobrecord poging ${r.run_attempt} heeft head_sha ${r.head_sha} (verwacht ${ctx.headSha})`);
   if (problemen.length) return { problemen, record: null };
@@ -268,19 +279,22 @@ function aggregatieRecords(jobs, poging, ctx) {
 
 /* ---------- Artifactnamen ---------- */
 
-function ontleedArtifactNaam(naam, aantal) {
+/* D1: alleen artifacts van de families van deze keten en het eigen herkomstartifact zijn bekend; al het andere is onbekend (rood). */
+function ontleedArtifactNaam(naam, aantal, keten) {
+  const families = keten.families;
   let m = /^resultaat-(test|checkpoint)-(bouw|extra|shard-([1-9][0-9]*))-a([1-9][0-9]*)$/.exec(naam);
   if (m) {
     const rol = m[2] === "bouw" || m[2] === "extra" ? m[2] : "shard";
     const shard = rol === "shard" ? Number(m[3]) : null;
+    if (!families.includes(m[1])) return null;
     if (rol === "extra" && m[1] !== "checkpoint") return null;
     if (rol === "shard" && !(shard >= 1 && shard <= aantal)) return null;
     return { soort: "resultaat", slot: { familie: m[1], rol, shard }, poging: Number(m[4]) };
   }
   m = /^artifact-(test|checkpoint)-a([1-9][0-9]*)$/.exec(naam);
-  if (m) return { soort: "bouw", familie: m[1], poging: Number(m[2]) };
-  m = /^shadow-herkomst-a([1-9][0-9]*)$/.exec(naam);
-  if (m) return { soort: "herkomst", poging: Number(m[1]) };
+  if (m) return families.includes(m[1]) ? { soort: "bouw", familie: m[1], poging: Number(m[2]) } : null;
+  m = /^(.+)-a([1-9][0-9]*)$/.exec(naam);
+  if (m && m[1] === keten.herkomstArtifact) return { soort: "herkomst", poging: Number(m[2]) };
   return null;
 }
 
@@ -324,9 +338,11 @@ function beoordeelExtra(r, manifest) {
 
 /* context: {runId, runAttempt, checkRunId, runnerNaam, event, ref, githubSha, headSha, baseSha, checkoutSha, treeSha, container}
    jobs/artifacts: lijsten uit de GitHub-API (alle pagina's). zips: {artifactId: Buffer}. needs: {job: result}. */
-function beoordeelHerkomst({ context, jobs, artifacts, zips, needs, p, manifest }) {
+function beoordeelHerkomst({ context, jobs, artifacts, zips, needs, p, manifest, keten }) {
   const problemen = [];
-  const prov = { versie: 1, run: context, manifest: null, slots: [], bouwArtifacts: {}, onbekendeArtifacts: [] };
+  const prov = { versie: 1, keten: keten && typeof keten === "object" ? keten.naam ?? null : null, run: context, manifest: null, slots: [], bouwArtifacts: {}, onbekendeArtifacts: [] };
+  const ketenFouten = valideerKeten(keten);
+  if (ketenFouten.length) return { problemen: ketenFouten, provenance: prov };
   const ctx = context || {};
   for (const veld of ["runId", "runAttempt", "checkRunId"]) if (!geheel(ctx[veld])) problemen.push(`context ${veld} ontbreekt of is ongeldig`);
   if (!tekstOfNull(ctx.runnerNaam)) problemen.push("context runnerNaam ontbreekt");
@@ -339,7 +355,10 @@ function beoordeelHerkomst({ context, jobs, artifacts, zips, needs, p, manifest 
   if (ctx.event === "pull_request" && !SHA40.test(ctx.baseSha || "")) problemen.push("context baseSha ontbreekt bij pull_request");
   if (ctx.event !== "pull_request" && ctx.baseSha !== null) problemen.push("context baseSha hoort null te zijn buiten pull_request");
   if (ctx.checkoutSha !== ctx.githubSha) problemen.push(`eigen checkout ${ctx.checkoutSha} is niet GITHUB_SHA ${ctx.githubSha}`);
-  if (!/@sha256:[0-9a-f]{64}$/.test(ctx.container || "")) problemen.push("context container (verwacht checkpoint-image met digest) ontbreekt");
+  /* De checkpointfamilie draait in een container (image met digest); een keten zonder checkpoint draait er niet in. */
+  if (keten.families.includes("checkpoint")) {
+    if (!/@sha256:[0-9a-f]{64}$/.test(ctx.container || "")) problemen.push("context container (verwacht checkpoint-image met digest) ontbreekt");
+  } else if (ctx.container !== null) problemen.push(`context container ${JSON.stringify(ctx.container)} hoort null te zijn in keten ${keten.naam} (geen container)`);
   if (!Array.isArray(jobs) || !Array.isArray(artifacts) || !zips || typeof zips !== "object") {
     return { problemen: [...problemen, "jobs-, artifact- of zipgegevens ontbreken"], provenance: prov };
   }
@@ -360,24 +379,24 @@ function beoordeelHerkomst({ context, jobs, artifacts, zips, needs, p, manifest 
   if (manifestFouten.length) return { problemen: manifestFouten.map(x => `manifest/plan: ${x}`), provenance: prov };
   prov.manifest = { versie: manifest.manifestVersie, commandosSha256: manifest.commandosSha256, aantalShards: manifest.aantalShards };
   const aantal = p.shards.length;
-  const alleSlots = slots(aantal);
+  const alleSlots = slots(aantal, keten.families);
 
   /* Jobs: verwachte set, niets onverwachts. */
-  const verwachteJobNamen = new Set(["shadow-plan", "shadow-aggregatie", ...alleSlots.map(jobNaam)]);
+  const verwachteJobNamen = new Set([keten.planJob, keten.aggregatieJob, ...alleSlots.map(jobNaam)]);
   for (const j of jobs) if (!j || !verwachteJobNamen.has(j.name)) problemen.push(`onverwachte job in de run: ${j && j.name}`);
-  /* F-05: shadow-plan en shadow-aggregatie horen bij dezelfde head en dezelfde, aaneengesloten pogingketen. */
-  const planU = uitvoering("shadow-plan", jobs, A);
+  /* F-05: plan- en aggregatiejob horen bij dezelfde head en dezelfde, aaneengesloten pogingketen. */
+  const planU = uitvoering(keten.planJob, jobs, A);
   problemen.push(...planU.problemen);
-  if (planU.uitgevoerd && planU.uitgevoerd.headSha !== ctx.headSha) problemen.push(`shadow-plan: jobrecord head_sha ${planU.uitgevoerd.headSha} is niet ${ctx.headSha}`);
+  if (planU.uitgevoerd && planU.uitgevoerd.headSha !== ctx.headSha) problemen.push(`${keten.planJob}: jobrecord head_sha ${planU.uitgevoerd.headSha} is niet ${ctx.headSha}`);
   prov.plan = planU.uitgevoerd;
-  const agg = aggregatieRecords(jobs, A, ctx);
+  const agg = aggregatieRecords(jobs, A, ctx, keten.aggregatieJob);
   problemen.push(...agg.problemen);
   prov.aggregatie = agg.record;
 
   /* Artifacts: alleen bekende namen, pogingen <= huidige poging. */
   const ontleed = new Map();
   for (const a of artifacts) {
-    const o = a && typeof a.name === "string" ? ontleedArtifactNaam(a.name, aantal) : null;
+    const o = a && typeof a.name === "string" ? ontleedArtifactNaam(a.name, aantal, keten) : null;
     if (!o) { problemen.push(`onbekend artifact in de run: ${a && a.name}`); prov.onbekendeArtifacts.push(a && a.name); continue; }
     if (o.poging > A) problemen.push(`artifact ${a.name} komt uit poging ${o.poging}, hoger dan de huidige poging ${A}`);
     /* F-07: elk artifact moet aantoonbaar bij deze run horen; F-09: expired is een boolean. */
@@ -449,7 +468,7 @@ function beoordeelHerkomst({ context, jobs, artifacts, zips, needs, p, manifest 
   }
 
   /* Bouwketen per familie (H2/H4): één bouwartifact van de uitgevoerde bouwpoging, gelijke boomhash/poging/naam overal. */
-  for (const familie of T.FAMILIES) {
+  for (const familie of keten.families) {
     const b = gekozen.get(`${familie}-bouw`);
     if (!b || !b.r.herkomst) { problemen.push(`${familie}: geen bruikbaar bouwrapport voor de bouwketen`); continue; }
     const hb = b.r.herkomst;
@@ -478,16 +497,16 @@ function beoordeelHerkomst({ context, jobs, artifacts, zips, needs, p, manifest 
   }
 
   /* Inhoud: bestaande fail-closed regels per familie, plus het extra-rapport. */
-  for (const familie of T.FAMILIES) {
+  for (const familie of keten.families) {
     const rapporten = [...gekozen.values()].filter(g => g.s.familie === familie && g.s.rol !== "extra").map(g => g.r);
     for (const x of T.beoordeelFamilie(familie, rapporten, p, manifest)) problemen.push(`[${familie}] ${x}`);
   }
-  const ex = gekozen.get("checkpoint-extra");
+  const ex = keten.families.includes("checkpoint") ? gekozen.get("checkpoint-extra") : null;
   if (ex) for (const x of beoordeelExtra(ex.r, manifest)) problemen.push(`[checkpoint-extra] ${x}`);
 
   /* needs-poort (ongewijzigd): alle verwachte jobs success. */
   if (!needs || typeof needs !== "object" || Array.isArray(needs)) problemen.push("de jobresultaten (needs) ontbreken of zijn ongeldig");
-  else problemen.push(...T.beoordeelJobs(needs, T.VERWACHTE_SHADOW_JOBS));
+  else problemen.push(...T.beoordeelJobs(needs, keten.verwachteJobs));
 
   prov.problemen = problemen;
   return { problemen, provenance: prov };
@@ -530,7 +549,7 @@ function leesOpgehaald(map) {
 }
 
 module.exports = {
-  EXTRA_COMMANDOS, HERKOMST_VELDEN, slots, slotSleutel, jobNaam, jobSleutel, resultaatPrefix, rapportBestand, bouwArtifactNaam,
+  EXTRA_COMMANDOS, HERKOMST_VELDEN, valideerKeten, slots, slotSleutel, jobNaam, jobSleutel, resultaatPrefix, rapportBestand, bouwArtifactNaam,
   herkomstUitOmgeving, contextUitOmgeving, valideerBinding, stempelBouw, crc32, leesZip, uitvoering, ontleedArtifactNaam,
   leesRapportUitZip, beoordeelExtra, beoordeelHerkomst, samenvatting, leesOpgehaald
 };

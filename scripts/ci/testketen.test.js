@@ -6,6 +6,8 @@
    - negatieve tegenproeven: ontbrekende, dubbele, extra, gewijzigde en verkeerd geordende testopdrachten, fasegrensdrift,
      corrupt/ongeldig manifest, onvolledige/afwijkende resultaten, ontbrekende/onverwachte/gefaalde/overgeslagen/geannuleerde jobs;
    - workflow-triggerbedrading (`package.json` in `.github/workflows/test-shadow.yml`) en `shadow-aggregatie` needs-pariteit;
+   - P32-C D1: twee ketens (verplichte testfamilie in ci-interpretatie-v2.yml met aggregatie `test`, checkpointfamilie in test-shadow.yml),
+     needs-pariteit per keten, geen paths-filter voor `test`, exact één job met de naam `test`, geen seriële `npm test` meer in `test`;
    - artifact (manifest, wijzigingen, gevoelige gegevens, symlinks) en `run-fase schoon`. */
 
 const assert = require("assert");
@@ -217,11 +219,27 @@ for (const [naam, f] of Object.entries(mutaties)) {
   ok(T.beoordeelFamilie("test", f(volledig("test")), p, manifest).length > 0, `fail-closed: ${naam} wordt afgekeurd`);
 }
 
+/* ---------- Ketens (P32-C D1): vaste jobnamen per familie, verwachte needs per keten ---------- */
+gelijk(Object.keys(T.KETENS), ["test", "shadow"], "twee ketens: test en shadow");
+gelijk(T.KETENS.test.families, ["test"], "keten test bevat alleen de familie test");
+gelijk(T.KETENS.shadow.families, ["checkpoint"], "keten shadow bevat alleen de familie checkpoint");
+gelijk([...T.KETENS.test.verwachteJobs], ["test-plan", "test-bouw", "test-shards"], "keten test: needs van de aggregatie `test`");
+gelijk([...T.KETENS.shadow.verwachteJobs], ["shadow-plan", "shadow-checkpoint-bouw", "shadow-checkpoint-shards", "shadow-checkpoint-extra"], "keten shadow: needs van shadow-aggregatie");
+gelijk(T.KETENS.test.aggregatieJob, "test", "keten test: de aggregatiejob heet test (vereiste check)");
+ok(T.VERWACHTE_SHADOW_JOBS === T.KETENS.shadow.verwachteJobs, "VERWACHTE_SHADOW_JOBS is de needs-lijst van keten shadow");
+ok(T.KETENS.test.families.concat(T.KETENS.shadow.families).sort().join() === [...T.FAMILIES].sort().join(), "samen dekken de ketens elke familie precies één keer");
+assert.throws(() => T.familieJobs("onbekend"), /onbekende familie/); n++;
+
 /* ---------- Jobresultaten van GitHub: alleen volledig + exacte set + alle success telt ---------- */
 const alleShadowJobs = Object.fromEntries(T.VERWACHTE_SHADOW_JOBS.map(j => [j, "success"]));
-gelijk(T.beoordeelJobs(alleShadowJobs, T.VERWACHTE_SHADOW_JOBS), [], "alle 6 verwachte shadow-jobs success is groen");
+gelijk(T.beoordeelJobs(alleShadowJobs, T.VERWACHTE_SHADOW_JOBS), [], "alle 4 verwachte shadow-jobs success is groen");
+const alleTestJobs = Object.fromEntries(T.KETENS.test.verwachteJobs.map(j => [j, "success"]));
+gelijk(T.beoordeelJobs(alleTestJobs, T.KETENS.test.verwachteJobs), [], "alle 3 verwachte jobs van keten test success is groen");
+ok(T.beoordeelJobs({ ...alleTestJobs, "shadow-checkpoint-extra": "success" }, T.KETENS.test.verwachteJobs).some(x => x.includes("onverwachte job")), "keten test: job van een andere keten is rood");
+ok(T.beoordeelJobs(alleShadowJobs, T.KETENS.test.verwachteJobs).length > 0, "keten test: needs van keten shadow zijn rood");
 for (const slecht of ["failure", "cancelled", "skipped", "", null, undefined]) {
-  ok(T.beoordeelJobs({ ...alleShadowJobs, "shadow-test-shards": slecht }, T.VERWACHTE_SHADOW_JOBS).length > 0, `job met resultaat ${JSON.stringify(slecht)} is rood`);
+  ok(T.beoordeelJobs({ ...alleShadowJobs, "shadow-checkpoint-shards": slecht }, T.VERWACHTE_SHADOW_JOBS).length > 0, `job met resultaat ${JSON.stringify(slecht)} is rood`);
+  ok(T.beoordeelJobs({ ...alleTestJobs, "test-shards": slecht }, T.KETENS.test.verwachteJobs).length > 0, `keten test: test-shards met resultaat ${JSON.stringify(slecht)} is rood`);
 }
 {
   const zonderExtra = { ...alleShadowJobs };
@@ -250,6 +268,40 @@ for (const slecht of ["failure", "cancelled", "skipped", "", null, undefined]) {
   for (const jobNaam of T.VERWACHTE_SHADOW_JOBS) {
     ok(new RegExp(`^\\s*-\\s*${jobNaam}\\s*$`, "m").test(agg), `shadow-aggregatie needs bevat ${jobNaam}`);
   }
+  ok(!/^  shadow-test-/m.test(wf) && !/needs\.shadow-test-/.test(wf), "D1: test-shadow.yml bevat geen jobs van de testfamilie meer");
+  ok(agg.includes("node scripts/ci/verifieer-dekking.js herkomst ci-herkomst --keten shadow --jobs"), "D1: shadow-aggregatie beoordeelt keten shadow");
+}
+
+/* ---------- Verplichte testfamilie (P32-C D1): ci-interpretatie-v2.yml ---------- */
+{
+  const WF = path.join(T.ROOT, ".github", "workflows");
+  const wf = fs.readFileSync(path.join(WF, "ci-interpretatie-v2.yml"), "utf8");
+  const kop = wf.slice(0, wf.indexOf("\njobs:\n"));
+  ok(/^name: Test WeatherNow$/m.test(kop), "D1: workflownaam ongewijzigd (Test WeatherNow)");
+  ok(kop.includes("\non:\n  pull_request:\n    branches:\n      - main\n\npermissions:") && !/^\s+paths(-ignore)?:/m.test(kop), "D1: trigger ongewijzigd, pull_request naar main zonder paths-filter");
+  const conc = /\nconcurrency:\n  group: ([^\n]*)\n  cancel-in-progress: ([^\n]*)\n(?! )/.exec(wf);
+  ok(conc && conc[1] === "testketen-test-${{ github.event.pull_request.number || github.ref }}", "D1/K3: eigen groep per PR, anders dan de Shadow-groep");
+  ok(conc && conc[2] === "${{ github.event_name == 'pull_request' }}", "D1/K3: cancel-in-progress alleen bij pull_request");
+  const jobs = Object.fromEntries(wf.split(/\n(?=  [a-z0-9-]+:\n)/).slice(1).map(j => [j.trim().split(":")[0], j]));
+  gelijk(Object.keys(jobs), ["test-plan", "test-bouw", "test-shards", "test"], "D1: precies de jobs test-plan, test-bouw, test-shards en test");
+  const ag = jobs.test;
+  ok(/^  test:\n    name: test\n    if: always\(\)\n    needs:\n      - test-plan\n      - test-bouw\n      - test-shards\n    runs-on:/.test(ag), "D1: `test` draait altijd en heeft precies de needs van keten test");
+  ok(ag.includes("node scripts/ci/verifieer-dekking.js herkomst ci-herkomst --keten test --jobs"), "D1: `test` beoordeelt keten test");
+  ok(!/npm (test|run)\b/.test(ag) && !/continue-on-error/.test(wf), "D1: `test` draait zelf geen tests en nergens continue-on-error");
+  ok(!/^\s*- run: npm test\s*$/m.test(wf) && !/run: npm test\b/.test(wf), "D1: geen seriële `npm test` meer in de verplichte workflow");
+  ok(/node scripts\/ci\/geen-live-openmeteo-e2e\.js/.test(jobs["test-bouw"]), "D1: de e2e-isolatieproef van de oude job `test` zit in test-bouw");
+  /* Exact één job in de hele repository met de naam (of id zonder naam) `test`; de vereiste check heeft daardoor één bron. */
+  let aantalTest = 0;
+  for (const naam of fs.readdirSync(WF).filter(x => /\.ya?ml$/.test(x))) {
+    const tekst = fs.readFileSync(path.join(WF, naam), "utf8");
+    const delen = tekst.split(/\n(?=  [A-Za-z0-9_-]+:\s*\n)/).slice(1);
+    for (const job of delen) {
+      const id = job.trim().split(":")[0];
+      const nm = (/^    name: (.+)$/m.exec(job) || [])[1];
+      if ((nm !== undefined ? nm.trim().replace(/^["']|["']$/g, "") : id) === "test") aantalTest++;
+    }
+  }
+  gelijk(aantalTest, 1, "D1: exact één job met de checknaam `test` in alle workflows");
 }
 
 /* ---------- Artifact ---------- */
@@ -315,24 +367,40 @@ try {
   fs.unlinkSync(kapotManifest);
 
   const schrijf = (naam, o) => fs.writeFileSync(path.join(map, naam), JSON.stringify(o));
-  for (const fam of T.FAMILIES) volledig(fam).forEach((r, i) => schrijf(`${fam}-${i}.json`, r));
+  const zet = fams => { fs.rmSync(map, { recursive: true, force: true }); fs.mkdirSync(map); for (const fam of fams) volledig(fam).forEach((r, i) => schrijf(`${fam}-${i}.json`, r)); };
+  /* Keten shadow (checkpoint) */
+  zet(["checkpoint"]);
   const alleSuccess = JSON.stringify(alleShadowJobs);
-  gelijk(cli("resultaten", map, "--jobs", alleSuccess).status, 0, "volledige resultaten met alle 6 shadow-jobs success zijn groen");
-  gelijk(cli("resultaten", map).status, 0, "zonder --jobs worden alleen de uitvoerresultaten beoordeeld");
-  ok(cli("resultaten", map, "--jobs", JSON.stringify({ ...alleShadowJobs, "shadow-test-shards": "skipped" })).status === 1, "een overgeslagen job is rood");
-  ok(cli("resultaten", map, "--jobs", JSON.stringify({ ...alleShadowJobs, "shadow-test-bouw": "cancelled" })).status === 1, "een geannuleerde job is rood");
-  ok(cli("resultaten", map, "--jobs", JSON.stringify({ "shadow-plan": "success" })).status === 1, "een onvolledige jobset is rood");
-  ok(cli("resultaten", map, "--jobs", "geen-json").status === 1, "ongeldige jobresultaten zijn rood");
-  ok(cli("resultaten", map, "--jobs", "[]").status === 1, "array als jobresultaten is rood");
-  ok(cli("resultaten", map, "--jobs").status === 1, "ontbrekende jobresultaten zijn rood");
+  gelijk(cli("resultaten", map, "--keten", "shadow", "--jobs", alleSuccess).status, 0, "keten shadow: volledige resultaten met alle 4 shadow-jobs success zijn groen");
+  gelijk(cli("resultaten", map, "--keten", "shadow").status, 0, "zonder --jobs worden alleen de uitvoerresultaten beoordeeld");
+  gelijk(cli("resultaten", map, "--jobs", alleSuccess).status, 2, "D1: resultaten zonder --keten geeft exit 2");
+  gelijk(cli("resultaten", map, "--keten", "beide", "--jobs", alleSuccess).status, 2, "D1: onbekende keten geeft exit 2");
+  ok(cli("resultaten", map, "--keten", "shadow", "--jobs", JSON.stringify({ ...alleShadowJobs, "shadow-checkpoint-shards": "skipped" })).status === 1, "een overgeslagen job is rood");
+  ok(cli("resultaten", map, "--keten", "shadow", "--jobs", JSON.stringify({ ...alleShadowJobs, "shadow-checkpoint-bouw": "cancelled" })).status === 1, "een geannuleerde job is rood");
+  ok(cli("resultaten", map, "--keten", "shadow", "--jobs", JSON.stringify({ "shadow-plan": "success" })).status === 1, "een onvolledige jobset is rood");
+  ok(cli("resultaten", map, "--keten", "shadow", "--jobs", "geen-json").status === 1, "ongeldige jobresultaten zijn rood");
+  ok(cli("resultaten", map, "--keten", "shadow", "--jobs", "[]").status === 1, "array als jobresultaten is rood");
+  ok(cli("resultaten", map, "--keten", "shadow", "--jobs").status === 1, "ontbrekende jobresultaten zijn rood");
+  ok(cli("resultaten", map, "--keten", "test", "--jobs", JSON.stringify(alleTestJobs)).status === 1, "D1: checkpointresultaten onder keten test zijn rood (familie test ontbreekt, vreemde familie)");
   fs.unlinkSync(path.join(map, "checkpoint-3.json"));
-  ok(cli("resultaten", map, "--jobs", alleSuccess).status === 1, "een ontbrekend shardresultaat is rood, ook als alle jobs success meldden");
+  ok(cli("resultaten", map, "--keten", "shadow", "--jobs", alleSuccess).status === 1, "een ontbrekend shardresultaat is rood, ook als alle jobs success meldden");
   fs.writeFileSync(path.join(map, "checkpoint-3.json"), "{kapot");
-  ok(cli("resultaten", map, "--jobs", alleSuccess).status === 1, "een onleesbaar resultaatbestand is rood");
+  ok(cli("resultaten", map, "--keten", "shadow", "--jobs", alleSuccess).status === 1, "een onleesbaar resultaatbestand is rood");
+  /* Keten test (verplichte testfamilie) */
+  zet(["test"]);
+  const testSuccess = JSON.stringify(alleTestJobs);
+  gelijk(cli("resultaten", map, "--keten", "test", "--jobs", testSuccess).status, 0, "D1 keten test: volledige resultaten met test-plan, test-bouw en test-shards success zijn groen");
+  ok(cli("resultaten", map, "--keten", "test", "--jobs", JSON.stringify({ ...alleTestJobs, "test-shards": "failure" })).status === 1, "D1 keten test: een gefaalde shardjob is rood");
+  ok(cli("resultaten", map, "--keten", "shadow", "--jobs", alleSuccess).status === 1, "D1: testresultaten onder keten shadow zijn rood");
+  fs.unlinkSync(path.join(map, "test-4.json"));
+  ok(cli("resultaten", map, "--keten", "test", "--jobs", testSuccess).status === 1, "D1 keten test: een ontbrekend shardresultaat is rood");
+  zet(["test", "checkpoint"]);
+  ok(cli("resultaten", map, "--keten", "test", "--jobs", testSuccess).status === 1, "D1 keten test: een extra rapport van de checkpointfamilie is rood");
   fs.rmSync(map, { recursive: true, force: true });
   fs.mkdirSync(map);
-  ok(cli("resultaten", map, "--jobs", alleSuccess).status === 1, "een lege resultatenmap is rood");
-  ok(cli("resultaten", path.join(map, "bestaat-niet"), "--jobs", alleSuccess).status === 1, "een niet-bestaande resultatenmap is rood");
+  ok(cli("resultaten", map, "--keten", "shadow", "--jobs", alleSuccess).status === 1, "een lege resultatenmap is rood");
+  ok(cli("resultaten", map, "--keten", "test", "--jobs", testSuccess).status === 1, "D1: een lege resultatenmap is rood (keten test)");
+  ok(cli("resultaten", path.join(map, "bestaat-niet"), "--keten", "shadow", "--jobs", alleSuccess).status === 1, "een niet-bestaande resultatenmap is rood");
 } finally { fs.rmSync(map, { recursive: true, force: true }); }
 
 /* ---------- run-fase schoon: schrijfacties buiten de verwachte plekken ---------- */

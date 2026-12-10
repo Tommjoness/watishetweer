@@ -25,14 +25,28 @@ const MANIFEST_BESTAND = path.join(__dirname, "shadow-testplan-manifest.json");
 const MANIFEST_SCHEMA_VERSIE = 1;
 const AANTAL_SHARDS = 6;
 const FAMILIES = Object.freeze(["test", "checkpoint"]);
-const VERWACHTE_SHADOW_JOBS = Object.freeze([
-  "shadow-plan",
-  "shadow-test-bouw",
-  "shadow-test-shards",
-  "shadow-checkpoint-bouw",
-  "shadow-checkpoint-shards",
-  "shadow-checkpoint-extra"
-]);
+/* P32-C D1: de aggregatie is per testfamilie gesplitst in twee ketens, elk in een eigen workflow en run.
+     test    verplichte testfamilie in .github/workflows/ci-interpretatie-v2.yml; de aggregatiejob heet `test` (vereiste check)
+     shadow  niet-verplichte checkpointfamilie in .github/workflows/test-shadow.yml (aggregatie `shadow-aggregatie`)
+   De jobnamen van een familie zijn vast (JOB_PREFIX); de verwachte needs van een keten volgen daaruit (geen losse lijst die kan afwijken). */
+const JOB_PREFIX = Object.freeze({ test: "test", checkpoint: "shadow-checkpoint" });
+function familieJobs(familie) {
+  const p = JOB_PREFIX[familie];
+  if (!p) throw new Error(`onbekende familie ${JSON.stringify(familie)}`);
+  return [`${p}-bouw`, `${p}-shards`, ...(familie === "checkpoint" ? [`${p}-extra`] : [])];
+}
+function maakKeten({ naam, families, planJob, aggregatieJob, herkomstArtifact }) {
+  return Object.freeze({
+    naam, families: Object.freeze([...families]), planJob, aggregatieJob, herkomstArtifact,
+    verwachteJobs: Object.freeze([planJob, ...families.flatMap(familieJobs)])
+  });
+}
+const KETENS = Object.freeze({
+  test: maakKeten({ naam: "test", families: ["test"], planJob: "test-plan", aggregatieJob: "test", herkomstArtifact: "test-herkomst" }),
+  shadow: maakKeten({ naam: "shadow", families: ["checkpoint"], planJob: "shadow-plan", aggregatieJob: "shadow-aggregatie", herkomstArtifact: "shadow-herkomst" })
+});
+/* Verwachte needs van shadow-aggregatie (na D1 alleen de checkpointfamilie). */
+const VERWACHTE_SHADOW_JOBS = KETENS.shadow.verwachteJobs;
 
 /* Scripts die public/ schrijven of tijdelijk vervangen. Alles wat apply-*.js heet (behalve .test.js) hoort er ook bij. */
 const MUTATOR_BESTANDEN = Object.freeze(new Set([
@@ -448,7 +462,7 @@ function beoordeelJobs(jobs, verwachteJobs = null) {
 
 module.exports = {
   ROOT, PUBLIC, RUNTIME_BRON, AANTAL_SHARDS, FAMILIES, DUREN_BESTAND,
-  MANIFEST_BESTAND, MANIFEST_SCHEMA_VERSIE, VERWACHTE_SHADOW_JOBS,
+  MANIFEST_BESTAND, MANIFEST_SCHEMA_VERSIE, VERWACHTE_SHADOW_JOBS, JOB_PREFIX, KETENS, familieJobs, maakKeten,
   leesScripts, expandeer, origineleKeten, bestandVan, eenvoudig, isMutator,
   hashCommandos, leesTestplanManifest, valideerTestplanManifest, verifieerPlanTegenManifest,
   leesDuren, verdeel, plan,

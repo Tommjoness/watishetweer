@@ -6,7 +6,9 @@
    Verplicht rood: n1–n12 uit E108 §4.2 plus de C143-gevallen (maskering door een ouder rapport, kopie-inconsistentie,
    digest-, inhoud-, head/base-, runner-, container-, bouwketen-, needs- en jobsetafwijkingen). Verplicht groen: p1 en varianten.
    Daarnaast: zip-lezer, binding, stempelen, CLI (verifieer-dekking herkomst, run-fase binding/extra-rapport), het ophaalscript
-   met een nep-gh (paginering, total_count, alleen resultaat-zips) en het statische workflowcontract. */
+   met een nep-gh (paginering, total_count, alleen resultaat-zips) en het statische workflowcontract.
+   P32-C D1: de generieke batterij draait op een testlokale keten met beide families; de echte ketens `test` (verplicht,
+   ci-interpretatie-v2.yml) en `shadow` (checkpoint, test-shadow.yml) hebben een eigen batterij en een workflowcontract per bestand. */
 
 const assert = require("assert");
 const fs = require("fs");
@@ -58,13 +60,18 @@ function maakZip(ingangen, methode = 8) {
 
 /* ---------- Wereldbouwer: jobrecords, artifacts, zips en rapporten van één run ---------- */
 const ctxBasis = (A = 1, o = {}) => ({ runId: RUN, runAttempt: A, event: "pull_request", ref: "refs/pull/7/merge", githubSha: G, headSha: HEAD, baseSha: BASE, checkoutSha: G, treeSha: TREE, container: IMG, ...o });
+/* D1: de generieke batterij draait op een testlokale keten met beide families (plan- en aggregatiejob van Shadow), zodat
+   alle bestaande gevallen voor beide families blijven gelden; de echte ketens T.KETENS.test en T.KETENS.shadow krijgen hieronder
+   een eigen D1-batterij. */
+const BEIDE = T.maakKeten({ naam: "beide", families: ["test", "checkpoint"], planJob: "shadow-plan", aggregatieJob: "shadow-aggregatie", herkomstArtifact: "shadow-herkomst" });
 const sleutels = H.slots(K).map(H.slotSleutel);
 const slotVan = Object.fromEntries(H.slots(K).map(s => [H.slotSleutel(s), s]));
 
 /* uitv: {slotsleutel|"plan": [{a, c}]}; standaard: alles in poging 1 geslaagd. Na de laatste uitvoering volgen kopieën tot en met A;
    vóór de eerste uitvoering staat per poging een overgeslagen record (zoals GitHub een job zonder uitvoering vastlegt).
    De aggregatie draait in poging A nog (in_progress); de context krijgt haar check_run_id en runnernaam. */
-function maakWereld({ A = 1, uitv = {}, ctx = ctxBasis(A), methode = 8 } = {}) {
+function maakWereld({ keten = BEIDE, A = 1, uitv = {}, ctx = ctxBasis(A, keten.families.includes("checkpoint") ? {} : { container: null }), methode = 8 } = {}) {
+  const sleutels = H.slots(K, keten.families).map(H.slotSleutel);
   const jobs = [], artifacts = [], zips = {};
   let id = 1000, runner = 5000;
   const t0 = Date.UTC(2026, 11, 8, 10, 0, 0);
@@ -74,7 +81,7 @@ function maakWereld({ A = 1, uitv = {}, ctx = ctxBasis(A), methode = 8 } = {}) {
   const uitvoeringen = {};
   for (const k of namen) uitvoeringen[k] = (uitv[k] || [{ a: 1, c: "success" }]).map(x => ({ ...x }));
   uitvoeringen.aggregatie = Array.from({ length: A }, (_, i) => ({ a: i + 1, c: "success" }));
-  const jobNaamVan = k => (k === "plan" ? "shadow-plan" : k === "aggregatie" ? "shadow-aggregatie" : H.jobNaam(slotVan[k]));
+  const jobNaamVan = k => (k === "plan" ? keten.planJob : k === "aggregatie" ? keten.aggregatieJob : H.jobNaam(slotVan[k]));
   for (const k of namen) {
     let vorige = null;
     for (let a = 1; a <= A; a++) {
@@ -124,7 +131,7 @@ function maakWereld({ A = 1, uitv = {}, ctx = ctxBasis(A), methode = 8 } = {}) {
       if (s.rol === "bouw" && u.c === "success") artifacts.push({ id: id++, name: H.bouwArtifactNaam(s.familie, u.a), expired: false, digest: "sha256:" + "f".repeat(64), workflow_run: { id: ctx.runId } });
     }
   }
-  const w = { context: ctx, jobs, artifacts, zips, needs: Object.fromEntries(T.VERWACHTE_SHADOW_JOBS.map(j => [j, "success"])), p, manifest, rapporten, methode };
+  const w = { context: ctx, jobs, artifacts, zips, needs: Object.fromEntries(keten.verwachteJobs.map(j => [j, "success"])), p, manifest, rapporten, methode, keten };
   return pakIn(w);
 }
 /* (Her)bouwt de resultaat-artifacts en zips uit w.rapporten. */
@@ -142,7 +149,7 @@ function pakIn(w, { methode = w.methode, inhoud = {} } = {}) {
   }
   return w;
 }
-const beoordeel = w => H.beoordeelHerkomst({ context: w.context, jobs: w.jobs, artifacts: w.artifacts, zips: w.zips, needs: w.needs, p: w.p, manifest: w.manifest });
+const beoordeel = w => H.beoordeelHerkomst({ context: w.context, jobs: w.jobs, artifacts: w.artifacts, zips: w.zips, needs: w.needs, p: w.p, manifest: w.manifest, keten: w.keten });
 const kloon = x => JSON.parse(JSON.stringify(x));
 const groen = (w, m) => { const r = beoordeel(w); gelijk(r.problemen, [], m); return r; };
 const rood = (w, m, patroon) => {
@@ -212,7 +219,7 @@ rood(wijzigRapport(maakWereld(), "checkpoint-bouw-a1", r => { r.herkomst.treeSha
   w.rapporten["test-shard-2-a3"] = kloon(w.rapporten["test-shard-2-a2"]); pakIn(w);
   rood(w, "n7a: rapport uit een hogere poging dan de huidige", /poging 3, hoger dan de huidige poging 2/);
   const w2 = maakWereld({ A: 2 });
-  w2.jobs.push({ ...w2.jobs.find(j => j.name === "shadow-test-shard (1)" && j.run_attempt === 2), id: 1, run_attempt: 3 });
+  w2.jobs.push({ ...w2.jobs.find(j => j.name === "test-shard (1)" && j.run_attempt === 2), id: 1, run_attempt: 3 });
   rood(w2, "n7b: jobrecord uit een hogere poging dan de huidige", /hoger dan de huidige poging 2/);
 }
 {
@@ -244,15 +251,15 @@ rood(wijzigRapport(maakWereld(), "test-shard-1-a1", r => { r.van = 4; }), "n12d:
 }
 {
   const w = maakWereld({ A: 2 });
-  const j = w.jobs.find(x => x.name === "shadow-test-shard (3)" && x.run_attempt === 1);
+  const j = w.jobs.find(x => x.name === "test-shard (3)" && x.run_attempt === 1);
   j.created_at = "2026-12-08T11:00:00Z";
   rood(w, "c2: oorspronkelijke uitvoering met created_at na started_at", /uitgevoerde poging niet vast te stellen/);
   const w2 = maakWereld({ A: 2 });
-  const k2 = w2.jobs.find(x => x.name === "shadow-test-shard (3)" && x.run_attempt === 2);
+  const k2 = w2.jobs.find(x => x.name === "test-shard (3)" && x.run_attempt === 2);
   k2.created_at = k2.started_at;
   rood(w2, "c3: record in poging 2 met dezelfde uitvoering maar geen kopie-kenmerk", /lijkt geen kopie/);
   const w3 = maakWereld({ A: 2, uitv: { "test-shard-3": [{ a: 2, c: "success" }] } });
-  w3.jobs.find(x => x.name === "shadow-test-shard (3)" && x.run_attempt === 2).runner_name = "";
+  w3.jobs.find(x => x.name === "test-shard (3)" && x.run_attempt === 2).runner_name = "";
   rood(w3, "c4: jobrecord zonder runner_name", /zonder runner_name/);
 }
 {
@@ -287,7 +294,7 @@ rood(wijzigRapport(maakWereld(), "checkpoint-shard-2-a1", r => { r.herkomst.runn
 rood(wijzigRapport(maakWereld(), "checkpoint-shard-2-a1", r => { r.herkomst.container = "andere@sha256:" + "0".repeat(64); }), "c10a: checkpoint met andere container", /container .* is niet/);
 rood(wijzigRapport(maakWereld(), "test-shard-2-a1", r => { r.herkomst.container = IMG; }), "c10b: test-familie met container", /container .* is niet null/);
 rood(maakWereld({ ctx: ctxBasis(1, { container: null }) }), "c10c: aggregatie zonder verwachte container", /context container/);
-rood(wijzigRapport(maakWereld(), "test-shard-2-a1", r => { r.herkomst.jobId = "shadow-test-bouw"; }), "c11: jobId van een andere job", /jobId shadow-test-bouw is niet shadow-test-shards/);
+rood(wijzigRapport(maakWereld(), "test-shard-2-a1", r => { r.herkomst.jobId = "test-bouw"; }), "c11: jobId van een andere job", /jobId test-bouw is niet test-shards/);
 {
   const w = maakWereld(); w.artifacts.push({ id: 7, name: "iets-anders", expired: false, digest: "sha256:" + "0".repeat(64) });
   rood(w, "c12a: onbekend artifact in de run", /onbekend artifact/);
@@ -312,9 +319,9 @@ for (const slecht of ["failure", "cancelled", "skipped", undefined]) {
   rood(w, "c17a: onverwachte job in de run", /onverwachte job/);
   const w2 = maakWereld(); w2.jobs = w2.jobs.filter(j => j.name !== "shadow-checkpoint-shard (6)");
   rood(w2, "c17b: geen jobrecord voor een slot", /shadow-checkpoint-shard \(6\): geen jobrecord/);
-  const w3 = maakWereld(); w3.jobs.find(j => j.name === "shadow-test-bouw").head_sha = "e".repeat(40);
+  const w3 = maakWereld(); w3.jobs.find(j => j.name === "test-bouw").head_sha = "e".repeat(40);
   rood(w3, "c17c: jobrecord met andere head_sha", /head_sha/);
-  const w4 = maakWereld(); const j4 = w4.jobs.find(j => j.name === "shadow-test-bouw"); w4.jobs.push({ ...j4, id: 4, runner_name: "GitHub Actions 2" });
+  const w4 = maakWereld(); const j4 = w4.jobs.find(j => j.name === "test-bouw"); w4.jobs.push({ ...j4, id: 4, runner_name: "GitHub Actions 2" });
   rood(w4, "c17d: twee jobrecords in dezelfde poging", /2 jobrecords in poging 1/);
 }
 rood(maakWereld({ ctx: ctxBasis(1, { baseSha: null }) }), "c18: pull_request zonder baseSha in de context", /baseSha ontbreekt/);
@@ -325,24 +332,24 @@ const rec = (w, naam, a) => w.jobs.find(j => j.name === naam && j.run_attempt ==
 const zonder = (w, naam, a) => { w.jobs = w.jobs.filter(j => !(j.name === naam && j.run_attempt === a)); return w; };
 const P1 = () => maakWereld({ A: 2, uitv: { "test-shard-3": [{ a: 1, c: "failure" }, { a: 2, c: "success" }] } });
 /* F-01: volledige en aaneengesloten pogingketen */
-rood(zonder(P1(), "shadow-test-shard (2)", 2), "F01a (Neon T1): record van de huidige poging ontbreekt (hoogste 1 < A 2)", /shadow-test-shard \(2\): 0 jobrecords in poging 2/);
-rood(zonder(maakWereld({ A: 3, uitv: { "test-shard-3": [{ a: 1, c: "failure" }, { a: 2, c: "success" }] } }), "shadow-test-shard (2)", 2), "F01b (Neon T2): gat in de kopieketen (poging 2 ontbreekt tussen 1 en 3)", /0 jobrecords in poging 2/);
+rood(zonder(P1(), "test-shard (2)", 2), "F01a (Neon T1): record van de huidige poging ontbreekt (hoogste 1 < A 2)", /test-shard \(2\): 0 jobrecords in poging 2/);
+rood(zonder(maakWereld({ A: 3, uitv: { "test-shard-3": [{ a: 1, c: "failure" }, { a: 2, c: "success" }] } }), "test-shard (2)", 2), "F01b (Neon T2): gat in de kopieketen (poging 2 ontbreekt tussen 1 en 3)", /0 jobrecords in poging 2/);
 {
   const w = maakWereld({ A: 3, uitv: { "test-shard-2": [{ a: 1, c: "success" }, { a: 2, c: "failure" }] } });
-  const r1 = rec(w, "shadow-test-shard (2)", 1), r3 = rec(w, "shadow-test-shard (2)", 3);
+  const r1 = rec(w, "test-shard (2)", 1), r3 = rec(w, "test-shard (2)", 3);
   Object.assign(r3, { started_at: r1.started_at, completed_at: r1.completed_at, runner_id: r1.runner_id, runner_name: r1.runner_name, conclusion: "success" });
   rood(w, "F01c: poging 3 gelijk aan poging 1 met een afwijkende poging 2 ertussen (niet aaneengesloten)", /keten is niet aaneengesloten/);
 }
 rood(zonder(maakWereld({ A: 2, uitv: { "checkpoint-shard-5": [{ a: 2, c: "success" }] } }), "shadow-checkpoint-shard (5)", 1), "F01d: record van een eerdere poging (vóór de uitvoering) ontbreekt", /shadow-checkpoint-shard \(5\): 0 jobrecords in poging 1/);
 {
-  const w = P1(); const r = rec(w, "shadow-test-shard (3)", 1); w.jobs.push({ ...r, id: 777 });
+  const w = P1(); const r = rec(w, "test-shard (3)", 1); w.jobs.push({ ...r, id: 777 });
   rood(w, "F01e: dubbel record in een verdrongen poging", /2 jobrecords in poging 1/);
 }
 rood(zonder(maakWereld({ A: 2 }), "shadow-plan", 2), "F01f: shadow-plan mist de huidige poging", /shadow-plan: 0 jobrecords in poging 2/);
 /* F-02: geldige runner-ID en chronologische tijden */
 {
   const w = P1();
-  for (const j of w.jobs.filter(x => x.name === "shadow-test-shard (2)")) { j.runner_id = null; j.completed_at = "2026-12-08T09:00:00Z"; }
+  for (const j of w.jobs.filter(x => x.name === "test-shard (2)")) { j.runner_id = null; j.completed_at = "2026-12-08T09:00:00Z"; }
   const r = rood(w, "F02a (Neon T7): runner_id null en completed_at vóór started_at", /geldig runner_id/);
   ok(r.problemen.some(x => /completed_at vóór started_at/.test(x)), "F02a: ook de tijdsvolgorde wordt afgekeurd");
 }
@@ -351,9 +358,9 @@ for (const [naam, v] of [["0", 0], ["tekst", "abc"], ["negatief", -3], ["breuk",
   rood(w, `F02b: runner_id ${naam}`, /geldig runner_id/);
 }
 {
-  const w = maakWereld(); const j = rec(w, "shadow-test-bouw", 1); j.completed_at = "2026-12-08T09:59:00Z";
+  const w = maakWereld(); const j = rec(w, "test-bouw", 1); j.completed_at = "2026-12-08T09:59:00Z";
   rood(w, "F02c: alleen completed_at vóór started_at", /completed_at vóór started_at/);
-  const w2 = P1(); rec(w2, "shadow-test-shard (3)", 1).status = "in_progress";
+  const w2 = P1(); rec(w2, "test-shard (3)", 1).status = "in_progress";
   rood(w2, "F02d: verdrongen poging niet afgerond", /record poging 1 heeft status in_progress/);
 }
 /* F-03: unieke numerieke jobidentiteit (check_run_id) */
@@ -365,8 +372,8 @@ rood(wijzigRapport(maakWereld(), "test-shard-4-a1", r => { r.herkomst.checkRunId
   const w = P1();
   const r = groen(w, "F03d: niet herhaalde slot bindt aan het id van de oorspronkelijke uitvoering, niet aan het kopierecord");
   const s = r.provenance.slots.find(x => x.slot === "test-shard-1");
-  ok(s.job.oorspronkelijkId === rec(w, "shadow-test-shard (1)", 1).id && s.job.laatsteId === rec(w, "shadow-test-shard (1)", 2).id && s.job.oorspronkelijkId !== s.job.laatsteId, "F03d: oorspronkelijk id ≠ kopie-id, provenance bevat beide");
-  rood(wijzigRapport(P1(), "test-shard-1-a1", x => { x.herkomst.checkRunId = rec(w, "shadow-test-shard (1)", 2).id; }), "F03e: rapport met het id van het kopierecord", /checkRunId .* is niet de job-ID/);
+  ok(s.job.oorspronkelijkId === rec(w, "test-shard (1)", 1).id && s.job.laatsteId === rec(w, "test-shard (1)", 2).id && s.job.oorspronkelijkId !== s.job.laatsteId, "F03d: oorspronkelijk id ≠ kopie-id, provenance bevat beide");
+  rood(wijzigRapport(P1(), "test-shard-1-a1", x => { x.herkomst.checkRunId = rec(w, "test-shard (1)", 2).id; }), "F03e: rapport met het id van het kopierecord", /checkRunId .* is niet de job-ID/);
 }
 /* F-05: plan- en aggregatiejobs */
 { const w = maakWereld(); rec(w, "shadow-plan", 1).head_sha = "e".repeat(40); rood(w, "F05a (Neon T3): shadow-plan met afwijkende head_sha", /shadow-plan: jobrecord head_sha/); }
@@ -429,12 +436,12 @@ for (const [naam, o, patroon] of [
 groen(maakWereld({ A: 4, uitv: { "checkpoint-extra": [{ a: 1, c: "failure" }, { a: 3, c: "success" }], "test-shard-6": [{ a: 1, c: "failure" }, { a: 2, c: "failure" }, { a: 4, c: "success" }] } }), "P-multi: vier pogingen met verschillende herhaalde slots: groen");
 /* ---------- Neon-herreview C.4-2 (T15–T17): regressietests ---------- */
 /* T15: tegenstrijdige uitkomst tussen oorspronkelijk uitvoeringsrecord en kopie */
-{ const w = P1(); rec(w, "shadow-test-shard (2)", 1).conclusion = "failure"; rood(w, "T15a (Neon T15): oorspronkelijk a1 failure, kopie a2 success", /shadow-test-shard \(2\): kopieketen tegenstrijdig: poging 1 is completed\/failure, poging 2 is completed\/success/); }
-{ const w = maakWereld({ A: 3 }); rec(w, "shadow-test-shard (1)", 2).conclusion = "cancelled"; rood(w, "T15b: middelste kopie a2 cancelled in keten a1..a3", /shadow-test-shard \(1\): kopieketen tegenstrijdig: poging 2 is completed\/cancelled/); }
+{ const w = P1(); rec(w, "test-shard (2)", 1).conclusion = "failure"; rood(w, "T15a (Neon T15): oorspronkelijk a1 failure, kopie a2 success", /test-shard \(2\): kopieketen tegenstrijdig: poging 1 is completed\/failure, poging 2 is completed\/success/); }
+{ const w = maakWereld({ A: 3 }); rec(w, "test-shard (1)", 2).conclusion = "cancelled"; rood(w, "T15b: middelste kopie a2 cancelled in keten a1..a3", /test-shard \(1\): kopieketen tegenstrijdig: poging 2 is completed\/cancelled/); }
 { const w = maakWereld({ A: 2 }); rec(w, "shadow-plan", 1).conclusion = "neutral"; rood(w, "T15c: shadow-plan origineel neutral, kopie success", /shadow-plan: kopieketen tegenstrijdig/); }
 /* T16: afwijkende head_sha in eerdere jobrecords */
-{ const w = P1(); rec(w, "shadow-test-shard (2)", 1).head_sha = "e".repeat(40); rood(w, "T16a (Neon T16): oorspronkelijk a1 andere head_sha dan kopie a2", /shadow-test-shard \(2\): record poging 1 heeft head_sha e{40}, afwijkend van poging 2/); }
-{ const w = P1(); rec(w, "shadow-test-shard (3)", 1).head_sha = "e".repeat(40); rood(w, "T16b: verdrongen mislukte poging a1 met andere head_sha", /shadow-test-shard \(3\): record poging 1 heeft head_sha/); }
+{ const w = P1(); rec(w, "test-shard (2)", 1).head_sha = "e".repeat(40); rood(w, "T16a (Neon T16): oorspronkelijk a1 andere head_sha dan kopie a2", /test-shard \(2\): record poging 1 heeft head_sha e{40}, afwijkend van poging 2/); }
+{ const w = P1(); rec(w, "test-shard (3)", 1).head_sha = "e".repeat(40); rood(w, "T16b: verdrongen mislukte poging a1 met andere head_sha", /test-shard \(3\): record poging 1 heeft head_sha/); }
 { const w = maakWereld({ A: 2, uitv: { "checkpoint-shard-5": [{ a: 2, c: "success" }] } }); rec(w, "shadow-checkpoint-shard (5)", 1).head_sha = "e".repeat(40); rood(w, "T16c: overgeslagen record a1 met andere head_sha", /shadow-checkpoint-shard \(5\): record poging 1 heeft head_sha/); }
 { const w = maakWereld({ A: 2 }); rec(w, "shadow-plan", 1).head_sha = "e".repeat(40); rood(w, "T16d: shadow-plan a1 andere head_sha dan a2", /shadow-plan: record poging 1 heeft head_sha/); }
 { const w = maakWereld({ A: 3, uitv: { "checkpoint-extra": [{ a: 1, c: "failure" }, { a: 2, c: "success" }] } }); rec(w, "shadow-checkpoint-extra", 3).head_sha = "e".repeat(40); rood(w, "T16e: huidige kopie a3 wijkt af van de eerdere records en de context", /shadow-checkpoint-extra: record poging 2 heeft head_sha b{40}, afwijkend van poging 3/); }
@@ -449,6 +456,53 @@ groen(maakWereld({ A: 3 }), "T15–T17 positief: alle slots origineel a1 met kop
 groen(maakWereld({ A: 3, uitv: { "test-shard-1": [{ a: 1, c: "failure" }, { a: 2, c: "failure" }, { a: 3, c: "success" }] } }), "T15–T17 positief: twee mislukte pogingen, uitvoering in a3: groen");
 groen(maakWereld({ A: 3, uitv: { "checkpoint-shard-2": [{ a: 3, c: "success" }] } }), "T15–T17 positief: twee overgeslagen records vóór de uitvoering in a3: groen");
 { const w = maakWereld({ A: 2 }); const r = groen(w, "T15–T17 positief: aggregatie a1 afgerond, a2 actief met runner_id: groen"); ok(Number.isInteger(rec(w, "shadow-aggregatie", 2).runner_id) && r.provenance.aggregatie.poging === 2, "T15–T17 positief: actief aggregatierecord heeft numeriek runner_id"); }
+
+/* ---------- P32-C D1: de echte ketens T.KETENS.test (vereiste check `test`) en T.KETENS.shadow (checkpoint) ---------- */
+{
+  gelijk(H.valideerKeten(T.KETENS.test), [], "D1: keten test is geldig");
+  gelijk(H.valideerKeten(T.KETENS.shadow), [], "D1: keten shadow is geldig");
+  gelijk(H.valideerKeten(BEIDE), [], "D1: testlokale keten met beide families is geldig");
+  for (const [kn, slot, bouw] of [["test", "test-shard-4", "test-bouw"], ["shadow", "checkpoint-shard-4", "checkpoint-bouw"]]) {
+    const keten = T.KETENS[kn], fam = keten.families[0], shardJob = `${T.JOB_PREFIX[fam]}-shards`;
+    const andereKeten = kn === "test" ? T.KETENS.shadow : T.KETENS.test;
+    const W = (o = {}) => maakWereld({ keten, ...o });
+    const r = groen(W(), `D1 ${kn}: alle shards geslaagd is groen`);
+    gelijk(r.provenance.keten, kn, `D1 ${kn}: provenance noemt de keten`);
+    gelijk(r.provenance.slots.map(x => x.slot), H.slots(K, keten.families).map(H.slotSleutel), `D1 ${kn}: precies de slots van de eigen familie`);
+    groen(W({ A: 2, uitv: { [slot]: [{ a: 1, c: "failure" }, { a: 2, c: "success" }] } }), `D1 ${kn}: shard mislukt in poging 1, geslaagd in poging 2 is groen`);
+    rood(W({ uitv: { [slot]: [{ a: 1, c: "failure" }] } }), `D1 ${kn}: één shard mislukt`);
+    { const w = W(); w.needs[shardJob] = "failure"; rood(w, `D1 ${kn}: needs ${shardJob} failure (o.a. canarie of controle rood)`, new RegExp(shardJob)); }
+    { const w = W(); w.needs[keten.planJob] = "failure"; rood(w, `D1 ${kn}: needs ${keten.planJob} failure`, new RegExp(keten.planJob)); }
+    { const w = W(); w.needs[shardJob] = "cancelled"; rood(w, `D1 ${kn}: needs ${shardJob} cancelled (verouderde head)`, new RegExp(shardJob)); }
+    { const w = W(); w.needs[shardJob] = "skipped"; rood(w, `D1 ${kn}: needs ${shardJob} skipped`, new RegExp(shardJob)); }
+    { const w = W(); delete w.needs[shardJob]; rood(w, `D1 ${kn}: needs zonder ${shardJob}`, new RegExp(shardJob)); }
+    { const w = W(); w.needs[andereKeten.verwachteJobs[1]] = "success"; rood(w, `D1 ${kn}: needs met een job van de andere keten`); }
+    { const w = W(); rec(w, H.jobNaam({ familie: fam, rol: "shard", shard: 4 }), 1).conclusion = "cancelled"; rood(w, `D1 ${kn}: jobrecord shard 4 geannuleerd`); }
+    { const w = W(); w.jobs = w.jobs.filter(j => j.name !== H.jobNaam({ familie: fam, rol: "shard", shard: 6 })); rood(w, `D1 ${kn}: jobrecord shard 6 ontbreekt`, /geen jobrecord/); }
+    { const w = W(); w.artifacts = w.artifacts.filter(a => a.name !== `resultaat-${slot}-a1`); rood(w, `D1 ${kn}: resultaat-artifact van shard 4 ontbreekt`); }
+    { const w = W(); w.artifacts = w.artifacts.filter(a => a.name !== H.bouwArtifactNaam(fam, 1)); rood(w, `D1 ${kn}: bouwartifact ontbreekt`); }
+    { const w = W(); const a = w.artifacts.find(x => x.name === `resultaat-${slot}-a1`); a.digest = "sha256:" + "0".repeat(64); rood(w, `D1 ${kn}: verkeerde artifact-digest`); }
+    rood(wijzigRapport(W(), `${slot}-a1`, x => { x.herkomst.artifactBoomhash = "9".repeat(64); }), `D1 ${kn}: verkeerde boomhash in de shardbinding`);
+    rood(wijzigRapport(W(), `${slot}-a1`, x => { x.herkomst.headSha = "e".repeat(40); }), `D1 ${kn}: rapport van een andere head`);
+    rood(wijzigRapport(W(), `${slot}-a1`, x => { x.commandosSha256 = "0".repeat(64); }), `D1 ${kn}: verkeerde commandohash`);
+    rood(wijzigRapport(W(), `${slot}-a1`, x => { x.klaar = false; }), `D1 ${kn}: onvolledig rapport (klaar false)`);
+    rood(wijzigRapport(W(), `${slot}-a1`, x => { x.commandos.pop(); }), `D1 ${kn}: rapport mist een commando`);
+    rood(wijzigRapport(W(), `${bouw}-a1`, x => { x.commandos[0].status = 1; }), `D1 ${kn}: bouwrapport met een mislukt commando`);
+    rood(pakIn(W(), { inhoud: { [`${slot}-a1`]: Buffer.from("{") } }), `D1 ${kn}: rapport is geen geldige JSON`);
+    { const w = W(); rec(w, H.jobNaam({ familie: fam, rol: "shard", shard: 2 }), 1).head_sha = "e".repeat(40); rood(w, `D1 ${kn}: jobrecord van een verouderde head`, /head_sha/); }
+    { const w = W({ ctx: ctxBasis(1, { container: kn === "test" ? IMG : null }) }); rood(w, `D1 ${kn}: verkeerde container in de context`, /container/); }
+    /* Artifacts en jobs van de andere familie horen niet in deze keten. */
+    const ander = maakWereld({ keten: andereKeten });
+    { const w = W(); w.artifacts.push({ ...ander.artifacts.find(a => a.name.startsWith("resultaat-")), id: 99999 }); rood(w, `D1 ${kn}: resultaat-artifact van de andere familie`); }
+    { const w = W(); w.jobs.push({ ...ander.jobs.find(j => /-shard \(1\)$/.test(j.name)), id: 99998 }); rood(w, `D1 ${kn}: jobrecord van de andere familie`); }
+    { const w = W(); w.keten = undefined; rood(w, `D1 ${kn}: zonder keten`, /keten ontbreekt/); }
+    { const w = W(); w.keten = { ...keten, verwachteJobs: keten.verwachteJobs.slice(0, -1) }; rood(w, `D1 ${kn}: keten met onvolledige verwachteJobs`, /verwachteJobs wijkt af/); }
+    { const w = W(); w.keten = BEIDE; rood(w, `D1 ${kn}: dezelfde run beoordeeld met beide families is rood (slots ontbreken)`); }
+  }
+  /* Een run met beide families (zoals de oude Shadow-run) is voor geen van beide echte ketens groen. */
+  rood(Object.assign(maakWereld(), { keten: T.KETENS.test }), "D1: run met beide families als keten test");
+  rood(Object.assign(maakWereld(), { keten: T.KETENS.shadow }), "D1: run met beide families als keten shadow");
+}
 
 /* ---------- Zip-lezer ---------- */
 {
@@ -513,8 +567,8 @@ groen(maakWereld({ A: 3, uitv: { "checkpoint-shard-2": [{ a: 3, c: "success" }] 
     const ev = path.join(tmp, "event.json");
     fs.writeFileSync(ev, JSON.stringify({ pull_request: { head: { sha: HEAD }, base: { sha: BASE } } }));
     const nep = args => (args[1] === "HEAD" ? G : TREE);
-    const h = H.herkomstUitOmgeving({ GITHUB_RUN_ID: "900", GITHUB_RUN_ATTEMPT: "2", GITHUB_JOB: "shadow-test-shards", CI_CHECK_RUN_ID: "4242", CI_RUNNER_NAAM: "GitHub Actions 7", GITHUB_EVENT_NAME: "pull_request", GITHUB_EVENT_PATH: ev, GITHUB_REF: "refs/pull/7/merge", GITHUB_SHA: G }, { naam: "artifact-test-a1", boomhash: BOOM.test, poging: 1 }, nep);
-    gelijk(h, { runId: 900, runAttempt: 2, jobId: "shadow-test-shards", checkRunId: 4242, runnerNaam: "GitHub Actions 7", event: "pull_request", ref: "refs/pull/7/merge", githubSha: G, headSha: HEAD, baseSha: BASE, checkoutSha: G, treeSha: TREE, container: null, artifactNaam: "artifact-test-a1", artifactBoomhash: BOOM.test, artifactProducentPoging: 1 }, "herkomst uit de omgeving (pull_request)");
+    const h = H.herkomstUitOmgeving({ GITHUB_RUN_ID: "900", GITHUB_RUN_ATTEMPT: "2", GITHUB_JOB: "test-shards", CI_CHECK_RUN_ID: "4242", CI_RUNNER_NAAM: "GitHub Actions 7", GITHUB_EVENT_NAME: "pull_request", GITHUB_EVENT_PATH: ev, GITHUB_REF: "refs/pull/7/merge", GITHUB_SHA: G }, { naam: "artifact-test-a1", boomhash: BOOM.test, poging: 1 }, nep);
+    gelijk(h, { runId: 900, runAttempt: 2, jobId: "test-shards", checkRunId: 4242, runnerNaam: "GitHub Actions 7", event: "pull_request", ref: "refs/pull/7/merge", githubSha: G, headSha: HEAD, baseSha: BASE, checkoutSha: G, treeSha: TREE, container: null, artifactNaam: "artifact-test-a1", artifactBoomhash: BOOM.test, artifactProducentPoging: 1 }, "herkomst uit de omgeving (pull_request)");
     gelijk(Object.keys(h), [...H.HERKOMST_VELDEN], "herkomst bevat exact de verplichte velden");
     const d = H.herkomstUitOmgeving({ GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_SHA: G }, {}, () => null);
     ok(d.headSha === G && d.baseSha === null && d.runId === null && d.checkRunId === null && d.checkoutSha === null, "herkomst bij workflow_dispatch; ontbrekende waarden worden null (aggregatie keurt af)");
@@ -534,21 +588,35 @@ groen(maakWereld({ A: 3, uitv: { "checkpoint-shard-2": [{ a: 3, c: "success" }] 
       fs.writeFileSync(path.join(map, "context.json"), JSON.stringify(w.context));
     };
     const cli = (...a) => spawnSync("node", [path.join(__dirname, "verifieer-dekking.js"), "herkomst", map, ...a], { encoding: "utf8", env: { ...process.env, GITHUB_STEP_SUMMARY: "" } });
-    const needs = JSON.stringify(Object.fromEntries(T.VERWACHTE_SHADOW_JOBS.map(j => [j, "success"])));
     const prov = path.join(map, "provenance.json");
-    schrijfWereld(maakWereld({ A: 2, uitv: { "test-shard-3": [{ a: 1, c: "failure" }, { a: 2, c: "success" }] } }));
-    const r0 = cli("--jobs", needs, "--context", path.join(map, "context.json"), "--uit", prov);
-    gelijk(r0.status, 0, `CLI herkomst: groen bij p1 (${r0.stderr.slice(0, 300)})`);
-    const pv = JSON.parse(fs.readFileSync(prov, "utf8"));
-    ok(pv.oordeel === "GROEN" && pv.slots.find(s => s.slot === "test-shard-3").verdrongen.length === 1, "CLI herkomst: provenance.json met oordeel en verdrongen poging");
-    ok(cli("--jobs", JSON.stringify({ ...JSON.parse(needs), "shadow-test-shards": "failure" }), "--context", path.join(map, "context.json"), "--uit", prov).status === 1 && JSON.parse(fs.readFileSync(prov, "utf8")).oordeel === "ROOD", "CLI herkomst: rood bij gefaalde needs, provenance ROOD");
-    ok(cli("--context", path.join(map, "context.json")).status === 1, "CLI herkomst: zonder --jobs rood");
-    ok(cli("--jobs", "geen-json", "--context", path.join(map, "context.json")).status === 1, "CLI herkomst: ongeldige needs rood");
+    const ctxPad = path.join(map, "context.json");
+    /* D1: de CLI beoordeelt altijd precies één keten (--keten test|shadow); zonder of met een onbekende keten exit 2. */
+    for (const [kn, slot] of [["test", "test-shard-3"], ["shadow", "checkpoint-shard-3"]]) {
+      const keten = T.KETENS[kn];
+      const needs = JSON.stringify(Object.fromEntries(keten.verwachteJobs.map(j => [j, "success"])));
+      schrijfWereld(maakWereld({ keten, A: 2, uitv: { [slot]: [{ a: 1, c: "failure" }, { a: 2, c: "success" }] } }));
+      const r0 = cli("--keten", kn, "--jobs", needs, "--context", ctxPad, "--uit", prov);
+      gelijk(r0.status, 0, `CLI herkomst ${kn}: groen bij p1 (${r0.stderr.slice(0, 300)})`);
+      const pv = JSON.parse(fs.readFileSync(prov, "utf8"));
+      ok(pv.oordeel === "GROEN" && pv.keten === kn && pv.slots.find(s => s.slot === slot).verdrongen.length === 1, `CLI herkomst ${kn}: provenance.json met oordeel, keten en verdrongen poging`);
+      const shardJob = keten.verwachteJobs.find(j => j.endsWith("-shards"));
+      ok(cli("--keten", kn, "--jobs", JSON.stringify({ ...JSON.parse(needs), [shardJob]: "failure" }), "--context", ctxPad, "--uit", prov).status === 1 && JSON.parse(fs.readFileSync(prov, "utf8")).oordeel === "ROOD", `CLI herkomst ${kn}: rood bij gefaalde needs, provenance ROOD`);
+      ok(cli("--keten", kn, "--jobs", JSON.stringify({ ...JSON.parse(needs), [shardJob]: "cancelled" }), "--context", ctxPad).status === 1, `CLI herkomst ${kn}: rood bij geannuleerde needs`);
+      const ander = kn === "test" ? "shadow" : "test";
+      ok(cli("--keten", ander, "--jobs", JSON.stringify(Object.fromEntries(T.KETENS[ander].verwachteJobs.map(j => [j, "success"]))), "--context", ctxPad).status === 1, `CLI herkomst ${kn}: dezelfde run beoordeeld als keten ${ander} is rood`);
+      ok(cli("--jobs", needs, "--context", ctxPad).status === 2, `CLI herkomst ${kn}: zonder --keten exit 2`);
+      ok(cli("--keten", "beide", "--jobs", needs, "--context", ctxPad).status === 2, `CLI herkomst ${kn}: onbekende keten exit 2`);
+    }
+    const needs = JSON.stringify(Object.fromEntries(T.KETENS.test.verwachteJobs.map(j => [j, "success"])));
+    schrijfWereld(maakWereld({ keten: T.KETENS.test }));
+    ok(cli("--keten", "test", "--jobs", needs, "--context", ctxPad).status === 0, "CLI herkomst: uitgangswereld keten test groen");
+    ok(cli("--keten", "test", "--context", ctxPad).status === 1, "CLI herkomst: zonder --jobs rood");
+    ok(cli("--keten", "test", "--jobs", "geen-json", "--context", ctxPad).status === 1, "CLI herkomst: ongeldige needs rood");
     fs.writeFileSync(path.join(map, "zips", "niet-een-id.zip"), "x");
-    ok(cli("--jobs", needs, "--context", path.join(map, "context.json")).status === 1, "CLI herkomst: onverwacht bestand in zips/ rood");
+    ok(cli("--keten", "test", "--jobs", needs, "--context", ctxPad).status === 1, "CLI herkomst: onverwacht bestand in zips/ rood");
     fs.unlinkSync(path.join(map, "zips", "niet-een-id.zip"));
     fs.unlinkSync(path.join(map, "jobs.json"));
-    ok(cli("--jobs", needs, "--context", path.join(map, "context.json")).status === 1, "CLI herkomst: ontbrekende jobs.json rood");
+    ok(cli("--keten", "test", "--jobs", needs, "--context", ctxPad).status === 1, "CLI herkomst: ontbrekende jobs.json rood");
     ok(spawnSync("node", [path.join(__dirname, "verifieer-dekking.js"), "herkomst"], { encoding: "utf8" }).status === 2, "CLI herkomst: zonder map exit 2");
 
     /* run-fase binding en extra-rapport */
@@ -695,14 +763,20 @@ if (spawnSync("jq", ["--version"]).status !== 0) {
 }
 
 /* ---------- Statisch workflowcontract (aanvullend op de offline YAML-parsercontrole) ---------- */
+/* D1: de testfamilie staat in ci-interpretatie-v2.yml (keten test, vereiste check `test`), de checkpointfamilie in test-shadow.yml
+   (keten shadow). Per familie gelden dezelfde contracteisen; de shardmatrix heeft per familie hooguit 2 shards tegelijk (C122). */
 {
-  const wf = fs.readFileSync(path.join(T.ROOT, ".github", "workflows", "test-shadow.yml"), "utf8");
-  const jobs = Object.fromEntries(wf.split(/\n(?=  [a-z0-9-]+:\n)/).slice(1).map(j => [j.trim().split(":")[0], j]));
+  const lees = f => fs.readFileSync(path.join(T.ROOT, ".github", "workflows", f), "utf8");
+  const jobsVan = wf => Object.fromEntries(wf.split(/\n(?=  [a-z0-9-]+:\n)/).slice(1).map(j => [j.trim().split(":")[0], j]));
+  const BESTAND = { test: "ci-interpretatie-v2.yml", checkpoint: "test-shadow.yml" };
+  const KETEN_VAN = { test: T.KETENS.test, checkpoint: T.KETENS.shadow };
   const reeks = `[${Array.from({ length: K }, (_, i) => i + 1).join(", ")}]`;
   for (const fam of T.FAMILIES) {
-    const sj = jobs[`shadow-${fam}-shards`], bj = jobs[`shadow-${fam}-bouw`];
+    const wf = lees(BESTAND[fam]), jobs = jobsVan(wf), px = T.JOB_PREFIX[fam];
+    const sj = jobs[`${px}-shards`], bj = jobs[`${px}-bouw`];
     ok(sj.includes(`        shard: ${reeks}\n`), `${fam}: matrix ${reeks}`);
-    ok(/\n    strategy:\n      fail-fast: false\n      matrix:\n/.test(sj) && !/max-parallel/i.test(sj), `${fam}: geen max-parallel in de shardmatrix (C.4-3-proef, D100/D102)`);
+    ok(/\n    strategy:\n      fail-fast: false\n      # C122[^\n]*\n      max-parallel: 2\n      matrix:\n/.test(sj), `${fam}: shardmatrix met max-parallel: 2 (C122)`);
+    ok((wf.match(/^\s*max-parallel:/gm) || []).length === 1, `${fam}: precies één max-parallel-instelling in ${BESTAND[fam]}`);
     ok(sj.includes(`run: node scripts/ci/run-fase.js shard \${{ matrix.shard }} ${K}\n`) && sj.includes(`Shard \${{ matrix.shard }} van ${K}\n`), `${fam}: shardstap voor ${K} shards`);
     const pak = /\n      - name: Artifact vastleggen[^\n]*\n        id: (bewaakt_\d+)\n        run: node scripts\/ci\/run-fase\.js pak\n/.exec(bj);
     ok(pak, `${fam}: pak-stap met id gevonden`);
@@ -712,14 +786,28 @@ if (spawnSync("jq", ["--version"]).status !== 0) {
     ok(sj.includes(`          name: resultaat-${fam}-shard-\${{ matrix.shard }}-a\${{ github.run_attempt }}\n`), `${fam}-shards: resultaat per poging`);
     const afh = fam === "checkpoint" ? [sj, jobs["shadow-checkpoint-extra"]] : [sj];
     for (const j of afh) {
-      ok(j.includes(`          name: \${{ needs.shadow-${fam}-bouw.outputs.artifactNaam }}\n`) && !j.includes("pattern:"), `${fam}: download uitsluitend via de job-output`);
-      for (const [e, o] of [["CI_ARTIFACT_NAAM", "artifactNaam"], ["CI_VERWACHTE_BOOMHASH", "boomhash"], ["CI_PRODUCENT_POGING", "poging"]]) ok(j.includes(`      ${e}: \${{ needs.shadow-${fam}-bouw.outputs.${o} }}\n`), `${fam}: ${e} uit needs`);
+      ok(j.includes(`          name: \${{ needs.${px}-bouw.outputs.artifactNaam }}\n`) && !j.includes("pattern:"), `${fam}: download uitsluitend via de job-output`);
+      for (const [e, o] of [["CI_ARTIFACT_NAAM", "artifactNaam"], ["CI_VERWACHTE_BOOMHASH", "boomhash"], ["CI_PRODUCENT_POGING", "poging"]]) ok(j.includes(`      ${e}: \${{ needs.${px}-bouw.outputs.${o} }}\n`), `${fam}: ${e} uit needs`);
       const b = j.indexOf("run: node scripts/ci/run-fase.js binding"), d = j.indexOf("actions/download-artifact@");
       ok(b > 0 && d > b, `${fam}: bindingcontrole vóór de download`);
     }
     for (const j of [bj, sj]) ok(j.includes("          CI_RUNNER_NAAM: ${{ runner.name }}\n"), `${fam}: runnernaam doorgegeven`);
     for (const j of [bj, sj]) ok(j.includes("          CI_RUNNER_NAAM: ${{ runner.name }}\n          CI_CHECK_RUN_ID: ${{ job.check_run_id }}\n"), `F03 ${fam}: check_run_id naast de runnernaam doorgegeven`);
   }
+  for (const [bestand, keten] of [["ci-interpretatie-v2.yml", T.KETENS.test], ["test-shadow.yml", T.KETENS.shadow]]) {
+    const wf = lees(bestand), ag = jobsVan(wf)[keten.aggregatieJob];
+    ok(/\n    permissions:\n      contents: read\n(?:      #[^\n]*\n)?      actions: read\n/.test(ag) && !/:\s*write\b/.test(ag), `${keten.aggregatieJob}: alleen contents: read en actions: read`);
+    ok(!/merge-multiple|download-artifact/.test(ag), `${keten.aggregatieJob}: geen download-artifact/merge-multiple (geen stil overschrijven)`);
+    ok(ag.includes("run: bash scripts/ci/herkomst-ophalen.sh ci-herkomst") && ag.includes(`node scripts/ci/verifieer-dekking.js herkomst ci-herkomst --keten ${keten.naam} --jobs "$JOBS"`), `${keten.aggregatieJob}: ophalen en herkomstbeoordeling van keten ${keten.naam}`);
+    ok(ag.includes(`name: ${keten.herkomstArtifact}-a\${{ github.run_attempt }}`), `${keten.aggregatieJob}: provenance per poging bewaard`);
+    ok(/      - name: Herkomst, selectie per slot[^\n]*\n        env:\n          CI_RUNNER_NAAM: \$\{\{ runner\.name \}\}\n          CI_CHECK_RUN_ID: \$\{\{ job\.check_run_id \}\}\n        run: \|\n/.test(ag), `F05 ${keten.aggregatieJob}: eigen runnernaam en check_run_id in de beoordelingsstap`);
+    ok(/\n    if: always\(\)\n/.test(ag), `${keten.aggregatieJob} draait altijd`);
+    ok(new RegExp(`\\n    needs:\\n${keten.verwachteJobs.map(j => `      - ${j}\\n`).join("")}    runs-on:`).test(ag), `${keten.aggregatieJob}: needs precies ${keten.verwachteJobs.join(", ")}`);
+    ok((wf.match(/CI_CHECK_RUN_ID: \$\{\{ job\.check_run_id \}\}/g) || []).length === (keten.families.includes("checkpoint") ? 4 : 3), `F03 ${bestand}: check_run_id in alle rapporterende of beoordelende stappen`);
+    ok(!/retention-days: 1\n/.test(wf), `${bestand}: geen artifact met bewaartermijn 1 dag`);
+  }
+  const wf = lees("test-shadow.yml"), jobs = jobsVan(wf);
+  ok(!/\n      image: |CI_CONTAINER_IMAGE/.test(lees("ci-interpretatie-v2.yml")), "keten test: geen container en geen CI_CONTAINER_IMAGE (context container null)");
   const img = /\n      image: (\S+)\n/.exec(jobs["shadow-checkpoint-bouw"])[1];
   for (const j of ["shadow-checkpoint-bouw", "shadow-checkpoint-shards", "shadow-checkpoint-extra", "shadow-aggregatie"]) ok(jobs[j].includes(`      CI_CONTAINER_IMAGE: ${img}\n`), `${j}: CI_CONTAINER_IMAGE gelijk aan het containerimage`);
   for (const j of ["shadow-checkpoint-shards", "shadow-checkpoint-extra"]) ok(jobs[j].includes(`      image: ${img}\n`), `${j}: zelfde containerimage`);
@@ -731,16 +819,6 @@ if (spawnSync("jq", ["--version"]).status !== 0) {
   ok(/run: node scripts\/ci\/run-fase\.js extra-rapport/.test(ex) && ex.includes("          CI_CHECK_RUN_ID: ${{ job.check_run_id }}\n"), "F03 extra: check_run_id in de rapportstap");
   ok(wf.includes("# De drie extra stappen van `checkpoint-npm-test`") && !wf.includes("De twee extra stappen"), "F10 extra: commentaar noemt drie extra stappen");
   ok(/resultaat-checkpoint-extra-a\$\{\{ github\.run_attempt \}\}/.test(ex) && /run: node scripts\/ci\/run-fase\.js extra-rapport/.test(ex), "extra: rapport en upload per poging");
-  const ag = jobs["shadow-aggregatie"];
-  ok(/\n    permissions:\n      contents: read\n(?:      #[^\n]*\n)?      actions: read\n/.test(ag) && !/:\s*write\b/.test(ag), "aggregatie: alleen contents: read en actions: read");
-  ok(!/merge-multiple|download-artifact/.test(ag), "aggregatie: geen download-artifact/merge-multiple meer (geen stil overschrijven)");
-  ok(ag.includes("run: bash scripts/ci/herkomst-ophalen.sh ci-herkomst") && ag.includes("node scripts/ci/verifieer-dekking.js herkomst ci-herkomst --jobs \"$JOBS\""), "aggregatie: ophalen en herkomstbeoordeling");
-  ok(ag.includes("name: shadow-herkomst-a${{ github.run_attempt }}"), "aggregatie: provenance per poging bewaard");
-  ok(/      - name: Herkomst, selectie per slot[^\n]*\n        env:\n          CI_RUNNER_NAAM: \$\{\{ runner\.name \}\}\n          CI_CHECK_RUN_ID: \$\{\{ job\.check_run_id \}\}\n        run: \|\n/.test(ag), "F05 aggregatie: eigen runnernaam en check_run_id in de beoordelingsstap");
-  ok((wf.match(/CI_CHECK_RUN_ID: \$\{\{ job\.check_run_id \}\}/g) || []).length === 6, "F03: check_run_id in alle zes rapporterende of beoordelende stappen");
-  ok(/\n    if: always\(\)\n/.test(ag), "aggregatie draait altijd");
-  ok(!/max-parallel/i.test(wf), "geen enkele max-parallel in de workflow, ook niet in commentaar (C.4-3-proef, D100/D102)");
-  ok(!/retention-days: 1\n/.test(wf), "geen artifact met bewaartermijn 1 dag");
 }
 
 console.log(`Herkomst en rerunselectie: ${n} controles geslaagd (k=${K}; n1–n12, p1–p5, C143-gevallen, zip, binding, CLI, ophaalscript, workflowcontract).`);
