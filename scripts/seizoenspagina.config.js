@@ -246,10 +246,17 @@ const SEIZOENSPAGINAS=Object.freeze([
       alineas:[
         "De voorjaarsvakantie valt niet overal tegelijk: Nederland is voor de schoolvakanties ingedeeld in regio noord, midden en zuid. Dit zijn de adviesdata van het ministerie van OCW; scholen mogen daarvan afwijken. Kijk bij twijfel in de schoolgids."
       ],
+      /* Jaarspecifiek (rijksoverheid.nl, overzicht schoolvakanties 2026-2027): staat bij de tabel van dat jaar. */
+      perJaar:{
+        2027:["In 2027 vallen de adviesdata voor regio zuid niet samen met carnaval. Scholen mogen van de adviesdata afwijken. Kijk voor de vakantiedata van je eigen school in de schoolgids of op de website van de school."]
+      },
       bron:{naam:"Rijksoverheid",url:"https://www.rijksoverheid.nl/onderwerpen/schoolvakanties/overzicht-schoolvakanties-per-schooljaar"}
     },
     teksten:{
       ver:VAKANTIE_VOORAF,
+      /* Vooraf per regio (of alleen de gekozen regio) wanneer de eerste verwachting verschijnt (SEO-03). */
+      verPerRegio:"In regio {regios} begint de {vakantie} op {start}; de eerste weersverwachting voor die vakantiedagen verschijnt hier vanaf {datum}.",
+      verSlot:"De verwachting kan daarna nog veranderen.",
       onbekend:"De data van de voorjaarsvakantie {jaar} zijn nog niet bekend.",
       aftellenMeer:"Nog {n} dagen tot de voorjaarsvakantie{regio}.",
       aftellenGetal:"dagen tot de voorjaarsvakantie{regio}",
@@ -296,6 +303,10 @@ const SEIZOENSPAGINAS=Object.freeze([
       alineas:[
         "De meivakantie valt in regio noord, midden en zuid tegelijk. Dit zijn de vastgestelde data van de Rijksoverheid voor de eerste, verplichte week. Scholen in het basisonderwijs en voortgezet onderwijs mogen hier alleen in bijzondere situaties met toestemming van het ministerie van OCW van afwijken. Scholen kunnen de meivakantie zelf uitbreiden, bijvoorbeeld tot twee weken; zo'n tweede week is aanvullend en niet landelijk vastgesteld. Mbo-instellingen, hogescholen en universiteiten bepalen hun vakantiedata zelf. Kijk bij twijfel in de schoolgids."
       ],
+      /* Jaarspecifiek (rijksoverheid.nl, overzicht schoolvakanties 2026-2027): de aanvullende adviesweek. */
+      perJaar:{
+        2027:["Scholen kunnen de meivakantie 2027 met een week uitbreiden. Het ministerie van OCW geeft daarvoor de adviesdata 1 t/m 9 mei 2027. Die extra week is niet verplicht: iedere school bepaalt zelf of de vakantie langer duurt. Kijk in de schoolgids of op de website van de school. Aftelling en weersverwachting op deze pagina gaan uit van de landelijke meivakantie van 24 april t/m 2 mei."]
+      },
       bron:{naam:"Rijksoverheid",url:"https://www.rijksoverheid.nl/onderwerpen/schoolvakanties/overzicht-schoolvakanties-per-schooljaar"}
     },
     teksten:{
@@ -339,8 +350,9 @@ const SEIZOENSPAGINAS=Object.freeze([
       2028:[{regio:"noord",van:"2028-07-15",tot:"2028-08-27"},{regio:"midden",van:"2028-07-08",tot:"2028-08-20"},{regio:"zuid",van:"2028-07-22",tot:"2028-09-03"}]
     },
     titel:"Weer zomervakantie {jaar}: regen, zon en temperatuur per dag",
-    beschrijving:"Hoe wordt het weer in de zomervakantie {jaar}? Per dag regen, zon en temperatuur in zeven grote plaatsen, met de vakantiedata voor regio noord, midden en zuid.",
-    intro:"Per dag de verwachting voor regen, zon en temperatuur in zeven grote plaatsen.",
+    beschrijving:"Hoe wordt het weer in de zomervakantie {jaar}? Regen, zon en temperatuur in zeven grote plaatsen voor de vakantiedagen binnen de 7-daagse verwachting, met de vakantiedata voor regio noord, midden en zuid.",
+    /* SEO-03: de zes weken zijn niet vooraf te voorspellen; alleen de dagen binnen het voortschrijdende venster. */
+    intro:"Per dag de verwachting voor regen, zon en temperatuur in zeven grote plaatsen, voor de vakantiedagen binnen de 7-daagse verwachting. De zomervakantie duurt zes weken, maar de weersverwachting op deze pagina reikt zeven dagen vooruit. Latere vakantiedagen verschijnen hier vanzelf zodra ze binnen die verwachting vallen.",
     uitleg:{
       kop:"Wanneer is de zomervakantie?",
       alineas:[

@@ -498,6 +498,56 @@ let tz=R.toestand("2027-08-01",zomer);
 assert.equal(tz.dagen.filter(d=>d.zichtbaar).length,7,"zes weken vakantie: alleen de zeven dagen binnen de verwachting");
 assert.equal(R.toestand("2027-09-06",zomer).jaar,2028,"na de laatste vakantiedag schuift de pagina door");
 assert(R.verwachtingUrl(voorjaar,R.toestand("2027-02-15",voorjaar)).includes("snowfall_sum"),"voorjaar vraagt sneeuw op");
+/* SEO-03 (10 december 2026, bron rijksoverheid.nl overzicht schoolvakanties 2026-2027). */
+{
+  /* Voorjaar: vooraf per regio wanneer de eerste verwachting verschijnt; met een gekozen regio alleen die regio. */
+  const mv=(d,r)=>R.meldingTekst(R.toestandVakantie(d,voorjaar,r),voorjaar);
+  assert.equal(mv("2026-12-10",null),"In regio zuid begint de voorjaarsvakantie op zaterdag 13 februari 2027; de eerste weersverwachting voor die vakantiedagen verschijnt hier vanaf zondag 7 februari. In regio noord en midden begint de voorjaarsvakantie op zaterdag 20 februari 2027; de eerste weersverwachting voor die vakantiedagen verschijnt hier vanaf zondag 14 februari. De verwachting kan daarna nog veranderen.");
+  assert.equal(mv("2026-12-10","noord"),"In regio noord begint de voorjaarsvakantie op zaterdag 20 februari 2027; de eerste weersverwachting voor die vakantiedagen verschijnt hier vanaf zondag 14 februari. De verwachting kan daarna nog veranderen.");
+  assert.equal(mv("2026-12-10","midden"),mv("2026-12-10","noord").replace("regio noord","regio midden"));
+  assert.match(mv("2026-12-10","zuid"),/^In regio zuid begint de voorjaarsvakantie op zaterdag 13 februari 2027; .* vanaf zondag 7 februari\. De verwachting kan daarna nog veranderen\.$/);
+  assert.equal(mv("2027-02-06",null),mv("2026-12-10",null),"dag vóór het venster van zuid: zelfde melding");
+  assert.equal(mv("2027-02-07",null),"","zuid in het venster: geen vooraf-melding, de verwachting verschijnt");
+  assert.equal(mv("2027-02-10","noord"),mv("2026-12-10","noord"),"noord gekozen terwijl zuid al in het venster valt: noord wacht tot 14 februari");
+  assert.equal(R.toestandVakantie("2027-02-14",voorjaar,"noord").fase,"verwachting","14 februari: eerste noordelijke vakantiedag in het venster");
+  assert.equal(mv("2027-02-22","zuid"),"In regio zuid begint de voorjaarsvakantie op zaterdag 26 februari 2028; de eerste weersverwachting voor die vakantiedagen verschijnt hier vanaf zondag 20 februari. De verwachting kan daarna nog veranderen.","na de eigen vakantie schuift zuid door naar 2028");
+  /* De vooraf-melding van de andere vakantiepagina's blijft ongewijzigd. */
+  for(const c of [herfst,kerstVak,mei,zomer])assert(!c.teksten.verPerRegio,c.slug+": geen regionale vooraf-melding");
+  assert.equal(R.meldingTekst(R.toestand("2026-12-10",zomer),zomer),"De zomervakantie begint landelijk als eerste op zaterdag 10 juli 2027. Vanaf zondag 4 juli is hier de eerste weersverwachting voor de vakantiedagen beschikbaar. Die kan nog veranderen.");
+  /* Jaarspecifieke toelichting staat in het blok van dat jaar en verdwijnt met dat jaar. */
+  const jaarblok=(html,j)=>{const m=html.match(new RegExp(`<div class="seizoen-dag seizoen-perioden" data-jaar="${j}"( hidden)?>([\\s\\S]*?)</div>`));return m&&{hidden:!!m[1],html:m[2]};};
+  const hv1=pagina(voorjaar,"2026-12-10"),hv2=pagina(voorjaar,"2027-03-01");
+  assert(/<p class="klein seizoen-jaaruitleg">In 2027 vallen de adviesdata voor regio zuid niet samen met carnaval\. Scholen mogen van de adviesdata afwijken\. Kijk voor de vakantiedata van je eigen school in de schoolgids of op de website van de school\.<\/p>/.test(jaarblok(hv1,2027).html),"voorjaar 2027: carnavalstoelichting bij de tabel van 2027");
+  assert(!jaarblok(hv1,2027).hidden&&jaarblok(hv1,2028).hidden&&!/seizoen-jaaruitleg/.test(jaarblok(hv1,2028).html),"2028 zonder 2027-toelichting");
+  assert(jaarblok(hv2,2027).hidden,"na de voorjaarsvakantie 2027 (alle regio's) is het blok met de 2027-toelichting verborgen");
+  assert.equal(R.toestand("2027-03-01",voorjaar).jaar,2028);
+  assert(hv1.includes('<tr data-regio="zuid"><th scope="row">Regio zuid</th><td>13 t/m 21 februari</td></tr>')&&hv1.includes('<tr data-regio="noord"><th scope="row">Regio noord</th><td>20 t/m 28 februari</td></tr>')&&hv1.includes('<tr data-regio="midden"><th scope="row">Regio midden</th><td>20 t/m 28 februari</td></tr>'),"officiële adviesdata 2027 blijven staan");
+  const hm=pagina(mei,"2026-12-10");
+  assert(/Scholen kunnen de meivakantie 2027 met een week uitbreiden\. Het ministerie van OCW geeft daarvoor de adviesdata 1 t\/m 9 mei 2027\. Die extra week is niet verplicht: iedere school bepaalt zelf of de vakantie langer duurt\./.test(jaarblok(hm,2027).html),"mei 2027: aanvullende adviesweek bij de tabel van 2027");
+  assert(/landelijke meivakantie van 24 april t\/m 2 mei/.test(jaarblok(hm,2027).html)&&hm.includes('<td>24 april t/m 2 mei</td>'),"mei: landelijke periode blijft de basis");
+  assert(!/seizoen-jaaruitleg/.test(jaarblok(hm,2028).html)&&jaarblok(pagina(mei,"2027-05-03"),2027).hidden,"mei 2028: geen adviesweek van 2027");
+  assert.equal(R.toestand("2027-05-02",mei).jaar,2027);assert.equal(R.toestand("2027-05-03",mei).jaar,2028,"aftelling en venster volgen de landelijke periode, niet de adviesweek");
+  assert.deepEqual(R.toestand("2027-04-27",mei).dagen.filter(d=>d.zichtbaar).map(d=>d.iso),["2027-04-27","2027-04-28","2027-04-29","2027-04-30","2027-05-01","2027-05-02"],"geen dagen van de adviesweek na 2 mei in het venster");
+  assert.throws(()=>pagina({...mei,uitleg:{...mei.uitleg,perJaar:{2030:["x"]}}},"2026-12-10"),/perJaar noemt 2030/);
+  for(const c of [herfst,kerstVak])assert(!/seizoen-jaaruitleg/.test(pagina(c,"2026-12-10")),c.slug+": geen jaartoelichting");
+  /* Zomer: intro en description beloven alleen de dagen binnen het voortschrijdende venster. */
+  const hz=pagina(zomer,"2026-12-10");
+  assert(hz.includes('<meta name="description" content="Hoe wordt het weer in de zomervakantie 2027? Regen, zon en temperatuur in zeven grote plaatsen voor de vakantiedagen binnen de 7-daagse verwachting, met de vakantiedata voor regio noord, midden en zuid.">'),"zomer: description noemt het 7-daagse venster");
+  assert(hz.includes('<meta property="og:description" content="Hoe wordt het weer in de zomervakantie 2027? Regen, zon'),"zomer: og:description gelijk");
+  assert(hz.includes("<p>Per dag de verwachting voor regen, zon en temperatuur in zeven grote plaatsen, voor de vakantiedagen binnen de 7-daagse verwachting. De zomervakantie duurt zes weken, maar de weersverwachting op deze pagina reikt zeven dagen vooruit."),"zomer: intro over het venster");
+  assert(!/zes weken vooruit|hele zomervakantie/.test(hz),"zomer: geen belofte voor de hele vakantie");
+  assert(hz.includes('<link rel="canonical" href="https://watishetweer.nl/zomervakantie/">')&&hz.includes('"@type":"WebPage","name":"Weer zomervakantie 2027: regen, zon en temperatuur per dag"'),"zomer: canonical en structured data ongewijzigd");
+  for(const [d,n] of [["2027-07-03",0],["2027-07-04",1],["2027-07-10",7],["2027-08-30",7],["2027-09-05",1]])assert.equal(R.toestand(d,zomer).dagen.filter(x=>x.zichtbaar).length,n,"zomervenster op "+d);
+  /* Engels: iedere nieuwe zin heeft een vertaling. */
+  const kern=require("../taal/vertaalkern.js"),en=kern.maakVertaler(require("../taal/en.js"));
+  const vertaald=s=>{const e=en.vertaal(s);assert(e&&e!==s,"geen Engelse vertaling voor: "+s);return e;};
+  assert.equal(vertaald(mv("2026-12-10",null)),"In the southern region, the spring school holiday starts on Saturday 13 February 2027; the first forecast for those holiday days will appear here from Sunday 7 February. In the northern and central regions, the spring school holiday starts on Saturday 20 February 2027; the first forecast for those holiday days will appear here from Sunday 14 February. The forecast may still change after that.");
+  assert.match(vertaald(mv("2026-12-10","midden")),/^In the central region, the spring school holiday starts on Saturday 20 February 2027;/);
+  assert.match(vertaald(voorjaar.uitleg.perJaar[2027][0]),/southern region do not coincide with carnival/);
+  assert.match(vertaald(mei.uitleg.perJaar[2027][0]),/recommends 1 to 9 May 2027.*optional: each school decides/);
+  assert.match(vertaald(zomer.intro),/only looks seven days ahead/);
+  assert.match(vertaald(R.vul(zomer.beschrijving,{jaar:2027})),/^What will the weather be like during the 2027 summer school holiday\? Rain, sunshine and temperature .* within the 7-day forecast/);
+}
 /* Zie-ook-links tussen de kerstpagina's (eigenaar, 12 oktober). */
 const zieOok=slug=>{const m=pagina(vak(slug),"2026-10-12").match(/<p class="seizoen-zieook">([\s\S]*?)<\/p>/);return m?m[1]:"";};
 assert.equal(zieOok("kerstvakantie"),'<span>Zie ook</span> <a href="/witte-kerst/">Witte kerst</a> · <a href="/oud-en-nieuw/">Oud en nieuw</a>');

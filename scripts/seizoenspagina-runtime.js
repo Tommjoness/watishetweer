@@ -87,6 +87,18 @@ function meldingTekst(t,cfg){
   if(t.fase==="onbekend")return vul(cfg.teksten.onbekend,{jaar:t.jaar});
   if(t.fase==="ver"&&cfg.soort==="vakantie"){
     const eerste=t.dagen[0].iso;
+    /* Optioneel (teksten.verPerRegio): per startdatum de regio's met de dag waarop hun eerste verwachting
+       verschijnt; met een gekozen regio alleen die regio. Dezelfde vensterberekening als de toestand. */
+    if(cfg.teksten.verPerRegio){
+      const starts=[...new Set(t.perioden.map(p=>p.van))].filter(van=>dagenTussen(t.vandaag,van)>=0).sort();
+      const zinnen=starts.map(van=>vul(cfg.teksten.verPerRegio,{
+        regios:lijstTekst(t.perioden.filter(p=>p.van===van).map(p=>p.regio)),
+        vakantie:klein(cfg.naam),
+        start:datumTekst(van,true)+" "+van.slice(0,4),
+        datum:datumTekst(plusDagen(van,-(cfg.vensterDagen-1)),true)
+      }));
+      if(zinnen.length)return zinnen.concat(cfg.teksten.verSlot?[cfg.teksten.verSlot]:[]).join(" ");
+    }
     return vul(cfg.teksten.ver,{
       vakantie:klein(cfg.naam),
       landelijk:t.perioden.every(p=>p.van===eerste)?"":"landelijk als eerste ",
