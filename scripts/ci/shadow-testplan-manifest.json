@@ -1,8 +1,8 @@
 {
   "schemaVersie": 1,
-  "manifestVersie": "p32-b-v1",
+  "manifestVersie": "p32-c-v2",
   "gebaseerdOpCommit": "be6770d81821d8f84669f033162281e5c1133e69",
-  "aantalShards": 4,
+  "aantalShards": 6,
   "families": [
     "test",
     "checkpoint"

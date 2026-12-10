@@ -23,7 +23,7 @@ const RUNTIME_BRON = path.join(ROOT, ".weather-runtime-source.tmp");
 const DUREN_BESTAND = path.join(__dirname, "test-duren.json");
 const MANIFEST_BESTAND = path.join(__dirname, "shadow-testplan-manifest.json");
 const MANIFEST_SCHEMA_VERSIE = 1;
-const AANTAL_SHARDS = 4;
+const AANTAL_SHARDS = 6;
 const FAMILIES = Object.freeze(["test", "checkpoint"]);
 const VERWACHTE_SHADOW_JOBS = Object.freeze([
   "shadow-plan",
