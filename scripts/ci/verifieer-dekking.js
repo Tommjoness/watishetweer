@@ -7,14 +7,21 @@
          onafhankelijke, versiegebonden manifest (`scripts/ci/shadow-testplan-manifest.json`); elk commando zit precies één
          keer in de bouwfase of in precies één shard; geen muterend commando in een shard; alle commando's zijn eenvoudig.
      node scripts/ci/verifieer-dekking.js resultaten <map> [--jobs '{"shadow-plan":"success",...}'] [--manifest <pad>]
-         Achteraf: per testfamily (test, checkpoint) precies één bouwrapport en shards 1..4 aanwezig, alle commando's uit het
+         Achteraf (inhoud): per testfamily (test, checkpoint) precies één bouwrapport en shards 1..k aanwezig, alle commando's uit het
          manifest precies één keer uitgevoerd in verwachte volgorde met status 0 en bijbehorende manifestversie/hash; en
          (met --jobs) alle verwachte shadow-jobs `success`. Ontbrekende, dubbele, overgeslagen, geannuleerde of afwijkende
-         resultaten zijn rood. */
+         resultaten zijn rood.
+     node scripts/ci/verifieer-dekking.js herkomst <map> --jobs '<json>' [--manifest <pad>] [--context <pad>] [--uit <pad>]
+         Aggregatie in CI (H4/H5 met C143): <map> bevat jobs.json, artifacts.json en zips/<id>.zip van de GitHub-API
+         (scripts/ci/herkomst-ophalen.sh). Per slot wordt uitsluitend het rapport van de werkelijk laatst uitgevoerde
+         job-uitvoering geaccepteerd (geen terugval naar een oudere poging), gebonden aan run, poging, runner, artifact-ID,
+         digest, checkout/tree en de bouwketen; daarna de inhoudscontroles van `resultaten` en het extra-rapport.
+         Schrijft provenance (--uit) en een stapsamenvatting. */
 
 const fs = require("fs");
 const path = require("path");
 const T = require("./testketen.js");
+const H = require("./herkomst.js");
 
 function laadManifestVeilig(manifestPad = T.MANIFEST_BESTAND) {
   try {
@@ -54,7 +61,7 @@ function leesRapporten(map) {
 }
 
 function parseOpties(args) {
-  const opt = { jobsGegeven: false, jobsJson: undefined, manifestPad: T.MANIFEST_BESTAND, fout: null };
+  const opt = { jobsGegeven: false, jobsJson: undefined, manifestPad: T.MANIFEST_BESTAND, contextPad: null, uitPad: null, fout: null };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === "--jobs") {
@@ -64,6 +71,10 @@ function parseOpties(args) {
       const v = args[++i];
       if (!v) { opt.fout = "--manifest vereist een pad"; break; }
       opt.manifestPad = path.resolve(v);
+    } else if (a === "--context" || a === "--uit") {
+      const v = args[++i];
+      if (!v) { opt.fout = `${a} vereist een pad`; break; }
+      opt[a === "--context" ? "contextPad" : "uitPad"] = path.resolve(v);
     } else {
       opt.fout = `onbekend argument: ${a}`;
       break;
@@ -125,7 +136,43 @@ function main(argv = process.argv.slice(2)) {
     console.log(`\nAlle ${p.alle.length} commando's uit manifest ${manifest.manifestVersie} zijn per familie (${T.FAMILIES.join(", ")}) precies één keer uitgevoerd en geslaagd.`);
     return 0;
   }
-  console.error("gebruik: verifieer-dekking.js plan [--manifest <pad>] | resultaten <map> [--jobs '<json>'] [--manifest <pad>]");
+  if (opdracht === "herkomst") {
+    const [map, ...optArgs] = rest;
+    const opt = parseOpties(optArgs);
+    if (opt.fout) { console.error(`✗ ${opt.fout}`); return 2; }
+    if (!map) { console.error("✗ herkomst vereist een map"); return 2; }
+    const { p, manifest, problemen } = plan(T.leesScripts(), opt.manifestPad);
+    if (problemen.length) {
+      for (const x of problemen.slice(0, 60)) console.error(`✗ ${x}`);
+      return 1;
+    }
+    let needs = null, context = null, opgehaald = null;
+    const uit = [];
+    if (!opt.jobsGegeven) uit.push("--jobs (needs-resultaten) is verplicht");
+    else { try { needs = JSON.parse(opt.jobsJson); } catch { uit.push("de jobresultaten (needs) zijn geen geldige JSON"); } }
+    try { context = opt.contextPad ? JSON.parse(fs.readFileSync(opt.contextPad, "utf8")) : H.contextUitOmgeving(process.env); } catch (e) { uit.push(`context onleesbaar: ${e.message}`); }
+    try { opgehaald = H.leesOpgehaald(path.resolve(map)); } catch (e) { uit.push(`opgehaalde API-gegevens onleesbaar: ${e.message}`); }
+    let prov = { versie: 1, run: context, slots: [], bouwArtifacts: {} };
+    if (!uit.length) {
+      const r = H.beoordeelHerkomst({ context, ...opgehaald, needs, p, manifest });
+      uit.push(...r.problemen);
+      prov = r.provenance;
+    }
+    prov.problemen = uit;
+    prov.oordeel = uit.length ? "ROOD" : "GROEN";
+    if (opt.uitPad) fs.writeFileSync(opt.uitPad, JSON.stringify(prov, null, 1) + "\n");
+    const tabel = H.samenvatting(prov);
+    console.log(tabel);
+    if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Shadow-testketen: herkomst en selectie per slot\n\n${tabel}\n\nOordeel: ${prov.oordeel}${uit.length ? ` (${uit.length} probleem/problemen)` : ""}\n`);
+    if (uit.length) {
+      console.error(`\n✗ ${uit.length} probleem/problemen:`);
+      for (const x of uit.slice(0, 80)) console.error(`  - ${x}`);
+      return 1;
+    }
+    console.log(`\nHerkomst en dekking: alle ${p.alle.length} commando's uit manifest ${manifest.manifestVersie} per familie precies één keer geslaagd in de werkelijk laatst uitgevoerde job van elk slot (run ${context.runId}, poging ${context.runAttempt}); extra-rapport geslaagd; bouwketen per familie eenduidig.`);
+    return 0;
+  }
+  console.error("gebruik: verifieer-dekking.js plan [--manifest <pad>] | resultaten <map> [--jobs '<json>'] [--manifest <pad>] | herkomst <map> --jobs '<json>' [--manifest <pad>] [--context <pad>] [--uit <pad>]");
   return 2;
 }
 
