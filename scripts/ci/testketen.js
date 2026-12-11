@@ -25,28 +25,35 @@ const MANIFEST_BESTAND = path.join(__dirname, "shadow-testplan-manifest.json");
 const MANIFEST_SCHEMA_VERSIE = 1;
 const AANTAL_SHARDS = 6;
 const FAMILIES = Object.freeze(["test", "checkpoint"]);
-/* P32-C D1: de aggregatie is per testfamilie gesplitst in twee ketens, elk in een eigen workflow en run.
-     test    verplichte testfamilie in .github/workflows/ci-interpretatie-v2.yml; de aggregatiejob heet `test` (vereiste check)
-     shadow  niet-verplichte checkpointfamilie in .github/workflows/test-shadow.yml (aggregatie `shadow-aggregatie`)
-   De jobnamen van een familie zijn vast (JOB_PREFIX); de verwachte needs van een keten volgen daaruit (geen losse lijst die kan afwijken). */
-const JOB_PREFIX = Object.freeze({ test: "test", checkpoint: "shadow-checkpoint" });
+/* P32-C D1/D2: de aggregatie is per testfamilie gesplitst in twee ketens, elk in een eigen workflow en run.
+     test        verplichte testfamilie in .github/workflows/ci-interpretatie-v2.yml; de aggregatiejob heet `test` (vereiste check)
+     checkpoint  verplichte checkpointfamilie in .github/workflows/checkpoint-eindronde.yml; de aggregatiejob heet `checkpoint` (vereiste check)
+   De jobnamen van een familie zijn vast (JOB_PREFIX); de verwachte needs van een keten volgen daaruit (geen losse lijst die kan afwijken).
+   D2: `aanvullendeJobs` zijn jobs van dezelfde workflow die niet tot een gesharde familie horen maar wel verplicht moeten slagen
+   (voor `checkpoint`: de bestaande afzonderlijke job `checkpoint-browsers`, A-02). Zij tellen mee in de needs en in de jobset van de run,
+   maar hebben geen rapport of artifact. */
+const JOB_PREFIX = Object.freeze({ test: "test", checkpoint: "checkpoint" });
 function familieJobs(familie) {
   const p = JOB_PREFIX[familie];
   if (!p) throw new Error(`onbekende familie ${JSON.stringify(familie)}`);
   return [`${p}-bouw`, `${p}-shards`, ...(familie === "checkpoint" ? [`${p}-extra`] : [])];
 }
-function maakKeten({ naam, families, planJob, aggregatieJob, herkomstArtifact }) {
+function maakKeten({ naam, families, planJob, aggregatieJob, herkomstArtifact, aanvullendeJobs = [] }) {
   return Object.freeze({
     naam, families: Object.freeze([...families]), planJob, aggregatieJob, herkomstArtifact,
-    verwachteJobs: Object.freeze([planJob, ...families.flatMap(familieJobs)])
+    aanvullendeJobs: Object.freeze([...aanvullendeJobs]),
+    verwachteJobs: Object.freeze([planJob, ...families.flatMap(familieJobs), ...aanvullendeJobs])
   });
 }
 const KETENS = Object.freeze({
   test: maakKeten({ naam: "test", families: ["test"], planJob: "test-plan", aggregatieJob: "test", herkomstArtifact: "test-herkomst" }),
-  shadow: maakKeten({ naam: "shadow", families: ["checkpoint"], planJob: "shadow-plan", aggregatieJob: "shadow-aggregatie", herkomstArtifact: "shadow-herkomst" })
+  checkpoint: maakKeten({
+    naam: "checkpoint", families: ["checkpoint"], planJob: "checkpoint-plan", aggregatieJob: "checkpoint", herkomstArtifact: "checkpoint-herkomst",
+    aanvullendeJobs: ["checkpoint-browsers"]
+  })
 });
-/* Verwachte needs van shadow-aggregatie (na D1 alleen de checkpointfamilie). */
-const VERWACHTE_SHADOW_JOBS = KETENS.shadow.verwachteJobs;
+/* Verwachte needs van de aggregatie `checkpoint` (gesharde checkpointfamilie, aanvullende checkpointtests en checkpoint-browsers). */
+const VERWACHTE_CHECKPOINT_JOBS = KETENS.checkpoint.verwachteJobs;
 
 /* Scripts die public/ schrijven of tijdelijk vervangen. Alles wat apply-*.js heet (behalve .test.js) hoort er ook bij. */
 const MUTATOR_BESTANDEN = Object.freeze(new Set([
@@ -70,6 +77,33 @@ function expandeer(scripts, tekst) {
     } else uit.push(c);
   }
   return uit;
+}
+
+/* P32-C D2: npm voert bij `npm test` en bij ieder (geneste) `npm run <naam>` ook de lifecyclehooks `pre<naam>` en `post<naam>` uit.
+   De gesharde ketens lopen over de geëxpandeerde lijst `node`-commando's en zouden zo'n hook ongemerkt overslaan, terwijl een lokale
+   `npm test` hem wel draait. Daarom is het bestaan van zo'n hook voor een uitgevoerd script fail-closed rood in beide families
+   (plan, run-fase, resultaten en herkomst gebruiken allemaal verifieerPlanTegenManifest). Een hook voor een script dat niet in de
+   testketen zit (bijvoorbeeld `postbuild` bij `npm run build` in checkpoint-browsers) valt er niet onder. */
+function uitgevoerdeScriptNamen(scripts, naam = "test", uit = new Set()) {
+  if (uit.has(naam)) return uit;
+  if (!Object.prototype.hasOwnProperty.call(scripts, naam)) throw new Error(`npm-script ${naam} bestaat niet`);
+  uit.add(naam);
+  for (const onderdeel of String(scripts[naam]).split(" && ")) {
+    const m = /^npm run (\S+)$/.exec(onderdeel.trim());
+    if (m) uitgevoerdeScriptNamen(scripts, m[1], uit);
+  }
+  return uit;
+}
+
+function lifecycleHooks(scripts = leesScripts()) {
+  const hooks = [];
+  for (const naam of uitgevoerdeScriptNamen(scripts)) {
+    for (const soort of ["pre", "post"]) {
+      const hook = `${soort}${naam}`;
+      if (Object.prototype.hasOwnProperty.call(scripts, hook)) hooks.push({ hook, voor: naam, soort });
+    }
+  }
+  return hooks;
 }
 
 function origineleKeten(scripts = leesScripts()) {
@@ -185,6 +219,9 @@ function verifieerPlanTegenManifest(p, manifest = leesTestplanManifest()) {
   for (let i = 0; i < p.alle.length; i++) {
     if (!eenvoudig(p.alle[i])) problemen.push(`geen eenvoudig node-commando op #${i}: ${p.alle[i]}`);
   }
+  /* D2: npm-lifecyclehooks (pre/post) van uitgevoerde scripts vallen buiten de gesharde dekking en zijn daarom rood. */
+  if (!Array.isArray(p.hooks)) problemen.push("plan bevat geen lifecyclehookcontrole (hooks ontbreekt)");
+  else for (const h of p.hooks) problemen.push(`npm-lifecyclehook ${h.hook} (${h.soort} van ${h.voor}) draait bij npm test maar niet in de gesharde keten; verwijder de hook of neem zijn commando's expliciet op in het manifest`);
 
   const manifestIndex = new Map();
   manifest.commandos.forEach((c, i) => manifestIndex.set(c, i));
@@ -290,7 +327,7 @@ function plan(scripts = leesScripts(), aantal = AANTAL_SHARDS, duren = leesDuren
   if (laatste < 0) throw new Error("geen muterend commando gevonden");
   const bouw = alle.map((_, i) => i).filter(i => i <= laatste);
   const shardbaar = alle.map((_, i) => i).filter(i => i > laatste);
-  return { alle, laatsteMutator: laatste, bouw, shardbaar, shards: verdeel(shardbaar, alle, aantal, duren) };
+  return { alle, laatsteMutator: laatste, bouw, shardbaar, shards: verdeel(shardbaar, alle, aantal, duren), hooks: lifecycleHooks(scripts) };
 }
 
 /* ---------- Artifact: inhoud, checksums, scan op gevoelige gegevens ---------- */
@@ -462,8 +499,8 @@ function beoordeelJobs(jobs, verwachteJobs = null) {
 
 module.exports = {
   ROOT, PUBLIC, RUNTIME_BRON, AANTAL_SHARDS, FAMILIES, DUREN_BESTAND,
-  MANIFEST_BESTAND, MANIFEST_SCHEMA_VERSIE, VERWACHTE_SHADOW_JOBS, JOB_PREFIX, KETENS, familieJobs, maakKeten,
-  leesScripts, expandeer, origineleKeten, bestandVan, eenvoudig, isMutator,
+  MANIFEST_BESTAND, MANIFEST_SCHEMA_VERSIE, VERWACHTE_CHECKPOINT_JOBS, JOB_PREFIX, KETENS, familieJobs, maakKeten,
+  leesScripts, expandeer, uitgevoerdeScriptNamen, lifecycleHooks, origineleKeten, bestandVan, eenvoudig, isMutator,
   hashCommandos, leesTestplanManifest, valideerTestplanManifest, verifieerPlanTegenManifest,
   leesDuren, verdeel, plan,
   artifactBestanden, maakManifest, verifieerManifest, scanGevoelig, beoordeelFamilie, beoordeelJobs

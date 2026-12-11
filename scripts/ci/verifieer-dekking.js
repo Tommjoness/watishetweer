@@ -6,19 +6,21 @@
          Vooraf: de commando's van `npm test` komen exact naar identiteit, aantal, volgorde en fasegrens overeen met het
          onafhankelijke, versiegebonden manifest (`scripts/ci/shadow-testplan-manifest.json`); elk commando zit precies één
          keer in de bouwfase of in precies één shard; geen muterend commando in een shard; alle commando's zijn eenvoudig.
-     node scripts/ci/verifieer-dekking.js resultaten <map> --keten <test|shadow> [--jobs '{"test-plan":"success",...}'] [--manifest <pad>]
+     node scripts/ci/verifieer-dekking.js resultaten <map> --keten <test|checkpoint> [--jobs '{"test-plan":"success",...}'] [--manifest <pad>]
          Achteraf (inhoud): per testfamily van de keten precies één bouwrapport en shards 1..k aanwezig, alle commando's uit het
          manifest precies één keer uitgevoerd in verwachte volgorde met status 0 en bijbehorende manifestversie/hash; en
          (met --jobs) alle verwachte jobs van de keten `success`. Ontbrekende, dubbele, overgeslagen, geannuleerde of afwijkende
          resultaten en rapporten van een familie buiten de keten zijn rood.
-     node scripts/ci/verifieer-dekking.js herkomst <map> --keten <test|shadow> --jobs '<json>' [--manifest <pad>] [--context <pad>] [--uit <pad>]
+     node scripts/ci/verifieer-dekking.js herkomst <map> --keten <test|checkpoint> --jobs '<json>' [--manifest <pad>] [--context <pad>] [--uit <pad>]
          Aggregatie in CI (H4/H5 met C143): <map> bevat jobs.json, artifacts.json en zips/<id>.zip van de GitHub-API
          (scripts/ci/herkomst-ophalen.sh). Per slot wordt uitsluitend het rapport van de werkelijk laatst uitgevoerde
          job-uitvoering geaccepteerd (geen terugval naar een oudere poging), gebonden aan run, poging, runner, artifact-ID,
          digest, checkout/tree en de bouwketen; daarna de inhoudscontroles van `resultaten` en het extra-rapport.
          Schrijft provenance (--uit) en een stapsamenvatting.
-   --keten (P32-C D1, verplicht bij resultaten en herkomst): `test` is de verplichte testfamilie (ci-interpretatie-v2.yml, aggregatie
-   `test`), `shadow` de niet-verplichte checkpointfamilie (test-shadow.yml). Een ontbrekende of onbekende keten is exit 2. */
+   --keten (P32-C D1/D2, verplicht bij resultaten en herkomst): `test` is de verplichte testfamilie (ci-interpretatie-v2.yml, aggregatie
+   `test`), `checkpoint` de verplichte checkpointfamilie (checkpoint-eindronde.yml, aggregatie `checkpoint`, met de aanvullende verplichte
+   job `checkpoint-browsers`). Een ontbrekende of onbekende keten is exit 2.
+   Het plan eist bovendien dat er geen npm-lifecyclehook (pre/post) bestaat voor een script dat `npm test` uitvoert (D2). */
 
 const fs = require("fs");
 const path = require("path");
@@ -182,7 +184,7 @@ function main(argv = process.argv.slice(2)) {
     console.log(`\nHerkomst en dekking (keten ${keten.naam}: ${keten.families.join(", ")}): alle ${p.alle.length} commando's uit manifest ${manifest.manifestVersie} per familie precies één keer geslaagd in de werkelijk laatst uitgevoerde job van elk slot (run ${context.runId}, poging ${context.runAttempt})${keten.families.includes("checkpoint") ? "; extra-rapport geslaagd" : ""}; bouwketen per familie eenduidig.`);
     return 0;
   }
-  console.error("gebruik: verifieer-dekking.js plan [--manifest <pad>] | resultaten <map> --keten <test|shadow> [--jobs '<json>'] [--manifest <pad>] | herkomst <map> --keten <test|shadow> --jobs '<json>' [--manifest <pad>] [--context <pad>] [--uit <pad>]");
+  console.error("gebruik: verifieer-dekking.js plan [--manifest <pad>] | resultaten <map> --keten <test|checkpoint> [--jobs '<json>'] [--manifest <pad>] | herkomst <map> --keten <test|checkpoint> --jobs '<json>' [--manifest <pad>] [--context <pad>] [--uit <pad>]");
   return 2;
 }
 

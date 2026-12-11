@@ -21,7 +21,7 @@ const zlib = require("zlib");
 const { spawnSync } = require("child_process");
 const T = require("./testketen.js");
 
-/* De drie extra stappen van checkpoint-npm-test, in shadow-checkpoint-extra ongewijzigd als eigen stappen uitgevoerd. */
+/* De drie extra stappen van de vroegere seriële job checkpoint-npm-test, in checkpoint-extra ongewijzigd als eigen stappen uitgevoerd. */
 const EXTRA_COMMANDOS = Object.freeze([
   "node browser-mobile-cls-budget.test.js",
   "node scripts/waarschuwing-status-browser.test.js",
@@ -46,7 +46,8 @@ const sha256 = buf => crypto.createHash("sha256").update(buf).digest("hex");
 
 /* ---------- Slots ---------- */
 
-/* D1: een keten (T.KETENS.test of T.KETENS.shadow) bepaalt welke families, welke plan- en aggregatiejob en welke needs in één run horen.
+/* D1/D2: een keten (T.KETENS.test of T.KETENS.checkpoint) bepaalt welke families, welke plan- en aggregatiejob, welke aanvullende
+   verplichte jobs (D2: checkpoint-browsers) en welke needs in één run horen.
    Fail-closed: een onbekende of inconsistente keten is rood. */
 function valideerKeten(keten) {
   if (!keten || typeof keten !== "object" || Array.isArray(keten)) return ["keten ontbreekt of is ongeldig"];
@@ -54,7 +55,11 @@ function valideerKeten(keten) {
   const f = keten.families;
   if (!Array.isArray(f) || !f.length || f.some(x => !T.FAMILIES.includes(x)) || new Set(f).size !== f.length) p.push(`keten ${JSON.stringify(keten.naam)}: ongeldige families ${JSON.stringify(f)}`);
   for (const v of ["naam", "planJob", "aggregatieJob", "herkomstArtifact"]) if (!tekstOfNull(keten[v])) p.push(`keten: ${v} ontbreekt`);
+  const aj = keten.aanvullendeJobs;
+  if (!Array.isArray(aj) || aj.some(x => !tekstOfNull(x)) || new Set(aj).size !== aj.length) p.push(`keten ${keten.naam}: aanvullendeJobs ontbreekt of is ongeldig`);
   if (!p.length && JSON.stringify(keten.verwachteJobs) !== JSON.stringify(T.maakKeten(keten).verwachteJobs)) p.push(`keten ${keten.naam}: verwachteJobs wijkt af van de families`);
+  if (!p.length && new Set(keten.verwachteJobs).size !== keten.verwachteJobs.length) p.push(`keten ${keten.naam}: dubbele jobnaam in verwachteJobs`);
+  if (!p.length && (keten.verwachteJobs.includes(keten.aggregatieJob) || slots(T.AANTAL_SHARDS, f).some(x => aj.includes(jobNaam(x))))) p.push(`keten ${keten.naam}: aanvullendeJobs botst met de aggregatiejob of een slot`);
   return p;
 }
 
@@ -382,7 +387,7 @@ function beoordeelHerkomst({ context, jobs, artifacts, zips, needs, p, manifest,
   const alleSlots = slots(aantal, keten.families);
 
   /* Jobs: verwachte set, niets onverwachts. */
-  const verwachteJobNamen = new Set([keten.planJob, keten.aggregatieJob, ...alleSlots.map(jobNaam)]);
+  const verwachteJobNamen = new Set([keten.planJob, keten.aggregatieJob, ...alleSlots.map(jobNaam), ...keten.aanvullendeJobs]);
   for (const j of jobs) if (!j || !verwachteJobNamen.has(j.name)) problemen.push(`onverwachte job in de run: ${j && j.name}`);
   /* F-05: plan- en aggregatiejob horen bij dezelfde head en dezelfde, aaneengesloten pogingketen. */
   const planU = uitvoering(keten.planJob, jobs, A);
@@ -392,6 +397,18 @@ function beoordeelHerkomst({ context, jobs, artifacts, zips, needs, p, manifest,
   const agg = aggregatieRecords(jobs, A, ctx, keten.aggregatieJob);
   problemen.push(...agg.problemen);
   prov.aggregatie = agg.record;
+  /* D2: aanvullende verplichte jobs (checkpoint-browsers) hebben geen rapport; wel eist de aggregatie naast de needs-uitkomst dat de
+     laatste uitvoering (record van de huidige poging) afgerond en geslaagd is, voor dezelfde head, met een volledige pogingketen. */
+  prov.aanvullend = [];
+  for (const naam of keten.aanvullendeJobs) {
+    const { problemen: pr, per } = recordsPerPoging(naam, jobs, A);
+    problemen.push(...pr);
+    if (pr.length) continue;
+    const L = per.get(A)[0];
+    if (L.status !== "completed" || L.conclusion !== "success") problemen.push(`${naam}: laatste uitvoering (poging ${A}) is ${L.status}/${L.conclusion} (verwacht completed/success)`);
+    if (L.head_sha !== ctx.headSha) problemen.push(`${naam}: jobrecord head_sha ${L.head_sha} is niet ${ctx.headSha}`);
+    prov.aanvullend.push({ job: naam, id: L.id, poging: A, status: L.status, conclusie: L.conclusion, runner: L.runner_name, headSha: L.head_sha });
+  }
 
   /* Artifacts: alleen bekende namen, pogingen <= huidige poging. */
   const ontleed = new Map();
@@ -519,6 +536,7 @@ function samenvatting(prov) {
     const v = s.verdrongen.map(x => `a${x.poging}: ${x.uitkomst} (${x.artifactId})`).join("; ") || "–";
     regels.push(`| ${s.slot}${s.herhaald ? " (herhaald)" : ""} | ${s.job ? s.job.poging : "?"} | ${a ? `${a.naam} (${a.id})` : "ontbreekt"} | ${a && a.digest ? a.digest.slice(7, 19) + "…" : "–"} | ${s.rapportSha256 ? s.rapportSha256.slice(0, 12) + "…" : "–"} | ${v} |`);
   }
+  for (const a of prov.aanvullend || []) regels.push(`\nAanvullende verplichte job ${a.job}: ${a.status}/${a.conclusie} in poging ${a.poging} (job-ID ${a.id}, runner ${a.runner})`);
   for (const [f, b] of Object.entries(prov.bouwArtifacts)) regels.push(`\nBouwartifact ${f}: ${b.naam} (${b.id}), poging ${b.poging}, boomhash ${b.boomhash ? b.boomhash.slice(0, 16) : "?"}…`);
   return regels.join("\n");
 }
