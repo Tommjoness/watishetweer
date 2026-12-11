@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Haalt voor shadow-aggregatie (P32-C C.4-2, H3/H4/H5 met C143) alleen-lezend de gegevens van de EIGEN run op via de GitHub-API:
+# Haalt voor de aggregatiejobs `test` en `checkpoint` (P32-C C.4-2, H3/H4/H5 met C143) alleen-lezend de gegevens van de EIGEN run op via de GitHub-API:
 #   <map>/jobs.json       alle jobrecords van alle pogingen (filter=all), alle pagina's; aantal = total_count (fail-closed)
 #   <map>/artifacts.json  alle artifacts van de run, alle pagina's; aantal = total_count (fail-closed)
 #   <map>/zips/<id>.zip   de zip van ieder niet-verlopen resultaat-*-artifact (alle pogingen, ook verdrongen), ongewijzigd

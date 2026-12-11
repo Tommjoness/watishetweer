@@ -8,7 +8,7 @@
      node scripts/ci/run-fase.js controleer            het artifact in de werkmap tegen het manifest (fail-closed)
      node scripts/ci/run-fase.js schoon                geen schrijfacties buiten de verwachte plekken (git status leeg; artifact apart met `controleer`)
      node scripts/ci/run-fase.js binding               shard/extra: artifactnaam, boomhash en producentpoging uit de bouwjob-outputs zijn geldig (H2)
-     node scripts/ci/run-fase.js extra-rapport         shadow-checkpoint-extra: rapport van de drie extra stappen uit hun stapuitkomsten (H1)
+     node scripts/ci/run-fase.js extra-rapport         checkpoint-extra: rapport van de drie extra stappen uit hun stapuitkomsten (H1)
    Elk rapport bevat `herkomst` (H1): run, poging, job, runner, event, ref, GITHUB_SHA, head/base, checkout, tree, container en
    de artifactbinding (naam, boomhash, producentpoging). Zie scripts/ci/herkomst.js.
    Omgeving: CI_FAMILIE (test|checkpoint) en CI_RESULTAAT_MAP (standaard ci-resultaat). Er draait per runner steeds één commando tegelijk:

@@ -735,7 +735,10 @@ function controleerWorkflows(bestanden){
   const bestanden=Object.fromEntries(fs.readdirSync(WF).filter(n=>/\.ya?ml$/.test(n)).map(n=>[n,fs.readFileSync(path.join(WF,n),"utf8")]));
   const r=controleerWorkflows(bestanden);
   assert.deepEqual(r.fouten,[],"workflowcontract:\n"+r.fouten.join("\n"));
-  assert(r.jobs>=27,"te weinig CI-jobs gecontroleerd: "+r.jobs);
+  /* D2: ondergrens 27 -> 26. De seriële bewaakte job checkpoint-npm-test is vervangen door checkpoint-plan/-bouw/-shards/-extra, die de
+     vier bewaakte shadow-jobs uit test-shadow.yml 1:1 overnemen (die workflow vervalt): netto één bewaakte job minder (27 -> 26; bewaakte
+     stappen 164 -> 158, ondergrens 150 blijft). Alle 26 resterende bewaakte jobs worden nog steeds op volledige bewakerbedrading gecontroleerd. */
+  assert(r.jobs>=26,"te weinig CI-jobs gecontroleerd: "+r.jobs);
   assert(r.bewaakteStappen>=150,"te weinig bewaakte stappen: "+r.bewaakteStappen);
   assert.equal(r.e2e,1,"precies één e2e-stap in een netwerknamespace (test-job)");
   /* Mutaties: iedere afwijking moet gevangen worden. */
