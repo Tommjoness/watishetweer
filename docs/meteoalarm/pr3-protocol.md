@@ -32,6 +32,18 @@ waarschuwing. Verliezende upstream-hedge naast gezonde primaire respons telt nie
 als D; een interne fout in iedere bron wel. Cache-H is responsgezondheid, geen
 bewijs van actuele providergezondheid. Alleen vaste codes worden gepubliceerd.
 
+Neutraal scopeantwoord (P32-C, -052). De API geeft `dekking:false`, reden
+`geen plaats-specifieke dekking`, een lege `lijst` en `plaatsSpecifiek:false` als de bron
+bereikbaar is maar geen enkele waarschuwing als plaatsgebonden is bewezen
+(`lib/waarschuwing-scope.cjs`). De classifier telt dit als geldige respons, uitsluitend
+bij de paden compat, feedcache_vers, feedcache_stale en atom en uitsluitend als deze vier
+kenmerken alle kloppen; pad geen blijft alleen geldig met reden `bron onbereikbaar`. Via
+compat of feedcache is het H, via atom (kopklasse `upstream_*`) blijft het D. Iedere andere
+afwijking tussen kop en body blijft `hard`, ook ontbrekend of ongeldig `plaatsSpecifiek`,
+een andere reden, een niet-lege lijst, een verkeerde bron of een verkeerd land. H betekent
+hier responsgezondheid: de bron is bereikbaar en de API gedraagt zich volgens ontwerp. Het
+bewijst geen plaatsgebonden dekking en geen afwezigheid van waarschuwingen elders.
+
 ## Tijd, volgorde en bootstrap
 
 T = 60 minuten uit de bestaande cron; B = 22 minuten uit de bestaande jobtimeout.
@@ -78,6 +90,13 @@ resetanker, ook als er nog geen compatibele voorgeschiedenis bestaat. Een eerste
 zonder betrouwbare voorgeschiedenis is monitor-onbekend/rood. Drie daadwerkelijk
 bewezen directe D-vensters kunnen zelfstandig escalatie bewijzen. Onbekend/hard in
 het benodigde pad wordt nooit overgeslagen naar een ouder gunstig record.
+
+P32-C (-052): het classifiercontract voor het neutrale scopeantwoord is gewijzigd. Dat
+wijzigt de blob-SHA's van `scripts/waarschuwing-responscontrole.mjs` en van dit protocol.
+Eerdere runs zijn daarmee niet compatibel: een D-reeks wordt niet over deze wijziging heen
+voortgezet, `EPOCH`, markers en resultaatstructuur blijven gelijk. De eerste tijdige
+geplande H na de merge is het resetanker; een D zonder compatibel H-anker blijft
+monitor-onbekend/rood tot drie bewezen directe D-vensters.
 
 ## Register, bewijs en aanvraagbudget
 

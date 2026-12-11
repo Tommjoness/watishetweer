@@ -46,6 +46,115 @@ for (const [naam, r, verwacht] of [
 ]) ok(naam, () => assert.equal(classificeer(r, contract).uitkomst, verwacht));
 ok("lengtegrens 200 exact behouden", () => assert.equal(classificeer(response(H.replace(";", " ".repeat(200-H.length) + ";")), contract).uitkomst, "healthy"));
 
+/* P32-C -052: geldig neutraal scopeantwoord (dekking:false, reden "geen plaats-specifieke dekking", lege lijst,
+   plaatsSpecifiek:false). De bodies van de eerste groep komen uit de echte API-scopefunctie met synthetische
+   invoer; de rest is handmatig opgebouwd met telkens precies één afwijking. Geen live aanvragen. */
+{
+  const { alleenPlaatsgebonden } = createRequire(import.meta.url)("../lib/waarschuwing-scope.cjs");
+  const KOP = { compat: H, vers: "feedcache_vers; klasse=ok; feedcache=vers; land=query", stale: "feedcache_stale; klasse=ok; feedcache=stale; land=query",
+    atom: "atom; klasse=upstream_timeout; compat=upstream_timeout; atom=ok; land=query", atomCache: A, geen: D,
+    geenBron: "geen_bron; klasse=ok; land=query", nws: "nws; klasse=ok; nws=ok; land=query",
+    landOnbekend: "land_onbekend; klasse=ok; nominatim=geen_landcode; land=nominatim_geen_land",
+    nominatim: "compat; klasse=ok; compat=ok; nominatim=ok; land=nominatim", intern: "intern; klasse=verwerkingsfout",
+    nevenIntern: "compat; klasse=verwerkingsfout; compat=ok; atom=verwerkingsfout; land=query",
+    strijdig: "compat; klasse=upstream_timeout; compat=upstream_timeout; land=query" };
+  const N = { bron: "MeteoAlarm netherlands", land: "NL", dekking: false, reden: "geen plaats-specifieke dekking", lijst: [], plaatsSpecifiek: false };
+  const zonder = k => { const o = { ...N }; delete o[k]; return o; };
+  const met = o => ({ ...N, ...o });
+  const kaart = (plaats, landelijk) => ({ landelijk, plaatsSpecifiek: plaats, scope: plaats ? "gebied" : "land", kleur: "geel", type: "mist", titel: "x" });
+  const elders = { land: "NL", landNaam: "Nederland", groepen: [{ kleur: "geel", type: "mist", gebieden: ["Utrecht"], meer: 0 }] };
+  const api = d => alleenPlaatsgebonden({ bron: N.bron, land: "NL", ...d });
+  const maak = (kop, b, { status = 200, hdr = {}, tekst } = {}) => ({ response: new Response("", { status, headers: {
+    "x-wiw-edge-cache": "BYPASS", server: "cloudflare", "cf-ray": "fixture", "strict-transport-security": "max-age=31536000",
+    ...(kop === undefined ? {} : { "x-wiw-waarschuwing-pad": kop }), ...hdr } }), text: tekst ?? JSON.stringify(b) });
+  const HARD = c => ["hard", c], BODY = HARD("diagnose_body_contract"), CONTRACT = HARD("responscontract");
+  // [naam, kop, body, opties, [verwachte uitkomst, verwachte code]]
+  const fixtures = [
+    // A. Geldige neutrale responsen via de echte scopefunctie (reproductie van de uitgangsfout)
+    ["scope-API compat: alleen landelijke kaarten", KOP.compat, api({ dekking: true, lijst: [kaart(false, true)], plaatsSpecifiek: true }), {}, ["healthy", "ok"]],
+    ["scope-API compat: landelijke kaart met elders-samenvatting", KOP.compat, api({ dekking: true, lijst: [kaart(false, true)], plaatsSpecifiek: true, elders }), {}, ["healthy", "ok"]],
+    ["scope-API feedcache_vers: alleen onbewezen kaarten", KOP.vers, api({ dekking: true, lijst: [kaart(false, true)], plaatsSpecifiek: true }), {}, ["healthy", "ok"]],
+    ["scope-API feedcache_stale: alleen onbewezen kaarten", KOP.stale, api({ dekking: true, lijst: [kaart(false, true)], plaatsSpecifiek: true }), {}, ["healthy", "ok"]],
+    ["scope-API atom (compat-timeout), niet-lege lijst: blijft upstream", KOP.atom, api({ dekking: true, lijst: [kaart(false, true)], plaatsSpecifiek: false }), {}, ["upstream", "upstream_timeout"]],
+    ["scope-API atom uit cache, niet-lege lijst: blijft upstream", KOP.atomCache, api({ dekking: true, lijst: [kaart(false, true)], plaatsSpecifiek: false }), {}, ["upstream", "upstream_te_laat"]],
+    // B. Referenties die niet mogen veranderen
+    ["referentie compat: lege lijst, dekking true", KOP.compat, api({ dekking: true, lijst: [], plaatsSpecifiek: true }), {}, ["healthy", "ok"]],
+    ["referentie compat: bewezen plaatskaart", KOP.compat, api({ dekking: true, lijst: [kaart(true, false)], plaatsSpecifiek: true }), {}, ["healthy", "ok"]],
+    ["referentie atom: lege lijst, dekking true", KOP.atom, api({ dekking: true, lijst: [], plaatsSpecifiek: false }), {}, ["upstream", "upstream_timeout"]],
+    ["referentie pad geen: bron onbereikbaar", KOP.geen, { ...N, reden: "bron onbereikbaar", plaatsSpecifiek: undefined }, {}, ["upstream", "upstream_timeout"]],
+    // C. Positieve varianten met extra velden (het contract kijkt er niet naar)
+    ["neutraal + elders-object", KOP.compat, met({ elders }), {}, ["healthy", "ok"]],
+    ["neutraal + onbekend extra veld", KOP.compat, met({ extra: 1 }), {}, ["healthy", "ok"]],
+    // D. plaatsSpecifiek: true, null, ontbrekend en andere waarden
+    ["plaatsSpecifiek=true", KOP.compat, met({ plaatsSpecifiek: true }), {}, BODY],
+    ["plaatsSpecifiek=null", KOP.compat, met({ plaatsSpecifiek: null }), {}, BODY],
+    ["plaatsSpecifiek ontbreekt", KOP.compat, zonder("plaatsSpecifiek"), {}, BODY],
+    ["plaatsSpecifiek='false' (string)", KOP.compat, met({ plaatsSpecifiek: "false" }), {}, BODY],
+    ["plaatsSpecifiek=0", KOP.compat, met({ plaatsSpecifiek: 0 }), {}, BODY],
+    ["plaatsSpecifiek={}", KOP.compat, met({ plaatsSpecifiek: {} }), {}, BODY],
+    ["plaatsSpecifiek=true @atom", KOP.atom, met({ plaatsSpecifiek: true }), {}, BODY],
+    ["plaatsSpecifiek=null @feedcache_vers", KOP.vers, met({ plaatsSpecifiek: null }), {}, BODY],
+    ["plaatsSpecifiek ontbreekt @feedcache_stale", KOP.stale, zonder("plaatsSpecifiek"), {}, BODY],
+    // E. reden
+    ["reden leeg", KOP.compat, met({ reden: "" }), {}, BODY],
+    ["reden met hoofdletter", KOP.compat, met({ reden: "Geen plaats-specifieke dekking" }), {}, BODY],
+    ["reden met spatie erachter", KOP.compat, met({ reden: "geen plaats-specifieke dekking " }), {}, BODY],
+    ["reden andere tekst", KOP.compat, met({ reden: "land onbekend" }), {}, BODY],
+    ["reden null", KOP.compat, met({ reden: null }), {}, BODY],
+    ["reden array", KOP.compat, met({ reden: ["geen plaats-specifieke dekking"] }), {}, BODY],
+    ["reden 'bron onbereikbaar' bij compat", KOP.compat, met({ reden: "bron onbereikbaar" }), {}, BODY],
+    ["reden ontbreekt", KOP.compat, zonder("reden"), {}, BODY],
+    // F. dekking
+    ["dekking=true met scope-reden", KOP.compat, met({ dekking: true }), {}, BODY],
+    ["dekking='false' (string)", KOP.compat, met({ dekking: "false" }), {}, CONTRACT],
+    ["dekking=null", KOP.compat, met({ dekking: null }), {}, CONTRACT],
+    ["dekking ontbreekt", KOP.compat, zonder("dekking"), {}, CONTRACT],
+    // G. lijst
+    ["lijst met bewezen plaatskaart", KOP.compat, met({ lijst: [{ plaatsSpecifiek: true }] }), {}, BODY],
+    ["lijst met onbewezen kaart", KOP.compat, met({ lijst: [{ plaatsSpecifiek: false }] }), {}, CONTRACT],
+    ["lijst met kaart zonder plaatsSpecifiek", KOP.compat, met({ lijst: [{}] }), {}, CONTRACT],
+    ["lijst=null", KOP.compat, met({ lijst: null }), {}, CONTRACT],
+    ["lijst ontbreekt", KOP.compat, zonder("lijst"), {}, CONTRACT],
+    ["lijst is object", KOP.compat, met({ lijst: {} }), {}, CONTRACT],
+    // H. bron en land
+    ["bron=null", KOP.compat, met({ bron: null }), {}, BODY],
+    ["bron=NWS", KOP.compat, met({ bron: "National Weather Service" }), {}, BODY],
+    ["bron kleine letters", KOP.compat, met({ bron: "meteoalarm netherlands" }), {}, BODY],
+    ["bron ander land", KOP.compat, met({ bron: "MeteoAlarm belgium" }), {}, BODY],
+    ["bron ontbreekt", KOP.compat, zonder("bron"), {}, BODY],
+    ["land=BE", KOP.compat, met({ land: "BE" }), {}, CONTRACT],
+    ["land=nl (klein)", KOP.compat, met({ land: "nl" }), {}, CONTRACT],
+    ["land ontbreekt", KOP.compat, zonder("land"), {}, CONTRACT],
+    // I. pad en diagnosekop
+    ["pad geen met scope-reden", KOP.geen, N, {}, BODY],
+    ["pad geen met dekking=true", KOP.geen, met({ dekking: true, reden: undefined }), {}, BODY],
+    ["pad geen_bron", KOP.geenBron, N, {}, BODY],
+    ["pad nws", KOP.nws, N, {}, BODY],
+    ["pad land_onbekend", KOP.landOnbekend, N, {}, BODY],
+    ["land=nominatim i.p.v. query", KOP.nominatim, N, {}, BODY],
+    ["pad intern", KOP.intern, N, {}, HARD("verwerkingsfout")],
+    ["compat met interne nevenbron", KOP.nevenIntern, N, {}, HARD("verwerkingsfout")],
+    ["tegenstrijdige kop", KOP.strijdig, N, {}, ["unknown", "diagnostiek_onbekend"]],
+    ["kop ontbreekt", undefined, N, {}, ["unknown", "diagnostiek_onbekend"]],
+    ["kop leeg", "", N, {}, ["unknown", "diagnostiek_onbekend"]],
+    ["kop onbekend", "onbekend; klasse=onbekend", N, {}, ["unknown", "diagnostiek_onbekend"]],
+    ["dubbele kopwaarden", KOP.compat + ", " + KOP.compat, N, {}, ["unknown", "diagnostiek_onbekend"]],
+    // J. transport en contract
+    ["HTTP 503", KOP.compat, N, { status: 503 }, CONTRACT],
+    ["HTTP 400", KOP.compat, N, { status: 400 }, CONTRACT],
+    ["edge-cache HIT", KOP.compat, N, { hdr: { "x-wiw-edge-cache": "HIT" } }, CONTRACT],
+    ["geen Cloudflare-kop", KOP.compat, N, { hdr: { server: "nginx" } }, CONTRACT],
+    ["ongeldige JSON", KOP.compat, N, { tekst: "{" }, CONTRACT],
+    ["JSON-array i.p.v. object", KOP.compat, N, { tekst: "[]" }, CONTRACT]
+  ];
+  for (const [naam, kop, b, opties, [uitkomst, code]] of fixtures) {
+    ok("neutraal-contract: " + naam, () => {
+      const c = classificeer(maak(kop, b, opties), contract);
+      assert.deepEqual([c.uitkomst, c.code], [uitkomst, code]);
+    });
+  }
+}
+
 for (const [codes, uitkomst, calls] of [["H", "healthy", 1], ["DDD", "upstream", 3], ["DHD", "upstream", 3],
   ["DDH", "healthy", 3], ["DHH", "healthy", 3], ["DIH", "hard", 2], ["DUH", "unknown", 2], ["IHH", "hard", 1]]) {
   await asyncOk("venster " + codes, async () => {

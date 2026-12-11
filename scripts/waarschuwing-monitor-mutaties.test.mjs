@@ -62,4 +62,17 @@ try {
     console.log("P32-A MUTATIE GEVANGEN: "+naam);
   }
   console.log("P32-A: 11 negatieve tegenproeven gevangen; 0 live aanvragen.");
+  // P32-C (-052): het neutrale scopeantwoord. Iedere essentiële voorwaarde moet door de fixtures worden bewaakt.
+  const neutraalMutaties=[
+    ["neutraal zonder plaatsSpecifiek-eis","waarschuwing-responscontrole.mjs"," && body.plaatsSpecifiek === false",""],
+    ["neutraal ook bij pad geen","waarschuwing-responscontrole.mjs",'(pad === "geen" ? body.dekking','(pad === "geen" && !neutraalScope ? body.dekking'],
+    ["neutraal met willekeurige reden","waarschuwing-responscontrole.mjs",'body.reden === "geen plaats-specifieke dekking"','typeof body.reden === "string"']
+  ];
+  for(const [naam,b,zoek,vervang] of neutraalMutaties){
+    const p=path.join(map,"scripts",b),origineel=fs.readFileSync(p,"utf8");assert(origineel.includes(zoek),"P32-C-mutatieanker: "+naam);
+    fs.writeFileSync(p,origineel.replace(zoek,vervang));const r=draai();fs.writeFileSync(p,origineel);
+    assert.notEqual(r.status,0,"P32-C-mutatie overleeft: "+naam);assert(/AssertionError/.test(r.stdout+r.stderr),"geen betekenisvolle P32-C-assertie: "+naam);
+    console.log("P32-C MUTATIE GEVANGEN: "+naam);
+  }
+  console.log("P32-C: 3 negatieve tegenproeven op het neutrale scopeantwoord gevangen; 0 live aanvragen.");
 } finally { fs.rmSync(map, { recursive: true, force: true }); }
