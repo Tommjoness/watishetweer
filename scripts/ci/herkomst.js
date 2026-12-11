@@ -397,17 +397,21 @@ function beoordeelHerkomst({ context, jobs, artifacts, zips, needs, p, manifest,
   const agg = aggregatieRecords(jobs, A, ctx, keten.aggregatieJob);
   problemen.push(...agg.problemen);
   prov.aggregatie = agg.record;
-  /* D2: aanvullende verplichte jobs (checkpoint-browsers) hebben geen rapport; wel eist de aggregatie naast de needs-uitkomst dat de
-     laatste uitvoering (record van de huidige poging) afgerond en geslaagd is, voor dezelfde head, met een volledige pogingketen. */
+  /* D2: aanvullende verplichte jobs (checkpoint-browsers) hebben geen rapport. Naast de needs-uitkomst (afzonderlijke poort onderaan) krijgen
+     ze dezelfde afleiding van de werkelijk uitgevoerde poging als plan en slots (uitvoering()): volledige pogingketen, laatste record
+     completed/success met geldige runner en tijden, kopieconsistentie en één head. De provenance legt de oorspronkelijke uitvoering
+     (poging, job-ID) naast de actuele weergave (laatste poging, job-ID) vast. */
   prov.aanvullend = [];
   for (const naam of keten.aanvullendeJobs) {
-    const { problemen: pr, per } = recordsPerPoging(naam, jobs, A);
-    problemen.push(...pr);
-    if (pr.length) continue;
-    const L = per.get(A)[0];
-    if (L.status !== "completed" || L.conclusion !== "success") problemen.push(`${naam}: laatste uitvoering (poging ${A}) is ${L.status}/${L.conclusion} (verwacht completed/success)`);
-    if (L.head_sha !== ctx.headSha) problemen.push(`${naam}: jobrecord head_sha ${L.head_sha} is niet ${ctx.headSha}`);
-    prov.aanvullend.push({ job: naam, id: L.id, poging: A, status: L.status, conclusie: L.conclusion, runner: L.runner_name, headSha: L.head_sha });
+    const u = uitvoering(naam, jobs, A);
+    problemen.push(...u.problemen);
+    if (!u.uitgevoerd) continue;
+    const x = u.uitgevoerd;
+    if (x.headSha !== ctx.headSha) problemen.push(`${naam}: jobrecord head_sha ${x.headSha} is niet ${ctx.headSha}`);
+    prov.aanvullend.push({
+      job: naam, poging: x.poging, laatstePoging: x.laatstePoging, id: x.laatsteId, laatsteId: x.laatsteId, oorspronkelijkId: x.oorspronkelijkId,
+      runner: x.runner, runnerId: x.runnerId, headSha: x.headSha, gestart: x.gestart, klaar: x.klaar, status: x.status, conclusie: x.conclusie
+    });
   }
 
   /* Artifacts: alleen bekende namen, pogingen <= huidige poging. */
@@ -536,7 +540,7 @@ function samenvatting(prov) {
     const v = s.verdrongen.map(x => `a${x.poging}: ${x.uitkomst} (${x.artifactId})`).join("; ") || "–";
     regels.push(`| ${s.slot}${s.herhaald ? " (herhaald)" : ""} | ${s.job ? s.job.poging : "?"} | ${a ? `${a.naam} (${a.id})` : "ontbreekt"} | ${a && a.digest ? a.digest.slice(7, 19) + "…" : "–"} | ${s.rapportSha256 ? s.rapportSha256.slice(0, 12) + "…" : "–"} | ${v} |`);
   }
-  for (const a of prov.aanvullend || []) regels.push(`\nAanvullende verplichte job ${a.job}: ${a.status}/${a.conclusie} in poging ${a.poging} (job-ID ${a.id}, runner ${a.runner})`);
+  for (const a of prov.aanvullend || []) regels.push(`\nAanvullende verplichte job ${a.job}: ${a.status}/${a.conclusie}; oorspronkelijke uitvoering poging ${a.poging} (job-ID ${a.oorspronkelijkId}), actuele weergave poging ${a.laatstePoging} (job-ID ${a.laatsteId}), runner ${a.runner}`);
   for (const [f, b] of Object.entries(prov.bouwArtifacts)) regels.push(`\nBouwartifact ${f}: ${b.naam} (${b.id}), poging ${b.poging}, boomhash ${b.boomhash ? b.boomhash.slice(0, 16) : "?"}…`);
   return regels.join("\n");
 }

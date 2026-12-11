@@ -805,6 +805,44 @@ if (spawnSync("jq", ["--version"]).status !== 0) {
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
 
+/* ---------- P32-C D2 herstel (Codex-bevinding PR #688): checkpoint-browsers krijgt dezelfde uitvoeringsafleiding als plan en rapportjobs ---------- */
+{
+  const keten = T.KETENS.checkpoint, BJ = "checkpoint-browsers";
+  const W = (o = {}) => maakWereld({ keten, A: 2, ...o });
+  const aanv = r => r.provenance.aanvullend.find(x => x.job === BJ);
+  /* Positief: oorspronkelijke uitvoering in poging 1 */
+  { const r = groen(maakWereld({ keten }), "D2h+1: geslaagde uitvoering in poging 1"); const a = aanv(r);
+    ok(a.poging === 1 && a.laatstePoging === 1 && a.oorspronkelijkId === a.laatsteId, "D2h+1: oorspronkelijke en actuele uitvoering vallen samen in de provenance"); }
+  /* Positief: consistente overgenomen uitvoering met nieuw weergave-ID (poging 2 en meerdere pogingen) */
+  { const w = W(); const r = groen(w, "D2h+2: consistente overgenomen uitvoering met nieuw weergave-ID"); const a = aanv(r);
+    ok(a.poging === 1 && a.laatstePoging === 2 && a.oorspronkelijkId === rec(w, BJ, 1).id && a.laatsteId === rec(w, BJ, 2).id && a.oorspronkelijkId !== a.laatsteId, "D2h+2: provenance legt oorspronkelijke uitvoering en actuele weergave vast");
+    ok(a.id === a.laatsteId && a.runner === rec(w, BJ, 1).runner_name && a.runnerId === rec(w, BJ, 1).runner_id && a.gestart === rec(w, BJ, 1).started_at && a.klaar === rec(w, BJ, 1).completed_at && a.headSha === HEAD, "D2h+2: runner, tijden en head in de provenance");
+    ok(H.samenvatting(r.provenance).includes("oorspronkelijke uitvoering poging 1") && H.samenvatting(r.provenance).includes("actuele weergave poging 2"), "D2h+2: samenvatting noemt oorspronkelijke uitvoering en actuele weergave"); }
+  { const w = W({ A: 3 }); const a = aanv(groen(w, "D2h+3: meerdere consistente overgenomen pogingen")); ok(a.poging === 1 && a.laatstePoging === 3 && a.oorspronkelijkId === rec(w, BJ, 1).id && a.laatsteId === rec(w, BJ, 3).id, "D2h+3: oorspronkelijk poging 1, actueel poging 3"); }
+  /* Positief: werkelijk nieuwe geslaagde uitvoering na eerder falen */
+  { const w = W({ uitv: { [`aanv:${BJ}`]: [{ a: 1, c: "failure" }, { a: 2, c: "success" }] } }); const a = aanv(groen(w, "D2h+4: nieuwe geslaagde uitvoering na eerder falen")); ok(a.poging === 2 && a.laatstePoging === 2 && a.oorspronkelijkId === a.laatsteId, "D2h+4: nieuwe uitvoering is zelf de oorspronkelijke"); }
+  { const w = W({ A: 3, uitv: { [`aanv:${BJ}`]: [{ a: 1, c: "failure" }, { a: 2, c: "success" }] } }); const a = aanv(groen(w, "D2h+5: nieuwe uitvoering in poging 2, kopie in poging 3")); ok(a.poging === 2 && a.laatstePoging === 3, "D2h+5: oorspronkelijk poging 2, actueel poging 3"); }
+  /* Negatief (de drie door Codex bewezen onterecht groene situaties) */
+  { const w = W(); rec(w, BJ, 1).head_sha = "e".repeat(40); rood(w, "D2h-1: oorspronkelijk record met afwijkende head", /checkpoint-browsers: record poging 1 heeft head_sha e{40}, afwijkend van poging 2/); }
+  { const w = W(); rec(w, BJ, 1).conclusion = "failure"; rood(w, "D2h-2: dezelfde uitvoering met tegenstrijdige failure/success", /checkpoint-browsers: kopieketen tegenstrijdig: poging 1 is completed\/failure, poging 2 is completed\/success/); }
+  { const w = W(); const r2 = rec(w, BJ, 2); r2.runner_id = null; r2.runner_name = null; rood(w, "D2h-3: laatste weergave zonder runner", /checkpoint-browsers: laatste jobrecord zonder geldig runner_id/); }
+  { const w = W(); rec(w, BJ, 2).started_at = null; rec(w, BJ, 2).completed_at = null; rood(w, "D2h-3b: laatste weergave zonder tijden", /checkpoint-browsers: laatste jobrecord mist geldige tijden/); }
+  { const w = W(); rec(w, BJ, 2).runner_name = ""; rood(w, "D2h-3c: laatste weergave met lege runnernaam", /checkpoint-browsers: laatste jobrecord zonder runner_name/); }
+  { const w = W(); const r2 = rec(w, BJ, 2); r2.completed_at = new Date(Date.parse(r2.started_at) - 1000).toISOString(); rood(w, "D2h-3d: completed_at vóór started_at", /checkpoint-browsers: laatste jobrecord heeft completed_at vóór started_at/); }
+  { const w = W({ A: 3 }); const r2 = rec(w, BJ, 2); r2.started_at = "2026-12-08T09:00:00Z"; rood(w, "D2h-4: onderbroken kopieketen", /checkpoint-browsers: poging 1 heeft dezelfde uitvoering .*niet aaneengesloten/); }
+  { const w = W({ A: 3 }); rec(w, BJ, 2).conclusion = "cancelled"; rood(w, "D2h-4b: middelste kopie tegenstrijdig", /checkpoint-browsers: kopieketen tegenstrijdig: poging 2 is completed\/cancelled/); }
+  { const w = W(); rec(w, BJ, 2).created_at = rec(w, BJ, 2).started_at; rood(w, "D2h-4c: record poging 2 zonder kopie-kenmerk", /checkpoint-browsers: record poging 2 lijkt geen kopie van poging 1/); }
+  rood(zonder(W(), BJ, 1), "D2h-5: ontbrekend eerste record", /checkpoint-browsers: 0 jobrecords in poging 1/);
+  rood(zonder(W(), BJ, 2), "D2h-5b: ontbrekend laatste record", /checkpoint-browsers: 0 jobrecords in poging 2/);
+  { const w = W(); w.jobs.push({ ...rec(w, BJ, 2), id: 88888 }); rood(w, "D2h-5c: dubbel record in poging 2", /checkpoint-browsers: 2 jobrecords in poging 2/); }
+  { const w = W(); rec(w, BJ, 2).conclusion = "failure"; rood(w, "D2h-6: laatste conclusie failure", /checkpoint-browsers: laatste uitvoering \(poging 2\) is completed\/failure/); }
+  { const w = W(); rec(w, BJ, 2).status = "in_progress"; rec(w, BJ, 2).conclusion = null; rood(w, "D2h-6b: laatste status in_progress", /checkpoint-browsers: laatste uitvoering \(poging 2\)/); }
+  { const w = W(); rec(w, BJ, 2).head_sha = "e".repeat(40); rood(w, "D2h-6c: actuele weergave met vreemde head", /checkpoint-browsers: (jobrecord head_sha|record poging 1 heeft head_sha)/); }
+  for (const slecht of ["failure", "cancelled", "skipped", undefined]) { const w = W(); if (slecht === undefined) delete w.needs[BJ]; else w.needs[BJ] = slecht; rood(w, `D2h-7: needs ${BJ} ${JSON.stringify(slecht)} blijft een afzonderlijke poort`, new RegExp(BJ)); }
+  /* Geen tweede herkomstimplementatie: de aanvullende jobs lopen door dezelfde uitvoering() als plan en slots. */
+  ok(!/recordsPerPoging\(naam, jobs, A\)/.test(fs.readFileSync(path.join(__dirname, "herkomst.js"), "utf8").split("for (const naam of keten.aanvullendeJobs)")[1] || ""), "D2h: de aanvullende-jobvalidatie hergebruikt uitvoering() en heeft geen eigen recordsPerPoging-pad");
+}
+
 /* ---------- Statisch workflowcontract (aanvullend op de offline YAML-parsercontrole) ---------- */
 /* D1/D2: de testfamilie staat in ci-interpretatie-v2.yml (keten test, vereiste check `test`), de checkpointfamilie in
    checkpoint-eindronde.yml (keten checkpoint, vereiste check `checkpoint`). Per familie gelden dezelfde contracteisen; de shardmatrix heeft per familie hooguit 2 shards tegelijk (C122). */
