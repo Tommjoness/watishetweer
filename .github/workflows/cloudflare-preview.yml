@@ -26,32 +26,47 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
+      # Bewaker tegen live Open-Meteo in iedere Node-opdracht van deze job. Niet via $GITHUB_ENV: GitHub weigert
+      # NODE_OPTIONS daar. Stappen met een eigen NODE_OPTIONS zetten de bewaker zelf vooraan.
+      NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
       SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
       WEATHER_BUILD_SHA: ${{ github.event.pull_request.head.sha }}
       PR_NUMBER: ${{ github.event.pull_request.number }}
     steps:
       - name: Checkout exacte bron-SHA
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        env:
+          # Het bewakerbestand bestaat vóór de checkout nog niet.
+          NODE_OPTIONS: ""
         with:
           ref: ${{ env.SOURCE_SHA }}
           persist-credentials: false
 
       - name: Bewaker tegen live Open-Meteo
-        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Iedere Node-opdracht
-        # hierna laadt scripts/ci/geen-live-openmeteo.cjs: Open-Meteo is onbereikbaar en elke poging wordt
-        # vastgelegd; de laatste stap van deze job faalt als er één is.
+        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). NODE_OPTIONS in de env van de job laadt
+        # scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht (activeringsbewijs, blokkeren, vastleggen). Deze stap
+        # zet het logpad en een nonce per job en legt nonce, starttijd en de SHA-256 van de bewaker vast als step outputs;
+        # de afsluitende controle eist precies die waarden (fail-closed). Zie docs/open-meteo-monitoring.md.
+        id: bewaker_start
+        shell: bash
         run: |
-          echo "NODE_OPTIONS=--require $GITHUB_WORKSPACE/scripts/ci/geen-live-openmeteo.cjs" >> "$GITHUB_ENV"
-          echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
+          set -euo pipefail
+          nonce="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          start="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          sha="$(sha256sum scripts/ci/geen-live-openmeteo.cjs | cut -d' ' -f1)"
+          { echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl"; echo "GEEN_LIVE_OPENMETEO_NONCE=$nonce"; } >> "$GITHUB_ENV"
+          { echo "nonce=$nonce"; echo "start=$start"; echo "sha256=$sha"; echo "log=$RUNNER_TEMP/geen-live-openmeteo.jsonl"; } >> "$GITHUB_OUTPUT"
       - name: Setup Node
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
 
       - name: Installeer dependencies
+        id: bewaakt_01
         run: npm ci --ignore-scripts
 
       - name: Bouw Cloudflare artifact
+        id: bewaakt_02
         run: npm run build:cloudflare
 
       - name: Stel previewbundel samen
@@ -70,6 +85,16 @@ jobs:
           path: preview-bundle/
           if-no-files-found: error
           retention-days: 3
+      - name: Canarie geen live Open-Meteo
+        # Bewijst met de sentinel canarie.open-meteo.invalid (nooit providerverkeer) dat de bewaker hier werkt.
+        id: bewaakt_canarie
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/geen-live-openmeteo-canarie.cjs
       - name: Controle geen live Open-Meteo
         if: always()
-        run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js
+        env:
+          GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_NONCE: ${{ steps.bewaker_start.outputs.nonce }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_START: ${{ steps.bewaker_start.outputs.start }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_SHA256: ${{ steps.bewaker_start.outputs.sha256 }}
+        run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js "${{ steps.bewaker_start.outputs.log }}"

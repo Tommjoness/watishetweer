@@ -20,7 +20,46 @@ const verwachtSitemapAantal=LOCATIES.length+4+SEIZOENSPAGINAS.length+require("./
 assert(/push:\s*\n\s*branches:\s*\[main\]/.test(workflow),"production-smoke moet na merges/pushes naar main draaien");
 assert(/schedule:\s*\n\s*- cron: ["']\d+ \* \* \* \*["']/.test(workflow),"production-smoke moet ieder uur gepland staan");
 assert(/workflow_dispatch:/.test(workflow),"production-smoke moet handmatig startbaar blijven");
-assert(workflow.includes("EXPECTED_SHA: ${{ github.sha }}"),"workflow moet de exacte GitHub-SHA aan productie koppelen");
+/* Exacte productie-SHA in beide productiesmokes. Push en schedule: github.sha. Een handmatige run buiten main
+   (toets van gewijzigde CI-bedrading vóór de merge) vereist productie_sha, en die moet exact de huidige main-head
+   zijn; de smokes eisen daarna exact die SHA live. Iedere EXPECTED_SHA gebruikt precies deze uitdrukking. */
+{
+  const {spawnSync}=require("child_process");
+  const os=require("os");
+  const UITDRUKKING="EXPECTED_SHA: ${{ inputs.productie_sha || github.sha }}";
+  for(const [naam,eerste,minimaal] of [["production-smoke.yml","production-contract",9],["release-recovery-production.yml","static-production-contract",4]]){
+    const tekst=fs.readFileSync(path.join(root,".github","workflows",naam),"utf8");
+    const regels=tekst.split("\n").filter(r=>/EXPECTED_SHA\s*:/.test(r)).map(r=>r.trim());
+    assert(regels.length>=minimaal&&regels.every(r=>r===UITDRUKKING),naam+": iedere EXPECTED_SHA moet exact '"+UITDRUKKING+"' zijn: "+JSON.stringify(regels));
+    assert(/\n  workflow_dispatch:\n    inputs:\n      productie_sha:\n        description: [^\n]+\n        required: false\n        type: string\n/.test(tekst),naam+": invoer productie_sha ontbreekt of is anders");
+    assert.equal((tekst.match(/inputs\.productie_sha/g)||[]).length,regels.length+1,naam+": productie_sha buiten EXPECTED_SHA en de controle gebruikt");
+    const jobs=tekst.split(/\n(?=  [a-z0-9-]+:\n)/).filter(j=>/^  [a-z0-9-]+:\n    /.test(j));
+    const eersteJob=jobs.find(j=>j.startsWith("  "+eerste+":\n"));
+    assert(eersteJob,naam+": eerste job ontbreekt");
+    for(const j of jobs)if(j!==eersteJob&&/EXPECTED_SHA/.test(j))assert(new RegExp("\\n    needs: (\\[[^\\]]*\\b"+eerste+"\\b[^\\]]*\\]|"+eerste+")\\n").test(j),naam+": job "+j.split(":")[0].trim()+" draait niet na de SHA-controle");
+    const iControle=eersteJob.indexOf("      - name: Controleer de verwachte productie-SHA\n"),iSmoke=eersteJob.indexOf("EXPECTED_SHA");
+    assert(iControle>0&&iControle<iSmoke,naam+": de SHA-controle staat niet vóór de eerste smoke");
+    const stap=eersteJob.slice(iControle).split(/\n(?=      - )/)[0];
+    assert(/\n        env:\n          INVOER_SHA: \$\{\{ inputs\.productie_sha \}\}\n/.test(stap)&&!/\$\{\{[^}]*\}\}/.test(stap.slice(stap.indexOf("run: |"))),naam+": invoer niet via env of expressie in het script");
+    /* Het script zelf, met een nep-git voor de main-head. */
+    const script=stap.slice(stap.indexOf("run: |")+7).split("\n").map(r=>r.replace(/^          /,"")).join("\n");
+    const map=fs.mkdtempSync(path.join(os.tmpdir(),"wiw-productie-sha-"));
+    const MAIN="a".repeat(40),ANDER="b".repeat(40);
+    fs.writeFileSync(path.join(map,"git"),`#!/bin/sh\n[ "$*" = "ls-remote origin refs/heads/main" ] || exit 9\nprintf '%s\\trefs/heads/main\\n' "$NEP_MAIN"\n`,{mode:0o755});
+    const draai=(env)=>spawnSync("bash",["-e","-c",script],{encoding:"utf8",env:{PATH:map+":"+process.env.PATH,NEP_MAIN:MAIN,GITHUB_SHA:MAIN,...env}});
+    const ok=(env,tekst)=>{const r=draai(env);assert.equal(r.status,0,naam+": "+tekst+" hoort te slagen: "+r.stdout+r.stderr);};
+    const fout=(env,tekst,patroon)=>{const r=draai(env);assert.notEqual(r.status,0,naam+": "+tekst+" hoort te falen");assert(patroon.test(r.stdout+r.stderr),naam+": "+tekst+": "+r.stdout+r.stderr);};
+    ok({GITHUB_REF:"refs/heads/main",INVOER_SHA:""},"main zonder invoer");
+    fout({GITHUB_REF:"refs/heads/proef",INVOER_SHA:"",GITHUB_SHA:ANDER},"andere branch zonder invoer",/productie_sha verplicht/);
+    fout({GITHUB_REF:"refs/heads/proef",INVOER_SHA:"abc"},"korte invoer",/geen volledige SHA/);
+    fout({GITHUB_REF:"refs/heads/proef",INVOER_SHA:"A".repeat(40)},"hoofdletters",/geen volledige SHA/);
+    fout({GITHUB_REF:"refs/heads/proef",INVOER_SHA:MAIN+"\nx"},"invoer met extra regel",/geen volledige SHA/);
+    fout({GITHUB_REF:"refs/heads/proef",INVOER_SHA:ANDER},"oude of andere SHA",/niet de huidige main-head/);
+    fout({GITHUB_REF:"refs/heads/proef",INVOER_SHA:MAIN,NEP_MAIN:""},"onbepaalde main-head",/main-head kon niet/);
+    ok({GITHUB_REF:"refs/heads/proef",INVOER_SHA:MAIN},"andere branch met de huidige main-head");
+    fs.rmSync(map,{recursive:true,force:true});
+  }
+}
 assert(workflow.includes("SMOKE_REQUEST_TIMEOUT_MS:"),"workflow moet een expliciete request-timeout instellen");
 assert(workflow.includes("mcr.microsoft.com/playwright:v1.62.1-noble"),"production-smoke moet een vaste browserimage gebruiken");
 assert(workflow.includes("node scripts/run-production-worldwide-browser.js"),"workflow mist de wereldwijde browsermonitor-runner");
@@ -73,7 +112,7 @@ assert(smoke.includes('redirect:"manual"'),"production-smoke moet de www-redirec
   const routes=/const BUILD_ROUTES=\[([^\]]+)\]/.exec(smoke);
   assert(routes,"production-smoke mist de lijst met buildroutes voor de wachtlus");
   const gewacht=routes[1].split(",").map(s=>s.trim());
-  const vergeleken=[...smoke.matchAll(/const (\w+)=await haal\(([^,)]+)\)[^]*?assert\.equal\(buildSha\(\1\.text\),verwacht/g)].map(m=>m[2].trim());
+  const vergeleken=[...smoke.matchAll(/const (\w+)=await haal\(([^,)]+)\)[^]*?controleerBuildSha\(\1,/g)].map(m=>m[2].trim());
   assert(vergeleken.length>=3,"production-smoke vergelijkt onverwacht weinig routes op build-SHA");
   for(const route of vergeleken)assert(gewacht.includes(route),`production-smoke vergelijkt ${route} op build-SHA zonder erop te wachten`);
   assert(/resultaten\.every\(r=>r\.response\.ok&&buildSha\(r\.text\)===verwacht\)/.test(smoke),"wachtlus moet op alle buildroutes de exacte SHA eisen");
@@ -87,6 +126,16 @@ assert(smoke.includes("/api/plaatsnaam?lat=52.3508&lon=5.2647"),"production-smok
 assert(smoke.includes("/api/neerslag?lat=52.3508&lon=5.2647&land=NL"),"production-smoke mist neerslag-API-contract");
 assert(smoke.includes("/api/waarschuwingen?lat=52.3508&lon=5.2647&land=NL"),"production-smoke mist waarschuwingen-API-contract");
 assert(smoke.includes("item.plaatsSpecifiek===true"),"waarschuwingencontract moet plaatsgebonden filtering bewaken");
+
+// AP-2c: behoud bestaande cadence/budget/guard en geen retry voor de classifier.
+assert(workflow.includes('cron: "17 * * * *"'),"AP-2c mag de uurplanning niet wijzigen");
+assert(workflow.includes('timeout-minutes: 22'),"AP-2c mag het jobbudget niet verhogen");
+assert(/haal\(ROOT\+"\/api\/waarschuwingen\?[^"\n]+",\{accept:"application\/json",retry:false,timeoutMs:10000\}\)/.test(smoke),"waarschuwingssensor moet de bestaande request zonder verborgen retry gebruiken");
+assert(workflow.indexOf('name: AP2c v2 upstream')<workflow.indexOf('name: Gate periodieke waarschuwingsrespons'),"D-marker moet vóór escalatiegate staan");
+for(const id of ["bewaakt_monitor_start","bewaakt_monitor_afronding"])assert(workflow.includes("id: "+id),"nieuwe Node-stap moet onder Open-Meteo-bewaker vallen: "+id);
+assert(workflow.includes('MONITOR_INIT_UITKOMST: ${{ steps.bewaakt_monitor_start.outcome }}'),"afronder moet de native uitkomst van de initiestap ontvangen");
+for(const naam of ["observation-complete","healthy","upstream","hard","unknown"])assert.equal(workflow.split("name: AP2c v2 "+naam+"\n").length-1,1,"precies één markerstap "+naam);
+assert(/name: Gate periodieke waarschuwingsrespons\n        if: always\(\)/.test(workflow),"ontbrekende afronderoutput moet fail-closed gate opleveren");
 
 assert.equal(sitemapContract.VERWACHTE_URLS.length,verwachtSitemapAantal,`huidig sitemapcontract moet exact ${verwachtSitemapAantal} canonieke URLs bevatten`);
 assert.equal(new Set(sitemapContract.VERWACHTE_URLS).size,sitemapContract.VERWACHTE_URLS.length,"verwacht sitemapcontract mag geen duplicaten bevatten");

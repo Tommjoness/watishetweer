@@ -38,10 +38,20 @@ function antwoord(cfg, start) {
 }
 
 const GEVALLEN = [
-  { slug: "voorjaarsvakantie", nu: "2026-10-12T10:00:00Z", kop: "Voorjaarsvakantie 2027", aftellen: "124 dagen tot de voorjaarsvakantie in regio zuid", tabellen: 0, en: { kop: "Spring school holiday 2027", aftellen: "124 days to go until the spring school holiday in the southern region" } },
+  { slug: "voorjaarsvakantie", nu: "2026-10-12T10:00:00Z", kop: "Voorjaarsvakantie 2027", aftellen: "124 dagen tot de voorjaarsvakantie in regio zuid", tabellen: 0, en: { kop: "Spring school holiday 2027", aftellen: "124 days to go until the spring school holiday in the southern region" },
+    /* SEO-03: vooraf per regio de eerste verwachtingsdatum en de carnavalstoelichting bij de data van 2027. */
+    melding: "In regio zuid begint de voorjaarsvakantie op zaterdag 13 februari 2027; de eerste weersverwachting voor die vakantiedagen verschijnt hier vanaf zondag 7 februari. In regio noord en midden begint de voorjaarsvakantie op zaterdag 20 februari 2027; de eerste weersverwachting voor die vakantiedagen verschijnt hier vanaf zondag 14 februari. De verwachting kan daarna nog veranderen.",
+    enMelding: "In the southern region, the spring school holiday starts on Saturday 13 February 2027; the first forecast for those holiday days will appear here from Sunday 7 February. In the northern and central regions, the spring school holiday starts on Saturday 20 February 2027; the first forecast for those holiday days will appear here from Sunday 14 February. The forecast may still change after that.",
+    jaaruitleg: [/^In 2027 vallen de adviesdata voor regio zuid niet samen met carnaval\. .*schoolgids/, /^In 2027, the recommended dates for the southern region do not coincide with carnival\. /] },
+  { slug: "voorjaarsvakantie", nu: "2026-12-10T10:00:00Z", plaats: { lat: 52.351, lon: 5.265, land: "NL", label: "Almere" }, kop: "Voorjaarsvakantie 2027", aftellen: "72 dagen tot de voorjaarsvakantie in regio noord", tabellen: 0, en: { aftellen: "72 days to go until the spring school holiday in the northern region" },
+    melding: "In regio noord begint de voorjaarsvakantie op zaterdag 20 februari 2027; de eerste weersverwachting voor die vakantiedagen verschijnt hier vanaf zondag 14 februari. De verwachting kan daarna nog veranderen.",
+    enMelding: "In the northern region, the spring school holiday starts on Saturday 20 February 2027; the first forecast for those holiday days will appear here from Sunday 14 February. The forecast may still change after that." },
   { slug: "voorjaarsvakantie", nu: "2027-02-20T10:00:00Z", start: "2027-02-20", kop: "Voorjaarsvakantie 2027", aftellen: "Het is overal voorjaarsvakantie.", tabellen: 7, koppen: ["Zaterdag 20 februari alle regio's", "Maandag 22 februari regio noord en midden"], en: { aftellen: "It is the spring school holiday everywhere." } },
-  { slug: "meivakantie", nu: "2026-10-12T10:00:00Z", kop: "Meivakantie 2027", aftellen: "194 dagen tot de meivakantie", tabellen: 0, en: { kop: "May school holiday 2027", aftellen: "194 days to go until the May school holiday" } },
+  { slug: "meivakantie", nu: "2026-10-12T10:00:00Z", kop: "Meivakantie 2027", aftellen: "194 dagen tot de meivakantie", tabellen: 0, en: { kop: "May school holiday 2027", aftellen: "194 days to go until the May school holiday" },
+    jaaruitleg: [/^Scholen kunnen de meivakantie 2027 met een week uitbreiden\. Het ministerie van OCW geeft daarvoor de adviesdata 1 t\/m 9 mei 2027\. Die extra week is niet verplicht/, /^Schools can extend the 2027 May school holiday by one week\. .*1 to 9 May 2027.*optional/] },
   { slug: "meivakantie", nu: "2027-04-27T09:00:00Z", start: "2027-04-27", kop: "Meivakantie 2027", aftellen: "Het is meivakantie.", tabellen: 6, koppen: ["Dinsdag 27 april alle regio's", "Zondag 2 mei alle regio's"], en: { aftellen: "It is the May school holiday." } },
+  { slug: "zomervakantie", nu: "2026-12-10T10:00:00Z", kop: "Zomervakantie 2027", aftellen: "212 dagen tot de zomervakantie in regio noord", tabellen: 0, en: { kop: "Summer school holiday 2027", aftellen: "212 days to go until the summer school holiday in the northern region" },
+    intro: [/^Per dag de verwachting voor regen, zon en temperatuur in zeven grote plaatsen, voor de vakantiedagen binnen de 7-daagse verwachting\. De zomervakantie duurt zes weken/, /^For each day, .* within the 7-day forecast\. The summer school holiday lasts six weeks, but the forecast on this page only looks seven days ahead\./] },
   { slug: "zomervakantie", nu: "2027-08-25T09:00:00Z", start: "2027-08-25", kop: "Zomervakantie 2027", aftellen: "Het is zomervakantie in regio midden en zuid.", tabellen: 7, koppen: ["Woensdag 25 augustus regio midden en zuid", "Maandag 30 augustus regio zuid"], en: { aftellen: "It is the summer school holiday in the central and southern regions." } }
 ];
 
@@ -56,7 +66,7 @@ server.listen(0, async () => {
       const page = await context.newPage();
       const fouten = [];
       page.on("pageerror", e => fouten.push(e.message));
-      await page.addInitScript(t => { try { localStorage.clear(); if (t === "en") localStorage.setItem("weerbriefing.taal.v1", "en"); } catch (e) { } }, taal);
+      await page.addInitScript(({ t, plaats }) => { try { localStorage.clear(); if (t === "en") localStorage.setItem("weerbriefing.taal.v1", "en"); if (plaats) localStorage.setItem("weerbriefing.plaats", JSON.stringify(plaats)); } catch (e) { } }, { t: taal, plaats: g.plaats || null });
       await page.clock.setFixedTime(new Date(g.nu));
       await page.route("https://api.open-meteo.com/**", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(antwoord(cfg, g.start || g.nu.slice(0, 10))) }));
       await page.goto(`${base}/${g.slug}/`, { waitUntil: "load" });
@@ -65,6 +75,9 @@ server.listen(0, async () => {
         kop: document.getElementById("seizoen-kop").textContent.trim(),
         aftellen: document.getElementById("seizoen-aftellen").hidden ? "" : document.getElementById("seizoen-aftellen").textContent.replace(/\s+/g, " ").trim(),
         tabellen: document.querySelectorAll("#seizoen-verwachting .seizoen-dag").length,
+        melding: document.getElementById("seizoen-melding").hidden ? "" : document.getElementById("seizoen-melding").textContent.replace(/\s+/g, " ").trim(),
+        jaaruitleg: [...document.querySelectorAll(".seizoen-perioden:not([hidden]) .seizoen-jaaruitleg")].filter(e => e.getClientRects().length).map(e => e.textContent.replace(/\s+/g, " ").trim()),
+        intro: (() => { const p = document.querySelector("#seizoen-kop + p"); return p ? p.textContent.replace(/\s+/g, " ").trim() : ""; })(),
         koppen: [...document.querySelectorAll("#seizoen-verwachting .seizoen-dag h3")].map(h => h.textContent.replace(/\s+/g, " ").trim()),
         overloop: document.documentElement.scrollWidth - innerWidth,
         ontbreekt: window.__WIW_TAAL_ONTBREEKT__ ? [...window.__WIW_TAAL_ONTBREEKT__] : null,
@@ -86,6 +99,11 @@ server.listen(0, async () => {
         if (g.en.kop) assert.equal(m.kop, g.en.kop, `${label}: kop`);
         assert.equal(m.aftellen, g.en.aftellen, `${label}: aftellen`);
       }
+      const i = taal === "nl" ? 0 : 1;
+      if (g.melding) assert.equal(m.melding, taal === "nl" ? g.melding : g.enMelding, `${label}: melding`);
+      if (g.jaaruitleg) assert(m.jaaruitleg.length === 1 && g.jaaruitleg[i].test(m.jaaruitleg[0]), `${label}: jaarspecifieke toelichting ${JSON.stringify(m.jaaruitleg)}`);
+      else if (g.slug === "zomervakantie") assert.deepEqual(m.jaaruitleg, [], `${label}: onverwachte jaarspecifieke toelichting`);
+      if (g.intro) assert(g.intro[i].test(m.intro), `${label}: intro "${m.intro}"`);
       /* Brede opmaak zoals Witte kerst (eigenaar 25 november): op 1366px uitleg links en vakantiedata met bronnen
          rechts, samen over de volle kaartbreedte; op de telefoon onder elkaar in dezelfde volgorde. */
       const u = m.uitleg;

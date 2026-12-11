@@ -197,6 +197,9 @@ function controleer(m,st,taal,L){
   else ok(m.aria&&m.aria.toLowerCase().replace(/,/g,".").includes(m.waarde.split(" · ")[0].toLowerCase().replace(/,/g,".")),`${L}: toegankelijke naam ${m.aria} past niet bij ${m.waarde}`);
 }
 
+/* De kansmeter volgt de tekst asynchroon (kleur-20261012.js: MutationObserver -> requestAnimationFrame). Wacht daarom na een wissel
+   twee frames, begrensd op 2 s. Komt die frame niet, dan blijft de meter oud en slaat controleer() alsnog aan (geen verzwakking). */
+const naRender=page=>page.evaluate(()=>new Promise(r=>{requestAnimationFrame(()=>requestAnimationFrame(r));setTimeout(r,2000);}));
 const zet=(page,kans,mm)=>page.evaluate(([k,m])=>{
   const i=S.d.hourly.time.indexOf(S.d.current.time.slice(0,13)+":00");
   for(let j=i;j<i+4;j++){S.d.hourly.precipitation_probability[j]=k;S.d.hourly.precipitation[j]=m;}
@@ -215,7 +218,7 @@ async function testToestanden(browser,root){
       for(const [idx,st] of reeks.entries()){
         await zet(page,st.kans,st.mm);/* De Engelse vertaallaag schrijft hoogstens 20 keer per 2 s naar dezelfde node (rem tegen heen-en-weer schrijven); een echte verversing komt
            veel zeldzamer voor, dus wissel hier langzaam genoeg. */
-        await page.waitForTimeout(taal==="en"?400:30);
+        await page.waitForTimeout(taal==="en"?400:30);await naRender(page);
         const m=await meetTegel(page),L=`${w}px ${taal} ${schema} ${st.naam}${idx>=TOESTANDEN.length?" (reeks)":""}`;
         controleer(m,st,taal,L);
         if(idx<TOESTANDEN.length){const ax=await axTelling(page,"#popsub");gelijk(ax.zichtbaar,1,`${L}: toelichting precies één keer in de toegankelijkheidsboom (${JSON.stringify(ax)})`);}
@@ -279,7 +282,7 @@ async function testWisselen(browser,root){
     try{
       const hoogtes={};
       for(const naam of rij){
-        const st=vind(naam);await zet(page,st.kans,st.mm);await page.waitForTimeout(150);
+        const st=vind(naam);await zet(page,st.kans,st.mm);await page.waitForTimeout(150);await naRender(page);
         const m=await meetTegel(page),L=`wisselen ${w}px ${naam}`;
         controleer(m,st,"nl",L);
         if(hoogtes[naam]===undefined)hoogtes[naam]=m.h;else ok(Math.abs(hoogtes[naam]-m.h)<=2,`${L}: hoogte ${m.h} wijkt af van eerdere hoogte ${hoogtes[naam]} voor dezelfde toestand`);

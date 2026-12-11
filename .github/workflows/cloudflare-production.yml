@@ -152,20 +152,48 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_PRODUCTIE_ACCOUNT_ID }}
         run: node scripts/cloudflare-api-rate-limit.js
 
+      - name: Bewaker tegen live Open-Meteo voorbereiden
+        # Nonce, starttijd en SHA-256 van de bewaker als step outputs voor de bewaakte build en de controle. Geen secrets,
+        # geen GITHUB_ENV: alleen de buildstap en de canarie laden de bewaker (zie docs/open-meteo-monitoring.md).
+        id: bewaker_start
+        shell: bash
+        run: |
+          set -euo pipefail
+          nonce="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          start="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          sha="$(sha256sum scripts/ci/geen-live-openmeteo.cjs | cut -d' ' -f1)"
+          { echo "nonce=$nonce"; echo "start=$start"; echo "sha256=$sha"; } >> "$GITHUB_OUTPUT"
+
       - name: Bouw Cloudflare productie-artifact
+        id: bewaakt_build
         env:
           WEATHER_BUILD_SHA: ${{ env.SOURCE_SHA }}
           # Geen live Open-Meteo vanuit CI (Open-Meteo, ticket #235915): alleen deze stap (build en
           # tests, zonder secrets) laadt de bewaker; de Cloudflare-stappen met tokens blijven ongemoeid.
           NODE_OPTIONS: --require ${{ github.workspace }}/scripts/ci/geen-live-openmeteo.cjs
           GEEN_LIVE_OPENMETEO_LOG: ${{ runner.temp }}/geen-live-openmeteo.jsonl
+          GEEN_LIVE_OPENMETEO_NONCE: ${{ steps.bewaker_start.outputs.nonce }}
         run: npm run build:cloudflare
+
+      - name: Canarie geen live Open-Meteo tijdens de build
+        # Bewijst met de sentinel canarie.open-meteo.invalid (nooit providerverkeer) dat de bewaker hier werkt. Geen secrets.
+        id: bewaakt_canarie
+        if: ${{ !cancelled() }}
+        env:
+          NODE_OPTIONS: --require ${{ github.workspace }}/scripts/ci/geen-live-openmeteo.cjs
+          GEEN_LIVE_OPENMETEO_LOG: ${{ runner.temp }}/geen-live-openmeteo.jsonl
+          GEEN_LIVE_OPENMETEO_NONCE: ${{ steps.bewaker_start.outputs.nonce }}
+        run: node scripts/ci/geen-live-openmeteo-canarie.cjs
 
       - name: Controle geen live Open-Meteo tijdens de build
         if: always()
         env:
-          GEEN_LIVE_OPENMETEO_LOG: ${{ runner.temp }}/geen-live-openmeteo.jsonl
-        run: node scripts/ci/geen-live-openmeteo-controle.js
+          # De controle krijgt de stappencontext, voor de bewijsplicht van de buildstap (bewaakt_build) en de canarie.
+          GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_NONCE: ${{ steps.bewaker_start.outputs.nonce }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_START: ${{ steps.bewaker_start.outputs.start }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_SHA256: ${{ steps.bewaker_start.outputs.sha256 }}
+        run: node scripts/ci/geen-live-openmeteo-controle.js "${{ runner.temp }}/geen-live-openmeteo.jsonl"
 
       # Eerst exact hetzelfde artifact als releasekandidaat (Pages-preview) uitrollen
       # en volledig smoken. Pas als dat groen is, gaat hetzelfde public/ naar

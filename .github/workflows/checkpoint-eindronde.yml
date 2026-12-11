@@ -1,61 +1,358 @@
-# Eindronde checkpoint: twee parallelle jobs en één samenvattende check.
-#
-# Voorheen liep alles in één seriële job met een limiet van 45 minuten. Dat
-# werkte op een snelle runner (circa 39 minuten) maar niet op een trage
-# (circa 47 minuten). Nu lopen dezelfde stappen, in dezelfde volgorde per job,
-# op twee runners tegelijk:
-#   checkpoint-npm-test  npm test, daarna de CLS-controle en de staff-audit op
-#                        het postbuild-artifact dat npm test achterlaat.
-#   checkpoint-browsers  npm run build (maakt public/ zelf leeg en bouwt opnieuw,
-#                        dus onafhankelijk van een eerdere stap), daarna alle
-#                        afzonderlijke browsercontroles.
-#
-# De verplichte statuscheck van de branchregels heet "checkpoint" en is de job
-# onderaan. Die slaagt alleen als beide jobs "success" zijn. Hij draait altijd
-# (if: always()): zonder dat zou een mislukte of geannuleerde job de samenvatting
-# "skipped" maken, en een overgeslagen verplichte check telt bij GitHub als geslaagd.
+# Verplichte checkpointfamilie `checkpoint` (P32-C D2): dezelfde 302 testcommando's als `npm test` (vastgelegd in scripts/ci/shadow-testplan-manifest.json),
+# met de bouwfase (227 commando's) één keer in `checkpoint-bouw` en de 75 tests ná de laatste artifact-mutatie verdeeld over zes shards op eigen
+# runners (manifest p32-c-v2; verdeling op maximumgewichten in scripts/ci/test-duren.json), plus de drie aanvullende checkpointtests (CLS-budget,
+# waarschuwingsstatus en staff-audit in Chromium en WebKit) in `checkpoint-extra`. Vervangt de vroegere seriële job `checkpoint-npm-test` (npm test,
+# CLS-budget, waarschuwingsstatus, staff-audit); de afzonderlijke browsercontroles blijven ongewijzigd in `checkpoint-browsers` (A-02).
+# Playwright-container met gekoppelde Chromium (WebKit beschikbaar). Elke test draait precies één keer; verifieer-dekking.js bewijst dat vooraf
+# (plan tegen het manifest) en achteraf (de rapporten van alle jobs, keten `checkpoint`).
+# De aggregatiejob heet `checkpoint` en is de vereiste check (ruleset "Protect main"; `test` en `quality` zijn ongewijzigd). Hij draait altijd
+# (if: always()) en is fail-closed: een job die niet `success` is (ook skipped of cancelled), een ontbrekend, onleesbaar, dubbel of onafgerond
+# resultaat of een niet precies één keer uitgevoerd commando maakt hem rood. `checkpoint-browsers` hoort als aanvullende verplichte job bij de keten:
+# zonder success in de huidige poging is `checkpoint` rood.
+# Herkomst en herhalingen (H1–H6): elk rapport draagt run, poging, job, runner, GITHUB_SHA, head/base, checkout, tree, container en de
+# artifactbinding. Bouwartifacts en resultaten heten per poging (…-a<run_attempt>); shards en extra downloaden uitsluitend het artifact uit de
+# job-outputs van hun bouwjob en eisen dezelfde boomhash. `checkpoint` leest via de GitHub-API (alleen lezen) alle jobrecords en artifacts van de
+# eigen run en accepteert per slot alleen het rapport van de werkelijk laatst uitgevoerde job (artifact-ID en digest), zonder terugval naar een
+# oudere poging. Verdrongen pogingen blijven zichtbaar in provenance.json (artifact checkpoint-herkomst-a<poging>) en de stapsamenvatting.
+# Geen paths-filter: de workflow draait op iedere pull request naar main, zodat de vereiste check altijd wordt aangeboden.
+# Concurrency (K3): een eigen groep per PR, anders dan die van de testfamilie (concurrencygroepen gelden repo-breed). Een nieuwe head van dezelfde
+# PR annuleert de lopende run van die PR; een geannuleerde run hoort bij een verouderde head en telt nooit als uitkomst. Andere PR's
+# blokkeren of annuleren elkaar niet. Per familie hooguit 2 shards tegelijk (C122, max-parallel: 2). Zie docs/gesharde-testketen.md.
 name: WeatherNow eindronde checkpoint
 
 on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: testketen-checkpoint-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  # Job A: npm test, CLS-budget en staff-audit.
-  checkpoint-npm-test:
-    name: checkpoint-npm-test
+  checkpoint-plan:
+    name: checkpoint-plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Bewaker tegen live Open-Meteo in iedere Node-opdracht van deze job. Niet via $GITHUB_ENV: GitHub weigert
+      # NODE_OPTIONS daar. Stappen met een eigen NODE_OPTIONS zetten de bewaker zelf vooraan.
+      NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        env:
+          # Het bewakerbestand bestaat vóór de checkout nog niet.
+          NODE_OPTIONS: ""
+      - name: Bewaker tegen live Open-Meteo
+        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). NODE_OPTIONS in de env van de job laadt
+        # scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht (activeringsbewijs, blokkeren, vastleggen). Deze stap
+        # zet het logpad en een nonce per job en legt nonce, starttijd en de SHA-256 van de bewaker vast als step outputs;
+        # de afsluitende controle eist precies die waarden (fail-closed). Zie docs/open-meteo-monitoring.md.
+        id: bewaker_start
+        shell: bash
+        run: |
+          set -euo pipefail
+          nonce="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          start="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          sha="$(sha256sum scripts/ci/geen-live-openmeteo.cjs | cut -d' ' -f1)"
+          { echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl"; echo "GEEN_LIVE_OPENMETEO_NONCE=$nonce"; } >> "$GITHUB_ENV"
+          { echo "nonce=$nonce"; echo "start=$start"; echo "sha256=$sha"; echo "log=$RUNNER_TEMP/geen-live-openmeteo.jsonl"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Eenheidstests van de shardlogica (fail-closed aggregatie, artifact, gevoelige gegevens)
+        id: bewaakt_01
+        run: node scripts/ci/testketen.test.js
+      - name: Dekkingsbewijs vooraf (manifestgestuurd, 302 commando's, identiteit, volgorde)
+        id: bewaakt_02
+        run: node scripts/ci/verifieer-dekking.js plan
+      - name: Eenheidstests herkomst en rerunselectie (H7, fail-closed fixtures)
+        id: bewaakt_03
+        run: node scripts/ci/herkomst.test.js
+      - name: Canarie geen live Open-Meteo
+        # Bewijst met de sentinel canarie.open-meteo.invalid (nooit providerverkeer) dat de bewaker hier werkt.
+        id: bewaakt_canarie
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/geen-live-openmeteo-canarie.cjs
+      - name: Controle geen live Open-Meteo
+        if: always()
+        env:
+          GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_NONCE: ${{ steps.bewaker_start.outputs.nonce }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_START: ${{ steps.bewaker_start.outputs.start }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_SHA256: ${{ steps.bewaker_start.outputs.sha256 }}
+        run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js "${{ steps.bewaker_start.outputs.log }}"
+
+  checkpoint-bouw:
+    name: checkpoint-bouw
+    needs: checkpoint-plan
     runs-on: ubuntu-latest
     container:
       image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
       options: --ipc=host
-    # npm test duurde 41-45 minuten op GitHub-runners, op 4 november 53,5 minuten; twee runs op de nieuwere keten (4 november) werden na circa 59,5 minuten door de limiet van 60 minuten geannuleerd zonder falende test. 75 geeft marge zonder tests of kwaliteitsgates te wijzigen.
-    timeout-minutes: 75
+    timeout-minutes: 45
+    outputs:
+      # H2: het artifact van precies deze uitvoering (naam per poging, boomhash, poging); shards en extra binden hieraan.
+      artifactNaam: ${{ steps.bewaakt_04.outputs.artifactNaam }}
+      boomhash: ${{ steps.bewaakt_04.outputs.boomhash }}
+      poging: ${{ steps.bewaakt_04.outputs.poging }}
+    env:
+      # Bewaker tegen live Open-Meteo in iedere Node-opdracht van deze job. Niet via $GITHUB_ENV: GitHub weigert
+      # NODE_OPTIONS daar. Stappen met een eigen NODE_OPTIONS zetten de bewaker zelf vooraan.
+      NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
+      CI_FAMILIE: checkpoint
+      CI_CONTAINER_IMAGE: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        env:
+          # Het bewakerbestand bestaat vóór de checkout nog niet.
+          NODE_OPTIONS: ""
       - name: Bewaker tegen live Open-Meteo
-        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Iedere Node-opdracht
-        # hierna laadt scripts/ci/geen-live-openmeteo.cjs: Open-Meteo is onbereikbaar en elke poging wordt
-        # vastgelegd; de laatste stap van deze job faalt als er één is.
+        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). NODE_OPTIONS in de env van de job laadt
+        # scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht (activeringsbewijs, blokkeren, vastleggen). Deze stap
+        # zet het logpad en een nonce per job en legt nonce, starttijd en de SHA-256 van de bewaker vast als step outputs;
+        # de afsluitende controle eist precies die waarden (fail-closed). Zie docs/open-meteo-monitoring.md.
+        id: bewaker_start
+        shell: bash
         run: |
-          echo "NODE_OPTIONS=--require $GITHUB_WORKSPACE/scripts/ci/geen-live-openmeteo.cjs" >> "$GITHUB_ENV"
-          echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
+          set -euo pipefail
+          nonce="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          start="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          sha="$(sha256sum scripts/ci/geen-live-openmeteo.cjs | cut -d' ' -f1)"
+          { echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl"; echo "GEEN_LIVE_OPENMETEO_NONCE=$nonce"; } >> "$GITHUB_ENV"
+          { echo "nonce=$nonce"; echo "start=$start"; echo "sha256=$sha"; echo "log=$RUNNER_TEMP/geen-live-openmeteo.jsonl"; } >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
       - name: Installeer Playwright-pakket
+        id: bewaakt_01
         run: npm ci --ignore-scripts
       - name: Koppel Chromium voor directe browsertests
+        id: bewaakt_02
         run: |
           CHROME_PATH="$(node -e "process.stdout.write(require('playwright').chromium.executablePath())")"
           test -x "$CHROME_PATH"
           ln -sf "$CHROME_PATH" /usr/local/bin/google-chrome
           test -x /usr/local/bin/google-chrome
           echo "CHROME_PATH=$CHROME_PATH" >> "$GITHUB_ENV"
-      - name: Pure en buildregressies
-        run: npm test
+      - name: Bouwfase (commando 0 t/m het laatste muterende commando van npm test, oorspronkelijke volgorde)
+        id: bewaakt_03
+        env:
+          CI_RUNNER_NAAM: ${{ runner.name }}
+          CI_CHECK_RUN_ID: ${{ job.check_run_id }}
+        run: node scripts/ci/run-fase.js bouw
+      - name: Artifact vastleggen (manifest, scan op gevoelige gegevens)
+        id: bewaakt_04
+        run: node scripts/ci/run-fase.js pak
+      - name: Geen schrijfacties buiten de verwachte plekken (gevolgde bestanden ongewijzigd, geen nieuwe bestanden)
+        id: bewaakt_05
+        run: node scripts/ci/run-fase.js schoon
+      - name: Resultaat van de bouwfase bewaren
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: resultaat-checkpoint-bouw-a${{ github.run_attempt }}
+          path: ci-resultaat/checkpoint-bouw.json
+          if-no-files-found: error
+          retention-days: 3
+      - name: Artifact publiceren voor de shards
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ${{ steps.bewaakt_04.outputs.artifactNaam }}
+          path: |
+            public
+            .weather-runtime-source.tmp
+            ci-resultaat/artifact-manifest.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
+      - name: Canarie geen live Open-Meteo
+        # Bewijst met de sentinel canarie.open-meteo.invalid (nooit providerverkeer) dat de bewaker hier werkt.
+        id: bewaakt_canarie
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/geen-live-openmeteo-canarie.cjs --browsers chromium,webkit
+      - name: Controle geen live Open-Meteo
+        if: always()
+        env:
+          GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_NONCE: ${{ steps.bewaker_start.outputs.nonce }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_START: ${{ steps.bewaker_start.outputs.start }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_SHA256: ${{ steps.bewaker_start.outputs.sha256 }}
+        run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js "${{ steps.bewaker_start.outputs.log }}"
+
+  checkpoint-shards:
+    name: checkpoint-shard
+    needs: checkpoint-bouw
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
+      options: --ipc=host
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      # C122: hooguit 2 shards tegelijk per familie (geen algemene opheffing van de grens; D113/D114).
+      max-parallel: 2
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    env:
+      # Bewaker tegen live Open-Meteo in iedere Node-opdracht van deze job. Niet via $GITHUB_ENV: GitHub weigert
+      # NODE_OPTIONS daar. Stappen met een eigen NODE_OPTIONS zetten de bewaker zelf vooraan.
+      NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
+      CI_FAMILIE: checkpoint
+      CI_CONTAINER_IMAGE: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
+      CI_ARTIFACT_NAAM: ${{ needs.checkpoint-bouw.outputs.artifactNaam }}
+      CI_VERWACHTE_BOOMHASH: ${{ needs.checkpoint-bouw.outputs.boomhash }}
+      CI_PRODUCENT_POGING: ${{ needs.checkpoint-bouw.outputs.poging }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        env:
+          # Het bewakerbestand bestaat vóór de checkout nog niet.
+          NODE_OPTIONS: ""
+      - name: Bewaker tegen live Open-Meteo
+        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). NODE_OPTIONS in de env van de job laadt
+        # scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht (activeringsbewijs, blokkeren, vastleggen). Deze stap
+        # zet het logpad en een nonce per job en legt nonce, starttijd en de SHA-256 van de bewaker vast als step outputs;
+        # de afsluitende controle eist precies die waarden (fail-closed). Zie docs/open-meteo-monitoring.md.
+        id: bewaker_start
+        shell: bash
+        run: |
+          set -euo pipefail
+          nonce="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          start="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          sha="$(sha256sum scripts/ci/geen-live-openmeteo.cjs | cut -d' ' -f1)"
+          { echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl"; echo "GEEN_LIVE_OPENMETEO_NONCE=$nonce"; } >> "$GITHUB_ENV"
+          { echo "nonce=$nonce"; echo "start=$start"; echo "sha256=$sha"; echo "log=$RUNNER_TEMP/geen-live-openmeteo.jsonl"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+      - name: Installeer Playwright-pakket
+        id: bewaakt_01
+        run: npm ci --ignore-scripts
+      - name: Koppel Chromium voor directe browsertests
+        id: bewaakt_02
+        run: |
+          CHROME_PATH="$(node -e "process.stdout.write(require('playwright').chromium.executablePath())")"
+          test -x "$CHROME_PATH"
+          ln -sf "$CHROME_PATH" /usr/local/bin/google-chrome
+          test -x /usr/local/bin/google-chrome
+          echo "CHROME_PATH=$CHROME_PATH" >> "$GITHUB_ENV"
+      - name: Artifactbinding aan de bouwjob controleren (H2, fail-closed vóór download)
+        id: bewaakt_03
+        run: node scripts/ci/run-fase.js binding
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.checkpoint-bouw.outputs.artifactNaam }}
+          path: .
+      - name: Artifact controleren tegen het manifest van de bouwjob
+        id: bewaakt_04
+        run: node scripts/ci/run-fase.js controleer
+      - name: Shard ${{ matrix.shard }} van 6
+        id: bewaakt_05
+        env:
+          CI_RUNNER_NAAM: ${{ runner.name }}
+          CI_CHECK_RUN_ID: ${{ job.check_run_id }}
+        run: node scripts/ci/run-fase.js shard ${{ matrix.shard }} 6
+      - name: Artifact na afloop ongewijzigd en geen schrijfacties buiten de verwachte plekken
+        id: bewaakt_06
+        if: always()
+        run: |
+          node scripts/ci/run-fase.js controleer
+          node scripts/ci/run-fase.js schoon
+      - name: Resultaat van de shard bewaren
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: resultaat-checkpoint-shard-${{ matrix.shard }}-a${{ github.run_attempt }}
+          path: ci-resultaat/checkpoint-shard-${{ matrix.shard }}.json
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Canarie geen live Open-Meteo
+        # Bewijst met de sentinel canarie.open-meteo.invalid (nooit providerverkeer) dat de bewaker hier werkt.
+        id: bewaakt_canarie
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/geen-live-openmeteo-canarie.cjs --browsers chromium,webkit
+      - name: Controle geen live Open-Meteo
+        if: always()
+        env:
+          GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_NONCE: ${{ steps.bewaker_start.outputs.nonce }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_START: ${{ steps.bewaker_start.outputs.start }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_SHA256: ${{ steps.bewaker_start.outputs.sha256 }}
+        run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js "${{ steps.bewaker_start.outputs.log }}"
+
+  # De drie extra stappen van `checkpoint-npm-test` (de vroegere seriële job, in D2 vervangen), ongewijzigd, op een eigen runner (performance-isolatie) tegen het gedownloade artifact.
+  checkpoint-extra:
+    name: checkpoint-extra
+    needs: checkpoint-bouw
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
+      options: --ipc=host
+    timeout-minutes: 30
+    env:
+      # Bewaker tegen live Open-Meteo in iedere Node-opdracht van deze job. Niet via $GITHUB_ENV: GitHub weigert
+      # NODE_OPTIONS daar. Stappen met een eigen NODE_OPTIONS zetten de bewaker zelf vooraan.
+      NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
+      CI_FAMILIE: checkpoint
+      CI_CONTAINER_IMAGE: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
+      CI_ARTIFACT_NAAM: ${{ needs.checkpoint-bouw.outputs.artifactNaam }}
+      CI_VERWACHTE_BOOMHASH: ${{ needs.checkpoint-bouw.outputs.boomhash }}
+      CI_PRODUCENT_POGING: ${{ needs.checkpoint-bouw.outputs.poging }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        env:
+          # Het bewakerbestand bestaat vóór de checkout nog niet.
+          NODE_OPTIONS: ""
+      - name: Bewaker tegen live Open-Meteo
+        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). NODE_OPTIONS in de env van de job laadt
+        # scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht (activeringsbewijs, blokkeren, vastleggen). Deze stap
+        # zet het logpad en een nonce per job en legt nonce, starttijd en de SHA-256 van de bewaker vast als step outputs;
+        # de afsluitende controle eist precies die waarden (fail-closed). Zie docs/open-meteo-monitoring.md.
+        id: bewaker_start
+        shell: bash
+        run: |
+          set -euo pipefail
+          nonce="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          start="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          sha="$(sha256sum scripts/ci/geen-live-openmeteo.cjs | cut -d' ' -f1)"
+          { echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl"; echo "GEEN_LIVE_OPENMETEO_NONCE=$nonce"; } >> "$GITHUB_ENV"
+          { echo "nonce=$nonce"; echo "start=$start"; echo "sha256=$sha"; echo "log=$RUNNER_TEMP/geen-live-openmeteo.jsonl"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+      - name: Installeer Playwright-pakket
+        id: bewaakt_01
+        run: npm ci --ignore-scripts
+      - name: Koppel Chromium voor directe browsertests
+        id: bewaakt_02
+        run: |
+          CHROME_PATH="$(node -e "process.stdout.write(require('playwright').chromium.executablePath())")"
+          test -x "$CHROME_PATH"
+          ln -sf "$CHROME_PATH" /usr/local/bin/google-chrome
+          test -x /usr/local/bin/google-chrome
+          echo "CHROME_PATH=$CHROME_PATH" >> "$GITHUB_ENV"
+      - name: Artifactbinding aan de bouwjob controleren (H2, fail-closed vóór download)
+        id: bewaakt_03
+        run: node scripts/ci/run-fase.js binding
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.checkpoint-bouw.outputs.artifactNaam }}
+          path: .
+      - name: Artifact controleren tegen het manifest van de bouwjob
+        id: bewaakt_04
+        run: node scripts/ci/run-fase.js controleer
       - name: Mobiele cold-load CLS-budget op finale postbuild-artifact
+        id: bewaakt_05
         run: node browser-mobile-cls-budget.test.js
+      - name: Officiële waarschuwingen - statusovergangen, statusregel en aanraakvlakken
+        id: bewaakt_06
+        run: node scripts/waarschuwing-status-browser.test.js
       - name: Staff-audit interacties in Chromium en WebKit
+        id: bewaakt_07
         shell: bash
         run: |
           set +e
@@ -67,11 +364,40 @@ jobs:
             echo "::error file=browser-staff-audit-20260826.test.js,line=1::$msg"
             exit "$code"
           fi
+      - name: Rapport van de drie extra stappen (H1; uitkomsten, herkomst, artifactbinding)
+        id: bewaakt_08
+        if: always()
+        env:
+          CI_RUNNER_NAAM: ${{ runner.name }}
+          CI_CHECK_RUN_ID: ${{ job.check_run_id }}
+          CI_EXTRA_UITKOMST_1: ${{ steps.bewaakt_05.outcome }}
+          CI_EXTRA_UITKOMST_2: ${{ steps.bewaakt_06.outcome }}
+          CI_EXTRA_UITKOMST_3: ${{ steps.bewaakt_07.outcome }}
+        run: node scripts/ci/run-fase.js extra-rapport
+      - name: Resultaat van de extra stappen bewaren
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: resultaat-checkpoint-extra-a${{ github.run_attempt }}
+          path: ci-resultaat/checkpoint-extra.json
+          if-no-files-found: error
+          retention-days: 3
 
-  # Job B: npm run build en alle afzonderlijke browsercontroles.
+      - name: Canarie geen live Open-Meteo
+        # Bewijst met de sentinel canarie.open-meteo.invalid (nooit providerverkeer) dat de bewaker hier werkt.
+        id: bewaakt_canarie
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/geen-live-openmeteo-canarie.cjs --browsers chromium,webkit
       - name: Controle geen live Open-Meteo
         if: always()
-        run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js
+        env:
+          GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_NONCE: ${{ steps.bewaker_start.outputs.nonce }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_START: ${{ steps.bewaker_start.outputs.start }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_SHA256: ${{ steps.bewaker_start.outputs.sha256 }}
+        run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js "${{ steps.bewaker_start.outputs.log }}"
+
+  # Afzonderlijke browsercontroles (ongewijzigd t.o.v. de vorige versie van deze workflow): npm run build en alle afzonderlijke browsertests.
   checkpoint-browsers:
     name: checkpoint-browsers
     runs-on: ubuntu-latest
@@ -79,21 +405,37 @@ jobs:
       image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
       options: --ipc=host
     timeout-minutes: 45
+    env:
+      # Bewaker tegen live Open-Meteo in iedere Node-opdracht van deze job. Niet via $GITHUB_ENV: GitHub weigert
+      # NODE_OPTIONS daar. Stappen met een eigen NODE_OPTIONS zetten de bewaker zelf vooraan.
+      NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        env:
+          # Het bewakerbestand bestaat vóór de checkout nog niet.
+          NODE_OPTIONS: ""
       - name: Bewaker tegen live Open-Meteo
-        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). Iedere Node-opdracht
-        # hierna laadt scripts/ci/geen-live-openmeteo.cjs: Open-Meteo is onbereikbaar en elke poging wordt
-        # vastgelegd; de laatste stap van deze job faalt als er één is.
+        # Open-Meteo vraagt om geen live API-aanroepen vanuit CI (ticket #235915). NODE_OPTIONS in de env van de job laadt
+        # scripts/ci/geen-live-openmeteo.cjs in iedere Node-opdracht (activeringsbewijs, blokkeren, vastleggen). Deze stap
+        # zet het logpad en een nonce per job en legt nonce, starttijd en de SHA-256 van de bewaker vast als step outputs;
+        # de afsluitende controle eist precies die waarden (fail-closed). Zie docs/open-meteo-monitoring.md.
+        id: bewaker_start
+        shell: bash
         run: |
-          echo "NODE_OPTIONS=--require $GITHUB_WORKSPACE/scripts/ci/geen-live-openmeteo.cjs" >> "$GITHUB_ENV"
-          echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl" >> "$GITHUB_ENV"
+          set -euo pipefail
+          nonce="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          start="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          sha="$(sha256sum scripts/ci/geen-live-openmeteo.cjs | cut -d' ' -f1)"
+          { echo "GEEN_LIVE_OPENMETEO_LOG=$RUNNER_TEMP/geen-live-openmeteo.jsonl"; echo "GEEN_LIVE_OPENMETEO_NONCE=$nonce"; } >> "$GITHUB_ENV"
+          { echo "nonce=$nonce"; echo "start=$start"; echo "sha256=$sha"; echo "log=$RUNNER_TEMP/geen-live-openmeteo.jsonl"; } >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
       - name: Installeer Playwright-pakket
+        id: bewaakt_01
         run: npm ci --ignore-scripts
       - name: Koppel Chromium voor directe browsertests
+        id: bewaakt_02
         run: |
           CHROME_PATH="$(node -e "process.stdout.write(require('playwright').chromium.executablePath())")"
           test -x "$CHROME_PATH"
@@ -101,8 +443,10 @@ jobs:
           test -x /usr/local/bin/google-chrome
           echo "CHROME_PATH=$CHROME_PATH" >> "$GITHUB_ENV"
       - name: Bouw definitieve artifact
+        id: bewaakt_03
         run: npm run build
       - name: SEO-plaatsroutes in Chromium en WebKit
+        id: bewaakt_04
         shell: bash
         run: |
           set +e
@@ -115,10 +459,13 @@ jobs:
             exit "$code"
           fi
       - name: Seizoenspagina witte kerst in Chromium en WebKit
+        id: bewaakt_05
         run: node scripts/seizoenspagina-browser.test.js
       - name: Seizoenspagina oud en nieuw in Chromium en WebKit
+        id: bewaakt_06
         run: node scripts/seizoenspagina-oudnieuw-browser.test.js
       - name: Accessibility-landmark en mobiele footerdoelen in Chromium en WebKit
+        id: bewaakt_07
         shell: bash
         run: |
           set +e
@@ -131,8 +478,10 @@ jobs:
             exit "$code"
           fi
       - name: Consent-UX en privacyveilige taakmeting in Chromium en WebKit
+        id: bewaakt_08
         run: node browser-analytics-consent.test.js
       - name: Officiële waarschuwingstatus in Chromium en WebKit
+        id: bewaakt_09
         shell: bash
         run: |
           set +e
@@ -145,32 +494,46 @@ jobs:
             exit "$code"
           fi
       - name: Finale 27-punten artifactcontrole
+        id: bewaakt_10
         run: node scripts/verify-final-27.js
       - name: Pooldag en poolnacht in Chromium en WebKit
+        id: bewaakt_11
         run: node browser-polar-solar.test.js
       - name: Weergave en favicon in Chromium en WebKit
+        id: bewaakt_12
         run: node browser-ui-shell-playwright.test.js
       - name: Subpaginathema in Chromium en WebKit
+        id: bewaakt_13
         run: node browser-theme-subpage.test.js
       - name: Tijdzones en fallback in Chromium en WebKit
+        id: bewaakt_14
         run: node browser-timezone-hardening.test.js
       - name: Cold-load browser-performancebudget
+        id: bewaakt_15
         run: node browser-performance-budget.test.js
       - name: Checkpoint 25% in Chromium en WebKit
+        id: bewaakt_16
         run: node browser-q1-checkpoint.test.js
       - name: Checkpoint 50% in Chromium en WebKit
+        id: bewaakt_17
         run: node browser-q2-checkpoint.test.js
       - name: Mobiele UV-presentatie op 360 en 390 px in Chromium en WebKit
+        id: bewaakt_18
         run: node browser-mobile-uv-presentation.test.js
       - name: Mobiele horizontale overflow op 320, 375, 390 en 430 px
+        id: bewaakt_19
         run: node browser-mobile-overflow.test.js
       - name: Checkpoint 75% in Chromium en WebKit
+        id: bewaakt_20
         run: node browser-q3-checkpoint.test.js
       - name: Consumentencijfers zonder slashed zero in Chromium en WebKit
+        id: bewaakt_21
         run: node browser-consumer-numerals.test.js
       - name: Checkpoint 100% in Chromium en WebKit
+        id: bewaakt_22
         run: node browser-q4-checkpoint.test.js
       - name: Zichtbare neerslagwaarheid in Chromium en WebKit
+        id: bewaakt_23
         shell: bash
         run: |
           set +e
@@ -183,6 +546,7 @@ jobs:
             exit "$code"
           fi
       - name: Regenperioden, hover en uitlijning in Chromium en WebKit
+        id: bewaakt_24
         shell: bash
         run: |
           set +e
@@ -195,10 +559,13 @@ jobs:
             exit "$code"
           fi
       - name: Regenperioden exact per tijdvak in Chromium en WebKit
+        id: bewaakt_25
         run: node browser-rain-period-details.test.js
       - name: Regendatumlabels in Chromium en WebKit
+        id: bewaakt_26
         run: node browser-rain-date-labels.test.js
       - name: Serviceworker upgrade en offline in Chromium
+        id: bewaakt_27
         shell: bash
         run: |
           set +e
@@ -211,26 +578,66 @@ jobs:
             exit "$code"
           fi
 
-  # Samenvattende, verplichte check. Geen checkout of container nodig.
+      - name: Canarie geen live Open-Meteo
+        # Bewijst met de sentinel canarie.open-meteo.invalid (nooit providerverkeer) dat de bewaker hier werkt.
+        id: bewaakt_canarie
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/geen-live-openmeteo-canarie.cjs --browsers chromium,webkit
       - name: Controle geen live Open-Meteo
         if: always()
-        run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js
+        env:
+          GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_NONCE: ${{ steps.bewaker_start.outputs.nonce }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_START: ${{ steps.bewaker_start.outputs.start }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_SHA256: ${{ steps.bewaker_start.outputs.sha256 }}
+        run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js "${{ steps.bewaker_start.outputs.log }}"
+
+  # Verplichte check `checkpoint` (ruleset "Protect main"): fail-closed aggregatie van de gesharde checkpointfamilie, de aanvullende
+  # checkpointtests (checkpoint-extra) en de bestaande job checkpoint-browsers. Draait altijd (if: always(), nooit overgeslagen: een overgeslagen
+  # verplichte check telt bij GitHub als geslaagd). Alleen groen als alle needs `success` zijn en alle 302 commando's uit het manifest precies
+  # één keer geslaagd zijn in de werkelijk laatst uitgevoerde job van elk slot, met kloppende herkomst, boomhash, artifact-ID en digest, en
+  # checkpoint-browsers in de huidige poging geslaagd is. Geen andere job in de repository heet `checkpoint`.
   checkpoint:
     name: checkpoint
-    needs: [checkpoint-npm-test, checkpoint-browsers]
-    if: ${{ always() }}
+    if: always()
+    needs:
+      - checkpoint-plan
+      - checkpoint-bouw
+      - checkpoint-shards
+      - checkpoint-extra
+      - checkpoint-browsers
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions: {}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # Alleen lezen: jobrecords en artifacts (incl. zips) van de eigen run voor de herkomstcontrole (H3–H5).
+      actions: read
+    env:
+      NEEDS_JSON: ${{ toJSON(needs) }}
+      CI_CONTAINER_IMAGE: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
     steps:
-      - name: Beide checkpoint-jobs moeten volledig geslaagd zijn
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Jobrecords en resultaat-artifacts van deze run ophalen (GitHub-API, alleen lezen; alle pogingen)
         env:
-          NPM_TEST: ${{ needs.checkpoint-npm-test.result }}
-          BROWSERS: ${{ needs.checkpoint-browsers.result }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/herkomst-ophalen.sh ci-herkomst
+      - name: Herkomst, selectie per slot, dekking en jobresultaten beoordelen (fail-closed)
+        env:
+          CI_RUNNER_NAAM: ${{ runner.name }}
+          CI_CHECK_RUN_ID: ${{ job.check_run_id }}
         run: |
-          echo "checkpoint-npm-test: $NPM_TEST"
-          echo "checkpoint-browsers: $BROWSERS"
-          if [ "$NPM_TEST" != "success" ] || [ "$BROWSERS" != "success" ]; then
-            echo "::error::checkpoint is alleen groen als beide jobs success zijn (npm-test=$NPM_TEST, browsers=$BROWSERS); geannuleerd of overgeslagen telt niet als geslaagd."
-            exit 1
-          fi
+          JOBS="$(printf '%s' "$NEEDS_JSON" | jq -c 'with_entries(.value |= .result)')"
+          echo "Jobresultaten: $JOBS"
+          node scripts/ci/verifieer-dekking.js herkomst ci-herkomst --keten checkpoint --jobs "$JOBS" --uit ci-herkomst/provenance.json
+      - name: Provenance bewaren (H5)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: checkpoint-herkomst-a${{ github.run_attempt }}
+          path: ci-herkomst/provenance.json
+          if-no-files-found: error
+          retention-days: 3

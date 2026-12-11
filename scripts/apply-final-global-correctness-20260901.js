@@ -50,18 +50,18 @@ const DEDUP_NIEUW=`function dedupliceerZoekresultaten(resultaten,max){
 
 const NACHT_HORIZON_OUD=`const horizon=nachtHorizonIndex(rij.dataset&&rij.dataset.d,h);`;
 const NACHT_HORIZON_NIEUW=`const horizon=Math.max(h,nachtHorizonIndex(rij.dataset&&rij.dataset.d,h));if(rij.dataset)rij.dataset.d=String(horizon);`;
-const NACHT_CALL_OUD=`const detail=venster?corrigeerNachtVensterBron(venster,horizon,zichtbaar,{zonsopkomst:sr,actief:!!actief&&horizon===0,nuTijd:hhmmIso(nuLokaal)}):"";`;
+const NACHT_CALL_OUD=`const detail=venster?corrigeerNachtVensterBron(venster,horizon,zichtbaar,{zonsopkomst:sr,actief:!!actief&&horizon===0,nuTijd:hhmmIso(nuLokaal),...tijdOpties}):"";`;
 const NACHT_CALL_NIEUW=`const detail=venster?(()=>{
   const beleid=globalThis.WeatherNowFinalGlobalCorrectness;
   const avondDatum=Array.isArray(day.time)?day.time[horizon]:null;
   const zonsondergang=Array.isArray(day.sunset)?day.sunset[horizon]:null;
-  const nachtDatum=beleid&&typeof beleid.nachtVensterStartDatum==="function"
+  const nachtDatum=!tijdOpties.vensterUtc&&beleid&&typeof beleid.nachtVensterStartDatum==="function"
     ?beleid.nachtVensterStartDatum(venster,avondDatum,zonsondergang):avondDatum;
-  const optiesNacht={zonsopkomst:sr,actief:!!actief&&horizon===0,nuTijd:hhmmIso(nuLokaal),nuDatumTijd:nuLokaal,nachtDatum,tijdzone:S.d&&S.d.timezone,nuEpochMs:Date.now()};
+  const optiesNacht={zonsopkomst:sr,actief:!!actief&&horizon===0,nuTijd:hhmmIso(nuLokaal),nuDatumTijd:nuLokaal,nachtDatum,tijdzone:S.d&&S.d.timezone,nuEpochMs:Date.now(),...tijdOpties};
   let lokaal=corrigeerNachtVensterBron(venster,horizon,zichtbaar,optiesNacht);
   const geen=/^Geen (?:gunstig|goed) kijkvenster door (.+?)[.!?]*$/i.exec(String(lokaal||"").trim());
   if(beleid&&geen&&typeof beleid.nachtAdvies==="function")lokaal=beleid.nachtAdvies(zichtbaar,geen[1]);
-  return beleid&&typeof beleid.nachtVensterTijdsvorm==="function"
+  return !optiesNacht.vensterUtc&&beleid&&typeof beleid.nachtVensterTijdsvorm==="function"
     ?beleid.nachtVensterTijdsvorm(lokaal,{horizonDagen:horizon,nuDatumTijd:optiesNacht.nuDatumTijd,nachtDatum:optiesNacht.nachtDatum,tijdzone:optiesNacht.tijdzone,nuEpochMs:optiesNacht.nuEpochMs})
     :lokaal;
 })():"";`;
@@ -91,7 +91,7 @@ if(typeof corrigeerNachtVensterBron==="function"){
     const geen=/^Geen (?:gunstig|goed) kijkvenster door (.+?)[.!?]*$/i.exec(t);
     if(geen)return G.nachtAdvies(score,geen[1]);
     const h=Number(horizon);
-    if(Number.isFinite(h)&&h>=0){
+    if(!opties.vensterUtc&&Number.isFinite(h)&&h>=0){
       /* De oude owner krijgt bewust een toekomstige horizon om alleen de
          inhoud/scorecopy te normaliseren. De tijdsvorm wordt daarna voor
          iedere rij uitsluitend door de datum-/tijdpolicy bepaald. */
@@ -146,8 +146,9 @@ function renderModelRisico(){
   const el=document.getElementById("modelrisico");if(!el)return;if(!S||!S.d||!S.d.hourly||(Number.isFinite(Number(S.op))&&Date.now()-Number(S.op)>60*60*1000)){el.hidden=true;el.innerHTML="";return;}
   const h=S.d.hourly,i=Math.max(0,Number(S.i0)||0),e=Math.min(h.time&&h.time.length||i+25,i+25),euro=typeof inEuropa==="function"?inEuropa(S.lat,S.lon):false,c=S.air&&S.air.current||{},aqi=euro&&c.european_aqi!=null?Number(c.european_aqi):c.us_aqi!=null?Number(c.us_aqi):null;
   const risicos=G.modelRisicos({maxTemperatuur:maxOf(reeks(h,"temperature_2m",i,e)),maxGevoel:maxOf(reeks(h,"apparent_temperature",i,e)),maxUv:maxOf(reeks(h,"uv_index",i,e)),maxWindstoot:maxOf(reeks(h,"wind_gusts_10m",i,e)),minZicht:minOf(reeks(h,"visibility",i,e)),aqi,aqiSchaal:euro&&c.european_aqi!=null?"EU":"US"});
-  if(!risicos.length){el.hidden=true;el.innerHTML="";return;}el.hidden=false;el.innerHTML='<div class="modelrisico-kop"><span class="modelrisico-label">Opvallend</span><span class="modelrisico-note">Geen officiële waarschuwing.</span></div><div class="modelrisico-items">'+risicos.map(r=>'<span>'+String(r.tekst).replace(/[&<>]/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[ch]))+'</span>').join("")+'</div>';
+  if(!risicos.length){el.hidden=true;el.innerHTML="";return;}el.hidden=false;/* "Geen officiële waarschuwing." alleen als de officiële bron voor deze plaats is gecontroleerd en leeg is; niet naast een actieve officiële waarschuwing, bij ontbrekende dekking of een onbereikbare bron (eigenaar, 30 november 2026). */const notitie=typeof S!=="undefined"&&S.waarschuwingStatus==="leeg"?'<span class="modelrisico-note">Geen officiële waarschuwing.</span>':"";el.innerHTML='<div class="modelrisico-kop"><span class="modelrisico-label">Opvallend</span>'+notitie+'</div><div class="modelrisico-items">'+risicos.map(r=>'<span>'+String(r.tekst).replace(/[&<>]/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[ch]))+'</span>').join("")+'</div>';
 }
+if(typeof globalThis!=="undefined")globalThis.WeatherNowModelRisicoBij=renderModelRisico;
 function finaleDomCorrecties(){finaliseerDagNeerslag();corrigeerTemperatuurDom(document.getElementById("app")||document);corrigeerDrukSemantiek();renderModelRisico();}
 if(typeof tekenAlles==="function"){const basisTekenAlles=tekenAlles;tekenAlles=function(){const r=basisTekenAlles.apply(this,arguments);finaleDomCorrecties();queueMicrotask(finaleDomCorrecties);return r;};}
 if(typeof lucht==="function"){const basisLucht=lucht;lucht=function(){const r=basisLucht.apply(this,arguments);corrigeerTemperatuurDom(document.getElementById("aq")||document);renderModelRisico();return r;};}

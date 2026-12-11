@@ -10,7 +10,7 @@ const pogingen=Number(process.env.SMOKE_ATTEMPTS||36);
 const requestTimeoutMs=Number(process.env.SMOKE_REQUEST_TIMEOUT_MS||10000);
 const retryDelayMs=Number(process.env.SMOKE_RETRY_DELAY_MS||300);
 
-if(!/^[0-9a-f]{7,40}$/i.test(verwacht))throw new Error("EXPECTED_SHA ontbreekt of is ongeldig voor production-smoke.");
+if(require.main===module&&!/^[0-9a-f]{7,40}$/i.test(verwacht))throw new Error("EXPECTED_SHA ontbreekt of is ongeldig voor production-smoke.");
 if(!Number.isFinite(requestTimeoutMs)||requestTimeoutMs<1000||requestTimeoutMs>30000)throw new Error("SMOKE_REQUEST_TIMEOUT_MS moet tussen 1000 en 30000 ms liggen.");
 const slaap=ms=>new Promise(r=>setTimeout(r,ms));
 
@@ -43,6 +43,22 @@ async function haal(url,opt={}){
   throw laatsteFout||new Error(`Request naar ${url} mislukte.`);
 }
 function buildSha(html){return /<meta name="weather-build-sha" content="([^"]+)">/.exec(html)?.[1]||null;}
+const SHA_ROUTES=["homepage","plaatsindex","almere","www","over","privacy","herfstvakantie","nachtzicht","park","maan"];
+function veiligeSha(waarde){return waarde===null?"ontbreekt":/^[a-f0-9]{7,40}$/i.test(waarde)?waarde.toLowerCase():"ongeldig";}
+function buildDiagnose(r,route,sha,nu=Date.now){
+  const gevonden=buildSha(r.text);
+  if(gevonden===sha)return null;
+  const cache=r.response.headers.get("cf-cache-status"),age=r.response.headers.get("age");
+  return {code:gevonden===null?"PRODUCTIE_SHA_ONTBREEKT":veiligeSha(gevonden)==="ongeldig"?"PRODUCTIE_SHA_ONGELDIG":"PRODUCTIE_SHA_AFWIJKEND",
+    route:SHA_ROUTES.includes(route)?route:"onbekend",verwacht:veiligeSha(sha),waargenomen:veiligeSha(gevonden),
+    status:Number.isInteger(r.response.status)&&r.response.status>=100&&r.response.status<=599?r.response.status:"onbekend",
+    gemetenOp:new Date(nu()).toISOString(),cache:{cfCacheStatus:["HIT","MISS","DYNAMIC","BYPASS","EXPIRED","STALE","UPDATING","REVALIDATED","NONE","UNKNOWN"].includes(cache)?cache:"onbekend",
+      age:typeof age==="string"&&/^\d{1,10}$/.test(age)?age:"onbekend"}};
+}
+function controleerBuildSha(r,route){
+  const d=buildDiagnose(r,route,verwacht);
+  if(d){console.error("::error::"+JSON.stringify(d));assert.fail(d.code);}
+}
 function geenNoindex(response,label){
   const robots=response.headers.get("x-robots-tag")||"";
   assert(!/noindex/i.test(robots),`${label}: productie mag geen x-robots-tag noindex hebben (${robots})`);
@@ -58,6 +74,18 @@ function controleerCloudflare(response,label,opt={}){
   if(hsts)assert.equal(response.headers.get("strict-transport-security"),"max-age=31536000",`${label}: HSTS-contract ontbreekt of wijkt af`);
 }
 
+function controleerWaarschuwingenContract(waarschuwingen){
+  assert.equal(waarschuwingen.response.headers.get("x-wiw-edge-cache"),"BYPASS","waarschuwingen-sensor moet met no-cache de edge-routecache omzeilen");
+  assert.equal(waarschuwingen.response.status,200,"waarschuwingen-API moet voor geldige coordinaten 200 teruggeven");
+  controleerCloudflare(waarschuwingen.response,"waarschuwingen-API");
+  const waarschuwing=leesJson(waarschuwingen,"waarschuwingen-API");
+  assert(waarschuwing&&typeof waarschuwing==="object"&&!Array.isArray(waarschuwing),"waarschuwingen-API moet een JSON-object teruggeven");
+  assert.equal(waarschuwing.land,"NL","waarschuwingen-API moet de expliciete landcode behouden");
+  assert.equal(typeof waarschuwing.dekking,"boolean","waarschuwingen-API dekking moet boolean zijn");
+  assert(Array.isArray(waarschuwing.lijst),"waarschuwingen-API lijst moet een array zijn");
+  assert(waarschuwing.lijst.every(item=>item&&item.plaatsSpecifiek===true),"waarschuwingen-API mag alleen plaatsgebonden waarschuwingen publiceren");
+}
+
 /* Alle routes die hieronder op build-SHA worden vergeleken. Een nieuwe deployment
    verschijnt niet op iedere route op exact hetzelfde moment; de smoke begint pas
    te vergelijken als ze allemaal de verwachte build tonen. Blijft een route oud,
@@ -68,24 +96,29 @@ const INFO_ROUTES=["/over/","/privacy","/herfstvakantie/","/nachtzicht/","/nacht
 const BUILD_ROUTES=[ROOT+"/",ROOT+"/weer/",ROOT+"/weer/almere/",WWW+"/",...INFO_ROUTES];
 
 async function wachtOpExacteDeployment(){
-  let laatst="",lastError=null;
+  let laatst="",lastError=null,laatsteDiagnoses=[];
   for(let i=1;i<=pogingen;i++){
     try{
       const resultaten=await Promise.all(BUILD_ROUTES.map(url=>haal(url,{retry:false,timeoutMs:Math.min(requestTimeoutMs,4000)})));
       lastError=null;
-      laatst=resultaten.map((r,j)=>`${BUILD_ROUTES[j].replace(/^https:\/\//,"")}=${r.response.status}/${buildSha(r.text)||"geen"}`).join(", ");
+      laatsteDiagnoses=resultaten.map((r,j)=>buildDiagnose(r,SHA_ROUTES[j],verwacht)).filter(Boolean);
+      laatst=resultaten.map((r,j)=>`${BUILD_ROUTES[j].replace(/^https:\/\//,"")}=${r.response.status}/${veiligeSha(buildSha(r.text))}`).join(", ");
       if(resultaten.every(r=>r.response.ok&&buildSha(r.text)===verwacht)){
         console.log(`Production deployment zichtbaar op alle ${BUILD_ROUTES.length} buildroutes na poging ${i}: ${verwacht}.`);
         return resultaten[0];
       }
       console.log(`Wacht op production ${verwacht}: poging ${i}/${pogingen}, ${laatst}.`);
-    }catch(e){lastError=e;console.log(`Wacht op production ${verwacht}: poging ${i}/${pogingen}, fetchfout=${e.message}.`);}
+    }catch{lastError="PRODUCTIE_SHA_TRANSPORT";laatsteDiagnoses=[];console.log(`Wacht op production ${verwacht}: poging ${i}/${pogingen}, fetchfout=${lastError}.`);}
     if(i<pogingen)await slaap(wachtMs);
   }
-  throw new Error(`Production bereikte verwachte SHA niet op alle buildroutes: verwacht=${verwacht}, zichtbaar=${laatst||"onbekend"}, fout=${lastError&&lastError.message}`);
+  // Hoogstens tien vaste routerecords, eenmaal bij uitgeput wachtbudget. Geen extra requests.
+  if(laatsteDiagnoses.length)console.error("::error::"+JSON.stringify(laatsteDiagnoses));
+  throw new Error(`Production bereikte verwachte SHA niet op alle buildroutes: verwacht=${verwacht}, zichtbaar=${laatst||"onbekend"}, fout=${lastError||"geen"}`);
 }
 
-(async()=>{
+module.exports={haal,controleerWaarschuwingenContract,buildDiagnose,controleerBuildSha};
+
+if(require.main===module)(async()=>{
   const root=await wachtOpExacteDeployment();
   assert(root.response.ok,"homepage is niet 2xx");
   controleerCloudflare(root.response,"homepage");
@@ -124,13 +157,13 @@ async function wachtOpExacteDeployment(){
   geenNoindex(hub.response,"/weer/");
   assert(hub.text.includes('<link rel="canonical" href="https://watishetweer.nl/weer/">'),"plaatsindex canonical ontbreekt");
   assert(hub.text.includes('href="/weer/almere/"')&&hub.text.includes("Weer per plaats"),"plaatsindex mist crawlbare inhoud");
-  assert.equal(buildSha(hub.text),verwacht,"plaatsindex komt uit andere deployment dan homepage");
+  controleerBuildSha(hub,"plaatsindex");
 
   const almere=await haal(ROOT+"/weer/almere/");
   assert(almere.response.ok,"Almere-route is niet 2xx");
   controleerCloudflare(almere.response,"/weer/almere/");
   geenNoindex(almere.response,"/weer/almere/");
-  assert.equal(buildSha(almere.text),verwacht,"Almere-route komt uit andere deployment dan homepage");
+  controleerBuildSha(almere,"almere");
   assert(almere.text.includes("<title>Weer Almere vandaag, morgen en per uur</title>"),"Almere-route mist unieke title");
   assert(almere.text.includes('<link rel="canonical" href="https://watishetweer.nl/weer/almere/">'),"Almere-route mist unieke canonical");
   assert(!almere.text.includes('<base href="/">'),"Almere-route mag geen door productie-CSP geblokkeerde root-base bevatten");
@@ -152,7 +185,7 @@ async function wachtOpExacteDeployment(){
   controleerCloudflare(www.response,"www-homepage");
   geenNoindex(www.response,"www-homepage");
   assert(www.text.includes('<link rel="canonical" href="https://watishetweer.nl/">'),"www-homepage canonicaliseert niet naar root");
-  assert.equal(buildSha(www.text),verwacht,"www-homepage komt uit andere deployment");
+  controleerBuildSha(www,"www");
 
   const share=await haal(ROOT+"/?lat=52.3508&lon=5.2647&plaats=Almere&land=NL");
   assert(share.response.ok,"share-URL is niet 2xx");
@@ -188,15 +221,20 @@ async function wachtOpExacteDeployment(){
     assert.equal(regen.reden,"KNMI-neerslag tijdelijk niet beschikbaar","gedegradeerde neerslag-API mag geen intern providerdetail publiceren");
   }
 
-  const waarschuwingen=await haal(ROOT+"/api/waarschuwingen?lat=52.3508&lon=5.2647&land=NL",{accept:"application/json"});
-  assert.equal(waarschuwingen.response.status,200,"waarschuwingen-API moet voor geldige coordinaten 200 teruggeven");
-  controleerCloudflare(waarschuwingen.response,"waarschuwingen-API");
-  const waarschuwing=leesJson(waarschuwingen,"waarschuwingen-API");
-  assert(waarschuwing&&typeof waarschuwing==="object"&&!Array.isArray(waarschuwing),"waarschuwingen-API moet een JSON-object teruggeven");
-  assert.equal(waarschuwing.land,"NL","waarschuwingen-API moet de expliciete landcode behouden");
-  assert.equal(typeof waarschuwing.dekking,"boolean","waarschuwingen-API dekking moet boolean zijn");
-  assert(Array.isArray(waarschuwing.lijst),"waarschuwingen-API lijst moet een array zijn");
-  assert(waarschuwing.lijst.every(item=>item&&item.plaatsSpecifiek===true),"waarschuwingen-API mag alleen plaatsgebonden waarschuwingen publiceren");
+  const {observeer}=await import("./waarschuwing-responscontrole.mjs");
+  const fs=require("fs"),path=require("path");
+  // De bestaande aanvraag blijft dezelfde sensor. Geen verborgen retry vóór de
+  // classifier: ook een eerste 503 gevolgd door klaargezette 200 moet rood zijn.
+  const context=process.env.RUNNER_TEMP?JSON.parse(fs.readFileSync(path.join(process.env.RUNNER_TEMP,"ap2c-context.json"),"utf8")):null;
+  const waarschuwingControle=await observeer({
+    deadline:context?context.deadline:Date.now()+22*60*1000,
+    haal:()=>haal(ROOT+"/api/waarschuwingen?lat=52.3508&lon=5.2647&land=NL",{accept:"application/json",retry:false,timeoutMs:10000}),
+    contract:waarschuwingen=>{
+      controleerWaarschuwingenContract(waarschuwingen);
+    },
+    publiceer:r=>{if(process.env.RUNNER_TEMP)fs.writeFileSync(path.join(process.env.RUNNER_TEMP,"ap2c-resultaat.json"),JSON.stringify(r));}
+  });
+  assert(waarschuwingControle.compleet&&!["hard","unknown"].includes(waarschuwingControle.uitkomst),"waarschuwingsresponscontrole: interne fout, contractfout, onbekende diagnose of onvoltooide observatie");
 
   /* Park- en vakantiepagina's (verslag B6). De statische pagina's moeten bereikbaar
      zijn en de runtime-configuratie bevatten (anders faalt de smoke). Voor de

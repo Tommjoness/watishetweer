@@ -572,8 +572,14 @@ assert(bestanden.length >= 10, "workflowmap niet gevonden");
   const scripts = [];
   for (const t of treffers) {
     assert.strictEqual(modusRegel.exec(t.r)[1], "geen-sleutel", "alleen de waarde geen-sleutel is toegestaan");
-    const volgende = regels.slice(t.i + 1).find(r => /^\s*run:/.test(r));
-    scripts.push((volgende.match(/scripts\/[\w.-]+\.js/) || [""])[0]);
+    /* De run-opdracht staat op de run:-regel zelf of (fase B) in een run: |-blok na een hashcontrole van de
+       vertrouwde bewaker; in beide gevallen telt het eerste scripts/….js van die opdracht. */
+    const runIndex = regels.findIndex((r, i) => i > t.i && /^\s*run:/.test(r));
+    const runInsprong = regels[runIndex].match(/^\s*/)[0].length;
+    const runBlok = [regels[runIndex]].concat(/run:\s*\|\s*$/.test(regels[runIndex])
+      ? regels.slice(runIndex + 1).filter((r, i, a) => a.slice(0, i + 1).every(x => !x.trim() || x.match(/^\s*/)[0].length > runInsprong))
+      : []).join("\n");
+    scripts.push((runBlok.match(/scripts\/[\w.-]+\.js/) || [""])[0]);
   }
   assert.deepStrictEqual(scripts.sort(), ["scripts/cloudflare-preview-smoke.js", "scripts/weatherapi-live-fallback-browser.js"], "de modus hoort alleen bij de smoke en de live-fallbacktest");
   assert(!/secrets\.[^}]*PROVIDERMODUS/i.test(deployTekst), "de modus is geen secret");
