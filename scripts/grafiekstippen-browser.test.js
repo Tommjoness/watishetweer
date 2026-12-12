@@ -127,6 +127,108 @@ function meet(){
     tijden:g.TI.slice(0,zichtbaar.length)};
 }
 
+
+/* F01 (herstel PR #668): het nu-label keert na een uitwijking voor de selectielijn altijd terug naar zijn
+   rustpositie, ook als er tijdens de selectie opnieuw geplaatst wordt (uuras-herstel, nu-polish en fontload
+   plannen na het tekenen nog rondes), in het Nederlands én Engels en op smalle schermen.
+   De rondes lopen op een stilgezette klok, zodat ze deterministisch tijdens de selectie vallen. */
+const KLOK_NU=new Date("2026-07-22T12:39:00Z");
+async function openKlok(browser,root,w,h,taal){
+  const context=await browser.newContext({viewport:{width:w,height:h},locale:taal==="en"?"en-GB":"nl-NL",timezoneId:"Europe/Amsterdam",serviceWorkers:"block",isMobile:w<700,hasTouch:w<700});
+  const page=await context.newPage(),fouten=[];
+  page.on("pageerror",e=>fouten.push(String(e)));
+  if(taal==="en")await page.addInitScript(()=>{try{localStorage.setItem("weerbriefing.taal.v1","en");}catch(_){}});
+  await page.clock.install({time:KLOK_NU});
+  await page.clock.pauseAt(new Date(KLOK_NU.getTime()+1000));
+  await page.route("**/*",async r=>{
+    const u=new URL(r.request().url());
+    if(u.hostname==="api.open-meteo.com"||u.pathname==="/api/forecast")return r.fulfill({json:fixture()});
+    if(u.hostname==="air-quality-api.open-meteo.com")return r.fulfill({json:{current:{european_aqi:22},hourly:{time:["2026-07-22T10:00"],grass_pollen:[0],birch_pollen:[0],alder_pollen:[0],mugwort_pollen:[0],ragweed_pollen:[0]}}});
+    if(u.pathname==="/api/waarschuwingen")return r.fulfill({json:{bron:"test",dekking:true,land:"NL",lijst:[]}});
+    if(u.pathname==="/api/neerslag")return r.fulfill({json:{nowcast:null,actueel:null,bron:"test"}});
+    if(u.pathname.startsWith("/api/"))return r.fulfill({json:{beschikbaar:false}});
+    if(u.origin!==root)return r.fulfill({status:204,body:""});
+    return r.continue();
+  });
+  await page.goto(root+"/weer/utrecht/",{waitUntil:"domcontentloaded"});
+  /* Stap de klok in kleine stukken tot de grafiek er staat; de geplande rondes (120 en 350 ms) liggen dan nog vooruit. */
+  for(let k=0;k<600;k++){
+    await page.clock.runFor(10);
+    if(await page.evaluate(()=>typeof S!=="undefined"&&S.geo&&!!document.querySelector("#chart #hit")&&!!document.querySelector("#chart text[data-mobile-temp-marker],#chart text[data-desktop-temp-marker]")))break;
+    await sleep(20);
+  }
+  return {context,page,fouten};
+}
+const nuPlek=page=>page.evaluate(()=>{
+  const nu=[...document.querySelectorAll("#chart text")].find(el=>/^(?:nu|now)\s/.test(el.textContent.trim()));
+  if(!nu)return null;
+  return {x:Number(nu.getAttribute("x")),y:Number(nu.getAttribute("y")),dy:Number(nu.getAttribute("dy"))||0,weg:nu.getAttribute("display")==="none",tekst:nu.textContent.trim()};
+});
+const kies=(page,uur)=>page.evaluate(i=>{
+  const svg=document.getElementById("chart"),g=S.geo,r=svg.getBoundingClientRect(),sc=r.width/g.W;
+  svg.querySelector("#hit").dispatchEvent(new PointerEvent("pointermove",{clientX:r.left+g.x(i)*sc,clientY:r.top+g.pt*sc,pointerType:"mouse"}));
+},uur);
+const laatLos=page=>page.evaluate(()=>document.querySelector("#chart #hit").dispatchEvent(new PointerEvent("pointerleave",{pointerType:"mouse"})));
+const gelijk=(a,b)=>a&&b&&Math.abs(a.x-b.x)<0.01&&Math.abs(a.y-b.y)<0.01&&a.dy===b.dy&&a.weg===b.weg;
+async function herplaatsingProeven(browser,root){
+  const rapport=[];
+  for(const taal of ["nl","en"])for(const [w,h] of [[320,700],[390,844]]){
+    const label=taal+" "+w+"px";
+    /* Controle: dezelfde pagina zonder selectie, na alle geplande rondes. */
+    const ctl=await openKlok(browser,root,w,h,taal);
+    await ctl.page.clock.runFor(3000);
+    const rust=await nuPlek(ctl.page);
+    await ctl.context.close();
+    assert(rust&&!rust.weg,label+": de controlepagina heeft geen zichtbaar nu-label");
+
+    /* 1 en 2: herplaatsing tijdens een actieve selectie, meerdere opeenvolgende rondes, daarna loslaten. */
+    const t=await openKlok(browser,root,w,h,taal);
+    try{
+      await kies(t.page,2);
+      const uitgeweken=await nuPlek(t.page);
+      assert(uitgeweken&&!uitgeweken.weg&&!gelijk(uitgeweken,rust),label+": het nu-label wijkt niet uit voor de selectielijn bij uur 2 (proef zegt niets)");
+      const ronden=[];
+      for(let k=0;k<5;k++){await t.page.clock.runFor(200);ronden.push(await nuPlek(t.page));}
+      ronden.forEach((p,k)=>assert(p&&!p.weg&&gelijk(p,ronden[0]),label+": plaatsingsronde "+k+" schuift het uitgeweken label: "+JSON.stringify([ronden[0],p])));
+      await laatLos(t.page);await t.page.clock.runFor(100);
+      const terug=await nuPlek(t.page);
+      assert(gelijk(terug,rust),label+": na een plaatsingsronde tijdens de selectie keert het nu-label niet terug naar de rustpositie "+JSON.stringify({rust,terug}));
+      /* Nogmaals kiezen en loslaten (andere uren) laat de rustpositie niet verschuiven. */
+      for(const uur of [3,1,2]){await kies(t.page,uur);await t.page.clock.runFor(150);await laatLos(t.page);await t.page.clock.runFor(100);}
+      assert(gelijk(await nuPlek(t.page),rust),label+": de rustpositie verschuift na opeenvolgende selecties");
+
+      /* 4: herplaatsing terwijl het label tijdelijk verborgen is (de toestand die plaatsNuBijSelectie zelf zet). */
+      await kies(t.page,2);
+      await t.page.evaluate(()=>{const nu=[...document.querySelectorAll("#chart text")].find(el=>/^(?:nu|now)\s/.test(el.textContent.trim()));nu.setAttribute("display","none");nu.setAttribute("data-now-select-verborgen","1");});
+      await t.page.clock.runFor(600);
+      await laatLos(t.page);await t.page.clock.runFor(100);
+      assert(gelijk(await nuPlek(t.page),rust),label+": na een tijdelijk verborgen label keert het nu-label niet terug op de rustpositie");
+      assert.deepEqual(t.fouten,[],label+": runtimefouten "+t.fouten.join(" | "));
+    }finally{await t.context.close();}
+    rapport.push(label);
+  }
+
+  /* 5: werkelijk gewijzigde grafiekgeometrie: na een selectie en een andere breedte staat het label op de nieuwe,
+     niet op een verouderde rustpositie. Controle: dezelfde breedte direct geladen. */
+  for(const taal of ["nl","en"]){
+    const label=taal+" 390 naar 360px";
+    const ctl=await openKlok(browser,root,360,800,taal);await ctl.page.clock.runFor(3000);
+    const rust=await nuPlek(ctl.page);await ctl.context.close();
+    const t=await openKlok(browser,root,390,844,taal);
+    try{
+      await kies(t.page,2);await t.page.clock.runFor(600);
+      await t.page.setViewportSize({width:360,height:800});
+      await t.page.clock.runFor(3000);
+      await t.page.waitForFunction(()=>!!document.querySelector("#chart #hit"));
+      await laatLos(t.page);await t.page.clock.runFor(200);
+      const nu=await nuPlek(t.page);
+      assert(gelijk(nu,rust),label+": verouderde rustpositie na gewijzigde geometrie "+JSON.stringify({rust,nu}));
+    }finally{await t.context.close();}
+    rapport.push(label);
+  }
+  return rapport;
+}
+
 (async()=>{
   await new Promise(r=>server.listen(0,"127.0.0.1",r));
   const root="http://127.0.0.1:"+server.address().port;
@@ -141,25 +243,45 @@ function meet(){
         const laagste=Math.min(...m.zichtbaar),hoogste=Math.max(...m.zichtbaar);
         assert.equal(laagste,reeks.laagste,label+": de testreeks moet het dal van "+reeks.laagste+"° in beeld hebben");
         /* Iedere astijd: stip en eigen temperatuur. */
-        /* Desktop: "nu 18°" staat links van de rode nu-lijn (eigenaar, 1 oktober)
-           en raakt geen andere tekst. */
+        const selectieFouten=await page.evaluate(async()=>{
+          const svg=document.getElementById("chart"),hit=svg.querySelector("#hit"),scrub=svg.querySelector("#scrub");
+          const nu=[...svg.querySelectorAll("text")].find(el=>/^nu\s/.test(el.textContent.trim()));
+          const g=S.geo,r=svg.getBoundingClientRect(),schaal=r.width/g.W;
+          const fouten=[];
+          const plek=()=>[nu.getAttribute("x"),nu.getAttribute("y")].join(",");
+          scrub.style.display="none";
+          await Promise.resolve();
+          const begin=plek(),rustvak=nu.getBBox();
+          for(const [i,v] of g.T.entries()){
+            if(!Number.isFinite(v))continue;
+            hit.dispatchEvent(new PointerEvent("pointermove",{clientX:r.left+g.x(i)*schaal,clientY:r.top+g.pt*schaal,pointerType:"mouse"}));
+            await Promise.resolve();
+            const kruis=svg.querySelector("#scrub > line"),stijl=kruis&&getComputedStyle(kruis);
+            if(!nu?.getClientRects().length||!stijl||stijl.maskImage!=="none"||stijl.strokeDasharray!=="none"){
+              fouten.push(i);continue;
+            }
+            const b=nu.getBBox(),x=Number(kruis.getAttribute("x1"));
+            if(x>=b.x&&x<=b.x+b.width&&Number(kruis.getAttribute("y1"))<b.y+b.height&&Number(kruis.getAttribute("y2"))>b.y)fouten.push(i);
+            if((x<rustvak.x-3||x>rustvak.x+rustvak.width+3)&&plek()!==begin)fouten.push(i);
+          }
+          hit.dispatchEvent(new PointerEvent("pointerleave",{pointerType:"mouse"}));
+          scrub.style.display="none";
+          await Promise.resolve();
+          if(plek()!==begin)fouten.push("rustpositie");
+          return fouten;
+        });
+        assert.deepEqual(selectieFouten,[],label+": het nu-label wijkt alleen uit voor de doorlopende selectielijn en keert terug");
+        /* Desktop: het nu-label houdt rechts van de rode lijn een vrije plek. */
         if(w>=1100){
           const nu=await page.evaluate(()=>{const svg=document.getElementById("chart"),t=[...svg.querySelectorAll("text")].filter(e=>!e.closest("#scrub")&&e.getAttribute("display")!=="none"&&e.getClientRects().length);
             const nu=t.find(e=>/^nu /.test(e.textContent.trim())),lijn=[...svg.querySelectorAll("line")].find(l=>/carmine/.test(l.getAttribute("stroke")||"")&&!l.hasAttribute("data-nu-aanloop"));
             if(!nu||!lijn)return null;const r=nu.getBoundingClientRect(),lr=lijn.getBoundingClientRect();
             const raakt=t.filter(e=>e!==nu).filter(e=>{const b=e.getBoundingClientRect();return b.left<r.right&&b.right>r.left&&b.top<r.bottom&&b.bottom>r.top;}).map(e=>e.textContent.trim());
-            /* Geen asgetal direct boven of onder het nu-label: "nu 16°" boven
-               "16°" leest als een dubbeling (eigenaar, 2 oktober). */
-            const hoogte=r.height||14,midden=(r.top+r.bottom)/2;
-            const stapel=t.filter(e=>e!==nu&&/^-?\d+°$/.test(e.textContent.trim())).filter(e=>{const b=e.getBoundingClientRect();return b.right<=lr.left+0.5&&Math.abs((b.top+b.bottom)/2-midden)<hoogte*1.6;}).map(e=>e.textContent.trim());
-            const sr=svg.getBoundingClientRect();return {links:r.right<=lr.left+0.5,rechts:r.left>=lr.right-0.5,raakt,stapel,svgLinks:r.left>=sr.left-0.5,svgBinnen:r.left>=sr.left-0.5&&r.right<=sr.right+0.5};});
-          /* Typografie-ronde 29 oktober 2026 (akkoord eigenaar): past het label op de grotere grafiektekst (14px) links van de nu-lijn niet meer, dan
-             staat het rechts van de lijn (bestaande plaatsingslogica). Het staat dan nog steeds naast de lijn en volledig binnen de grafiek. */
-          assert(nu&&(nu.links||nu.rechts),label+": het nu-label staat niet naast de rode nu-lijn (links of rechts)");
+            const sr=svg.getBoundingClientRect();
+            return {rechts:r.left>=lr.right+1,raakt,svgBinnen:r.right<=sr.right+0.5};});
+          assert(nu&&nu.rechts,label+": het nu-label staat niet vrij rechts van de rode nu-lijn");
           assert(nu.svgBinnen,label+": het nu-label valt buiten de grafiek");
           assert.deepEqual(nu.raakt,[],label+": het nu-label raakt andere tekst");
-          /* De stapel-eis ("nu 16°" direct boven "16°") geldt voor een label links van de lijn, tussen de asgetallen; rechts van de lijn staat de lijn ertussen. */
-          if(nu.links)assert.deepEqual(nu.stapel,[],label+": asgetal direct boven of onder het nu-label: "+nu.stapel.join(", "));
         }
         if(m.nuAnker!==null)assert(m.M&&m.nuAnker===m.asUren[0],label+": alleen op de telefoon en alleen het eerste uur mag zijn temperatuur aan het nu-label overlaten");
         const leeg=m.astijden.filter(a=>a.i!==m.nuAnker&&(!a.stip||a.cijfer!==a.verwacht)).map(a=>a.tijd+(a.stip?"":" zonder stip")+(a.cijfer===a.verwacht?"":" cijfer "+(a.cijfer||"ontbreekt")+" (verwacht "+a.verwacht+")"));
@@ -214,6 +336,8 @@ function meet(){
         console.log("STIPPEN "+label+": "+stippen.length+" gelijke stippen (r "+stippen[0].r+"), alle boven een tijd, "+m.astijden.length+" astijden met stip en eigen temperatuur; min "+m.tijden[min.i].slice(11,16)+" ("+min.waarde+"°, "+metStip(min)+")"+(max?", max "+m.tijden[max.i].slice(11,16)+" ("+max.waarde+"°, "+metStip(max)+")":", geen piek in beeld")+".");
       }finally{await context.close();}
     }
+  const proeven=await herplaatsingProeven(browser,root);
+  console.log("NULABEL herplaatsing OK: "+proeven.join(", "));
   }finally{await browser.close();server.close();}
-  console.log("Grafiekstippen OK: hoogste en laagste punt en iedere astijd met stip en eigen temperatuur, op 390, 820, 1366 en 1920px, voor twee reeksen; op desktop staat het nu-label naast de nu-lijn: links, en rechts als de grotere grafiektekst links niet past.");
+  console.log("Grafiekstippen OK op 390, 820, 1366 en 1920px voor twee reeksen; het nu-label ontwijkt de doorlopende selectielijn en staat op desktop rechts van de nu-lijn.");
 })().catch(e=>{console.error(e);server.close();process.exit(1);});
