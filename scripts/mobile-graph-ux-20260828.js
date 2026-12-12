@@ -643,10 +643,10 @@ function bouwMobieleTemperatuurRij(){
   /* Nu-markering: waarde en (fractionele) uurpositie van de rode lijn. */
   const nuPunt=[...svg.querySelectorAll("circle")].find(el=>String(el.getAttribute("fill")||"")===String(CARMINE)&&Math.abs(Number(el.getAttribute("r"))-3)<.2);
   const nuX=nuPunt?Number(nuPunt.getAttribute("cx")):NaN;
-  const nuTekst=[...svg.querySelectorAll("text")].find(el=>/^nu(?:\s|$)/i.test(String(el.textContent||"").trim()));
+  const nuTekst=[...svg.querySelectorAll("text")].find(el=>/^(?:nu|now)(?:\s|$)/i.test(String(el.textContent||"").trim()));
   const actueel=S.d&&S.d.current&&S.d.current.temperature_2m;
   const actueelGeldig=actueel!==null&&actueel!==undefined&&Number.isFinite(Number(actueel));
-  if(nuPunt&&nuTekst&&actueelGeldig)nuTekst.textContent="nu "+Math.round(Number(actueel))+"°";
+  if(nuPunt&&nuTekst&&actueelGeldig&&/^nu(?:\s|$)/i.test(String(nuTekst.textContent||"").trim()))nuTekst.textContent="nu "+Math.round(Number(actueel))+"°";
   if(nuTekst)nuTekst.removeAttribute("data-mobile-temp-anchor-index");
   const uurBreedte=Number(g.x(1))-Number(g.x(0));
   const nuIndex=Number.isFinite(nuX)&&uurBreedte>0?(nuX-Number(g.x(0)))/uurBreedte:null;
@@ -1524,6 +1524,10 @@ function plaatsNuBijSelectie(svg,nu,box,geometrie,botst){
   if(!scrub||!nu||!box)return;
   const oorsprong=nuRustOorsprong(nu);
   oorsprong.forEach((v,i)=>nu.setAttribute("data-now-rust-"+["x","y"][i],String(v)));
+  /* De gemeten tekstbox hoort bij de plek waar het label nu getekend staat; alle kandidaten, kolommen en
+     botsingsvakken hieronder tellen vanaf de rustoorsprong. Breng de box eerst naar die oorsprong. */
+  const getekend=["x","y"].map(a=>Number(nu.getAttribute(a)));
+  box={...box,x:box.x+oorsprong[0]-getekend[0],y:box.y+oorsprong[1]-getekend[1]};
   const kandidaten=bewakingsKandidaten(box,geometrie.stip);
   const langsPlot=Array.from({length:Math.ceil(geometrie.H/4)},(_,i)=>i*4).flatMap(d=>[-d,d]);
   const vasteKolommen=[0,geometrie.rood+6-box.x,geometrie.rood-6-box.width-box.x];
@@ -1636,7 +1640,7 @@ function bewaakGrafiekLabels(){
   const teksten=[...svg.querySelectorAll("text")].filter(el=>!el.closest("#scrub")&&String(el.textContent||"").trim()&&zichtbaarInGrafiek(el,svg));
   const isWaarde=el=>/Bodoni/i.test(String(el.getAttribute("font-family")||""))&&/^-?\d+°$/.test(String(el.textContent||"").trim());
   const desktop=window.innerWidth>=1100;
-  const isNu=el=>(desktop?/^(?:nu|now)(?:\s|$)/i:/^nu(?:\s|$)/i).test(String(el.textContent||"").trim());
+  const isNu=el=>/^(?:nu|now)(?:\s|$)/i.test(String(el.textContent||"").trim());
   const isTijd=el=>el.hasAttribute("data-temp-time")||el.hasAttribute("data-mobile-temp-marker-time");
   const beweegbaar=teksten.filter(el=>isWaarde(el)||isNu(el));
   const nuTekst=teksten.find(el=>/^(?:nu|now)(?:\s|$)/i.test(el.textContent.trim()));

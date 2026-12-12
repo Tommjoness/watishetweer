@@ -229,6 +229,167 @@ async function herplaatsingProeven(browser,root){
   return rapport;
 }
 
+
+/* F01-R1 (herstel PR #668): na een plaatsingsronde tijdens de selectie meet de runtime de getekende box van het
+   uitgeweken label; die box hoort bij een andere plek dan de bewaarde rustoorsprong. Zonder normalisatie
+   rekenen kandidaten en botsingsvakken vanaf de verkeerde plek: het label springt dan naar een plek die de
+   selectielijn of de temperatuurcurve raakt, en blijft er na het loslaten staan.
+   Steile synthetische curve (daling naar 2°), hele verloop vaste waarden zodat de proef herhaalbaar is. */
+const STEIL_REEKS=(()=>{
+  const w=[18.7,19.9,18.5,19.5,15.7,9.8,11.1,11.5,10.8,7.9,7.2,2,5.9,2,2,7,8.5,10.2,16.5,12.8,12.6,11,12.9,15.5];
+  const vandaag={},morgen={};
+  for(let u=14;u<24;u++)vandaag[u]=w[u-14];
+  for(let u=0;u<14;u++)morgen[u]=w[u+10];
+  return {laagste:2,vandaag,morgen};
+})();
+const nuMeting=(page,uur)=>page.evaluate(uurIndex=>{
+  const svg=document.getElementById("chart");
+  const nu=[...svg.querySelectorAll("text")].find(el=>/^(?:nu|now)\s/.test(el.textContent.trim()));
+  if(!nu)return null;
+  /* Werkelijk getekende box in SVG-eenheden, niet de geschatte box uit de plaatsingslogica. */
+  const b=nu.getBBox();
+  const lijn=svg.querySelector("#scrub > line");
+  const l=lijn?{x:Number(lijn.getAttribute("x1")),y1:Math.min(Number(lijn.getAttribute("y1")),Number(lijn.getAttribute("y2"))),y2:Math.max(Number(lijn.getAttribute("y1")),Number(lijn.getAttribute("y2")))}:null;
+  const lijnRaakt=!!l&&l.x>=b.x-0.5&&l.x<=b.x+b.width+0.5&&b.y+b.height>=l.y1&&b.y<=l.y2;
+  const pad=svg.querySelector("path[data-mobile-smooth-line]")||svg.querySelector("path[data-mobile-line-points]");
+  let curveRaakt=0,curveLengte=0;
+  if(pad){const L=curveLengte=pad.getTotalLength();for(let s=0;s<=L;s+=0.5){const p=pad.getPointAtLength(s);if(p.x>=b.x-1&&p.x<=b.x+b.width+1&&p.y>=b.y-1&&p.y<=b.y+b.height+1)curveRaakt++;}}
+  /* Overige zichtbare tekst (uurankers, asgetallen, tijden): het label mag er niet overheen staan. */
+  const tekstRaakt=[...svg.querySelectorAll("text")].filter(t=>t!==nu&&!t.closest("#scrub")&&t.getAttribute("display")!=="none"&&t.getClientRects().length&&t.textContent.trim()).filter(t=>{
+    const o=t.getBBox();return b.x<o.x+o.width-0.5&&b.x+b.width>o.x+0.5&&b.y<o.y+o.height-0.5&&b.y+b.height>o.y+0.5;
+  }).map(t=>t.textContent.trim());
+  /* Temperatuurankers per uur (zoals de runtime ze bouwt): een achterblijvend extra anker valt hier op. */
+  const ankers=[...svg.querySelectorAll("text[data-mobile-temp-index]")].filter(t=>!t.closest("#scrub")&&t.getAttribute("display")!=="none").map(t=>t.getAttribute("data-mobile-temp-index")+":"+t.textContent.trim()).sort().join(" ");
+  /* De voorvertoning van het gekozen uur: #scrub in modus voorvertoning met de lijn op de x van dat uur. */
+  const scrub=svg.querySelector("#scrub");
+  const verwachtX=uurIndex!=null&&typeof S!=="undefined"&&S.geo&&typeof S.geo.x==="function"?Number(S.geo.x(uurIndex)):null;
+  return {x:Number(nu.getAttribute("x")),y:Number(nu.getAttribute("y")),weg:nu.getAttribute("display")==="none",lijnRaakt,curveRaakt,curveAanwezig:curveLengte>20,lijnAanwezig:!!l,modus:scrub?scrub.getAttribute("data-modus"):null,lijnX:l?l.x:null,verwachtX,tekstRaakt,ankers};
+},uur);
+/* Een botsingsmeting telt alleen als de werkelijke curve er is en, tijdens een selectie, de zichtbare voorvertoningslijn
+   van het gekozen uur (data-modus=voorvertoning, lijn op de x van dat uur). Ontbrekende geometrie is geen geslaagde controle. */
+const eisCurve=(m,k)=>assert(m&&m.curveAanwezig,k+": de temperatuurcurve ontbreekt, dus de botsingsmeting is ongeldig "+JSON.stringify(m));
+const eisVoorvertoning=(m,k)=>{
+  eisCurve(m,k);
+  assert(m.lijnAanwezig&&m.modus==="voorvertoning",k+": de voorvertoningslijn ontbreekt of staat niet in modus voorvertoning "+JSON.stringify(m));
+  assert(Number.isFinite(m.verwachtX)&&Number.isFinite(m.lijnX)&&Math.abs(m.lijnX-m.verwachtX)<0.5,k+": de voorvertoningslijn staat niet op de x van het gekozen uur "+JSON.stringify(m));
+};
+const zelfdePlek=(a,b)=>a&&b&&Math.abs(a.x-b.x)<0.01&&Math.abs(a.y-b.y)<0.01;
+async function curveHerplaatsingProeven(browser,root){
+  const rapport=[];
+  const bewaard=REEKS;REEKS=STEIL_REEKS;
+  try{
+    for(const taal of ["en","nl"])for(const [w,h] of [[390,844],[320,700]]){
+      const label="steile curve "+taal+" "+w+"px";
+      const ctl=await openKlok(browser,root,w,h,taal);
+      await ctl.page.clock.runFor(3000);
+      const rust=await nuMeting(ctl.page);
+      await ctl.context.close();
+      eisCurve(rust,label+" (rust)");
+      assert(rust&&!rust.weg&&!rust.curveRaakt,label+": de rustpositie zelf raakt de curve of ontbreekt "+JSON.stringify(rust));
+      for(const uur of [2,3,4,5])for(const stap of [10,130,230,400]){
+        const k=label+", uur "+uur+", na "+stap+" ms";
+        /* A. Afzonderlijke verse context: loslaten onmiddellijk na deze ene klokstap, zonder latere ronde die een loslaatfout maskeert. */
+        const e=await openKlok(browser,root,w,h,taal);
+        try{
+          await kies(e.page,uur);
+          await e.page.clock.runFor(stap);
+          const sel=await nuMeting(e.page,uur);
+          eisVoorvertoning(sel,k+" (direct loslaten)");
+          assert(!sel.weg&&!sel.lijnRaakt&&!sel.curveRaakt&&!sel.tekstRaakt.length,k+" (direct loslaten): tijdens de selectie botst het label "+JSON.stringify(sel));
+          await laatLos(e.page);
+          const direct=await nuMeting(e.page,uur);
+          eisCurve(direct,k+" (direct loslaten)");
+          assert(zelfdePlek(direct,rust)&&!direct.curveRaakt&&!direct.lijnRaakt&&!direct.tekstRaakt.length,k+" (direct loslaten): na loslaten staat het label niet op de rustpositie of botst het "+JSON.stringify({rust,direct}));
+          assert.deepEqual(e.fouten,[],k+" (direct loslaten): runtimefouten "+e.fouten.join(" | "));
+        }finally{await e.context.close();}
+        /* Stap 10 ms ligt vóór de eerste herstelronde (120 ms) en bestaat alleen als afzonderlijke proef; 130, 230 en 400 draaien ook de meer-rondentest. */
+        if(stap===10)continue;
+        const t=await openKlok(browser,root,w,h,taal);
+        try{
+          await kies(t.page,uur);
+          const ronden=[];
+          for(const d of [stap,200,200]){await t.page.clock.runFor(d);ronden.push(await nuMeting(t.page,uur));}
+          /* Na iedere ronde: zichtbaar, geen selectielijn, geen curve, en dezelfde plek als de ronde ervoor. */
+          ronden.forEach((m,i)=>{
+            eisVoorvertoning(m,k+": ronde "+i);
+            assert(m&&!m.weg,k+": ronde "+i+" verbergt het label of ontbreekt");
+            assert(!m.lijnRaakt,k+": ronde "+i+" zet het label op de selectielijn "+JSON.stringify(m));
+            assert(!m.curveRaakt,k+": ronde "+i+" zet het label op de temperatuurcurve "+JSON.stringify(m));
+            assert(zelfdePlek(m,ronden[0]),k+": het label wisselt tussen plaatsingsrondes "+JSON.stringify([ronden[0],m]));
+          });
+          /* Direct na het loslaten meten, zonder dat de klok loopt: een latere herstelronde mag een loslaatfout niet maskeren. */
+          await laatLos(t.page);
+          const na=await nuMeting(t.page,uur);
+          eisCurve(na,k);
+          assert(zelfdePlek(na,rust)&&!na.curveRaakt&&!na.lijnRaakt,k+": na loslaten staat het label niet op de rustpositie of raakt het de curve "+JSON.stringify({rust,na}));
+          assert.deepEqual(t.fouten,[],k+": runtimefouten "+t.fouten.join(" | "));
+        }finally{await t.context.close();}
+      }
+      rapport.push(label);
+    }
+  }finally{REEKS=bewaard;}
+  return rapport;
+}
+
+
+/* F01-R2 (herstel PR #668): piekNu, een curve die op het nu-uur piekt en daarna steil daalt. In het Engels herkende
+   de temperatuurankerlogica het label "now" niet: het label telde als gewone tekst, de gereserveerde plek rechtsboven
+   de nu-stip ontbrak en tijdens een selectie verscheen een extra uuranker (index 0) dat na loslaten bleef; de
+   rustpositie hing zo van de selectiegeschiedenis af. Nu en now hoeven op mobiel dezelfde plaatsing en dezelfde ankers
+   te geven, met of zonder selectie.
+   Per combinatie een verse context; de loslaatmeting gebeurt zonder dat de klok verder loopt. */
+const PIEKNU_REEKS=(()=>{
+  const w=Array.from({length:24},(_,k)=>k<4?18+k*3.5:32-(k-3)*3);
+  const vandaag={},morgen={};
+  for(let u=14;u<24;u++)vandaag[u]=w[u-14];
+  for(let u=0;u<14;u++)morgen[u]=w[u+10];
+  return {laagste:Math.min(...w),vandaag,morgen};
+})();
+async function piekNuProeven(browser,root){
+  const rapport=[];
+  const bewaard=REEKS;REEKS=PIEKNU_REEKS;
+  try{
+    const rustPer={};
+    for(const [w,h] of [[320,700],[390,844],[430,900]])for(const taal of ["nl","en"]){
+      const label="piekNu "+taal+" "+w+"px";
+      const ctl=await openKlok(browser,root,w,h,taal);
+      await ctl.page.clock.runFor(3000);
+      const rust=await nuMeting(ctl.page);
+      await ctl.context.close();
+      assert(rust&&!rust.weg&&rust.curveAanwezig&&!rust.curveRaakt&&!rust.tekstRaakt.length,label+": rustpositie ongeldig (curve ontbreekt of raakt, of tekst eroverheen) "+JSON.stringify(rust));
+      rustPer[taal+w]=rust;
+      for(const uur of [3,4])for(const stap of [10,130,400]){
+        const k=label+", uur "+uur+", loslaten na "+stap+" ms";
+        const t=await openKlok(browser,root,w,h,taal);
+        try{
+          await kies(t.page,uur);
+          await t.page.clock.runFor(stap);
+          /* Meting is pas geldig met de werkelijke curve en de actieve voorvertoningslijn. */
+          const sel=await nuMeting(t.page,uur);
+          eisVoorvertoning(sel,k);
+          assert(!sel.weg&&!sel.lijnRaakt&&!sel.curveRaakt&&!sel.tekstRaakt.length,k+": tijdens de selectie botst het label "+JSON.stringify(sel));
+          assert.equal(sel.ankers,rust.ankers,k+": tijdens de selectie verschijnt of verdwijnt een uuranker");
+          await laatLos(t.page);
+          const na=await nuMeting(t.page,uur);
+          eisCurve(na,k+" (na loslaten)");
+          assert(zelfdePlek(na,rust),k+": rustpositie na loslaten wijkt af van de grafiek zonder selectie "+JSON.stringify({rust,na}));
+          assert(!na.curveRaakt&&!na.lijnRaakt&&!na.tekstRaakt.length,k+": na loslaten botst het label "+JSON.stringify(na));
+          assert.equal(na.ankers,rust.ankers,k+": na loslaten blijft een extra of ontbrekend uuranker staan");
+          /* En na alle overige rondes nog steeds. */
+          await t.page.clock.runFor(3000);
+          const laat=await nuMeting(t.page);
+          assert(zelfdePlek(laat,rust)&&laat.ankers===rust.ankers,k+": na de laatste ronde wijkt de rustpositie of het ankerpatroon af "+JSON.stringify({rust,laat}));
+          assert.deepEqual(t.fouten,[],k+": runtimefouten "+t.fouten.join(" | "));
+        }finally{await t.context.close();}
+      }
+      rapport.push(label);
+    }
+    /* Nederlands en Engels geven op mobiel dezelfde plaatsing en dezelfde ankers (bij gelijke labelbreedte: alleen de ankers). */
+    for(const w of [320,390,430])assert.equal(rustPer["en"+w].ankers,rustPer["nl"+w].ankers,"piekNu "+w+"px: Engels en Nederlands tonen niet dezelfde uurankers");
+  }finally{REEKS=bewaard;}
+  return rapport;
+}
+
 (async()=>{
   await new Promise(r=>server.listen(0,"127.0.0.1",r));
   const root="http://127.0.0.1:"+server.address().port;
@@ -338,6 +499,10 @@ async function herplaatsingProeven(browser,root){
     }
   const proeven=await herplaatsingProeven(browser,root);
   console.log("NULABEL herplaatsing OK: "+proeven.join(", "));
+  const curveProeven=await curveHerplaatsingProeven(browser,root);
+  console.log("NULABEL steile curve OK: "+curveProeven.join(", "));
+  const piekProeven=await piekNuProeven(browser,root);
+  console.log("NULABEL piekNu OK: "+piekProeven.join(", "));
   }finally{await browser.close();server.close();}
   console.log("Grafiekstippen OK op 390, 820, 1366 en 1920px voor twee reeksen; het nu-label ontwijkt de doorlopende selectielijn en staat op desktop rechts van de nu-lijn.");
 })().catch(e=>{console.error(e);server.close();process.exit(1);});
