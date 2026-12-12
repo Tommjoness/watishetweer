@@ -1508,11 +1508,22 @@ function grafiekTekstVak(el,meetLabel=false){
    Gebruik bij iedere selectie hetzelfde vertrekpunt, zodat het label terugkeert
    zodra de oorspronkelijke plek weer vrij is. */
 let nuSelectieObserver;
+/* Een tijdelijke uitwijkplek is nooit de rustpositie: staat het label nog precies waar deze functie het zelf
+   neerzette, dan is de bewaarde rustpositie de oorsprong. Heeft iets anders het label verplaatst (nieuwe
+   plaatsing, andere geometrie of een nieuw element), dan is de huidige plek de nieuwe oorsprong. */
+function nuRustOorsprong(nu){
+  const huidig=["x","y"].map(a=>nu.getAttribute(a));
+  const rust=["x","y"].map(a=>nu.getAttribute("data-now-rust-"+a));
+  const geplaatst=["x","y"].map(a=>nu.getAttribute("data-now-geplaatst-"+a));
+  const bewaard=rust.every(v=>v!==null)&&geplaatst.every(v=>v!==null)&&huidig.every((v,i)=>v===geplaatst[i]);
+  return (bewaard?rust:huidig).map(Number);
+}
 function plaatsNuBijSelectie(svg,nu,box,geometrie,botst){
   nuSelectieObserver?.disconnect();
   const scrub=svg.querySelector("#scrub");
   if(!scrub||!nu||!box)return;
-  const oorsprong=["x","y"].map(a=>Number(nu.getAttribute(a)));
+  const oorsprong=nuRustOorsprong(nu);
+  oorsprong.forEach((v,i)=>nu.setAttribute("data-now-rust-"+["x","y"][i],String(v)));
   const kandidaten=bewakingsKandidaten(box,geometrie.stip);
   const langsPlot=Array.from({length:Math.ceil(geometrie.H/4)},(_,i)=>i*4).flatMap(d=>[-d,d]);
   const vasteKolommen=[0,geometrie.rood+6-box.x,geometrie.rood-6-box.width-box.x];
@@ -1522,8 +1533,10 @@ function plaatsNuBijSelectie(svg,nu,box,geometrie,botst){
      extra kandidaat naast de selectielijn een al vrije rustpositie verdringen. */
   const basis=vrijInGrafiek(0,0)?[0,0]:kiesVrijeVerschuiving(vrijInGrafiek,kandidaten)
     ||kiesVrijeVerschuiving(vrijInGrafiek,langsPlot.flatMap(dy=>vasteKolommen.map(dx=>[dx,dy])));
-  let laatsteLijn;
+  let laatsteLijn,waarnemer;
   const plaats=()=>{
+    /* Een verouderde waarnemer (nieuwe ronde, hertekening of ander label) doet niets meer. */
+    if(nuSelectieObserver!==waarnemer||!nu.isConnected||!scrub.isConnected){waarnemer?.disconnect();return;}
     const lijn=zichtbaarInGrafiek(scrub,svg)?scrub.querySelector(":scope > line"):null;
     const [x,y1,y2]=lijn?["x1","y1","y2"].map(a=>Number(lijn.getAttribute(a))):[NaN,NaN,NaN];
     const sleutel=`${x},${y1},${y2}`;
@@ -1550,10 +1563,12 @@ function plaatsNuBijSelectie(svg,nu,box,geometrie,botst){
     for(const [i,a] of ["x","y"].entries()){
       const v=String(oorsprong[i]+plek[i]);
       if(nu.getAttribute(a)!==v)nu.setAttribute(a,v);
+      nu.setAttribute("data-now-geplaatst-"+a,v);
     }
   };
-  nuSelectieObserver=new MutationObserver(plaats);
-  nuSelectieObserver.observe(scrub,{childList:true,attributes:true,attributeFilter:["style"]});
+  waarnemer=new MutationObserver(plaats);
+  nuSelectieObserver=waarnemer;
+  waarnemer.observe(scrub,{childList:true,attributes:true,attributeFilter:["style"]});
   plaats();
 }
 /* Punten langs een pad met M/L/C-commando's (zoals monotoonPad ze maakt):
@@ -1799,7 +1814,7 @@ function planUurAsHerstel(){
 function polishNuLabel(){
   const svg=document.getElementById("chart");if(!svg)return;
   const desktop=window.innerWidth>=1100;
-  const teksten=[...svg.querySelectorAll("text")],nu=teksten.find(el=>(desktop?/^(?:nu|now)(?:\s|$)/i:/^nu(?:\s|$)/i).test(String(el.textContent||"").trim()));
+  const teksten=[...svg.querySelectorAll("text")],nu=teksten.find(el=>/^(?:nu|now)(?:\s|$)/i.test(String(el.textContent||"").trim()));
   if(!nu)return;
   if(nu.hasAttribute("data-now-select-verborgen")){
     nu.removeAttribute("display");nu.removeAttribute("data-now-select-verborgen");
