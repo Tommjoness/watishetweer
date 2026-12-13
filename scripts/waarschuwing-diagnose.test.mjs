@@ -227,7 +227,9 @@ try {
     assert.equal(cz.achtergrond.length, 1, "stale kopie: verversing op de achtergrond");
     await Promise.all(cz.achtergrond);
     const czAg = achtergrondVan(cz.requestId);
-    assert.deepEqual([czAg.length, czAg[0].soort, czAg[0].uitkomst], [1, "feedcache_verversing", "ok"]);
+    assert.deepEqual(czAg.map(({soort,uitkomst})=>[soort,uitkomst]), [
+      ["feedcache_verversing","ok"],["compat_cache_opslag","opgeslagen"]
+    ]);
 
     const deStale = await vraag({ ...PUNT, land: "DE" }, { waitUntil: true });
     assert.equal(deStale.header, "feedcache_stale; klasse=ok; feedcache=stale; land=query");
