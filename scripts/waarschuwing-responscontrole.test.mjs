@@ -307,6 +307,21 @@ await asyncOk("compatibele andere SHAs + pagination volledig twaalf-GET-budget",
   }
   const r=await beoordeelHistorie(f);assert.equal(r.reeks,3);assert.equal(f.api.calls.length+1,12);
 });
+await asyncOk("P35-A bootstrap bij oudere monitorblob, vervolgens natuurlijke H",async()=>{
+  const f=fixture({uitkomsten:["healthy","upstream"]});
+  const oud=f.runs[1];oud.head_sha=ANDER;oud.head_commit.id=ANDER;
+  f.gegevens.set(`/compare/${ANDER}...${SHA}`,{data:{
+    base_commit:{sha:ANDER},merge_base_commit:{sha:ANDER},status:"ahead"}});
+  f.gegevens.set(`/git/trees/${TREE}?recursive=1`,{data:{sha:TREE,truncated:false,
+    tree:Object.entries(lokaal.blobs).map(([path,sha])=>({
+      path,sha:path==="scripts/waarschuwing-monitor.mjs"?SHA:sha,type:"blob"}))}});
+  f.gegevens.set(`/actions/runs/${oud.id}/attempts/1/jobs?per_page=100&page=1`,{data:jobs(oud,"healthy")});
+  const d=await beoordeelHistorie(f);
+  assert(d.rood);assert.equal(d.code,"protocol_onbekend");assert.equal(d.reeks,null);assert(d.publiceerbaar);
+  f.resultaat=resultaat("healthy");
+  const h=await beoordeelHistorie(f);
+  assert.equal(h.code,"resetanker");assert.equal(h.reeks,0);assert.equal(h.rood,false);
+});
 for(const wijzig of ["truncated","blob","ancestry"])await asyncOk("ongeldige codeprovenance "+wijzig,async()=>{
   const f=fixture(); const r=f.runs[1];r.head_sha=ANDER;r.head_commit.id=ANDER;
   f.gegevens.set(`/compare/${ANDER}...${SHA}`,{data:{base_commit:{sha:ANDER},merge_base_commit:{sha:wijzig==="ancestry"?SHA:ANDER},status:"ahead"}});

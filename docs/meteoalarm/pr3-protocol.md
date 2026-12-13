@@ -129,7 +129,7 @@ geen authenticatiefallback. Reruns/andere events lezen geen historische reeks.
 Initialisatie heeft een afzonderlijk atomair geschreven, canoniek JSON-record,
 vóór Git/fetch aangemaakt en in finally afgerond. Het record bevat alleen epoch,
 een SHA-256-binding aan repository-ID, run-ID, attempt, bron-SHA, event en ref,
-de gesloten INIT-code, afgerond-vlag en pogingen/HTTP-responses/geldige metadata
+de gesloten INIT-code, afgerond-vlag, twee gesloten HTTP 403-velden en pogingen/HTTP-responses/geldige metadata
 (elk 0 of 1, onderling consistent). Maximaal 1024 bytes; de eigen canonieke
 schrijver blijft onder 512 bytes. Extra/dubbele velden, een andere binding/epoch,
 onafgeronde/corrupte/te grote registratie of een symlink zijn onbetrouwbaar.
@@ -153,6 +153,21 @@ excepties krijgen INIT_INTERNAL. Gitstderr, Error.message/stack, HTTP-body,
 credentials en vrije headers/URL's worden niet overgenomen. Ook het inlezen van
 init/contextbestanden levert geen ruwe fouttekst op. Een initcode beschrijft de
 vastgestelde faalfase, geen retrospectief bewezen oorzaak van run47472787937.
+
+P35-A registreert alleen bij de bestaande HTTP 403-response twee aanvullende
+aanwijzingen. `quotum403` is `core_nul` bij resource `core`, een positief en
+veilig geheel limietgetal en exact restquotum nul. `retryAfter403` is
+`aanwezig` wanneer die header aanwezig is. Beide velden zijn anders
+`onbekend`. Aanwezigheid van Retry-After is geen bevestiging van een
+specifiek weigeringstype. Waarden van headers en body worden niet opgeslagen.
+De bestaande initcode, rode gate en het aanvraagbudget blijven gelden.
+
+P35-A wijzigt de blob-SHA's van de metadata-lezer, finalizer en dit protocol.
+Initrecords van vóór P35-A missen de twee verplichte velden. De bestaande
+provenancecontrole maakt eerdere protocolblobs onverenigbaar aan de grens,
+ook al behouden EPOCH en markers hun v2-namen. Een tijdige nieuwe natuurlijke
+H geeft reeks 0. Een D zonder compatibele voorgeschiedenis blijft rood, met
+de bestaande mogelijkheid om drie directe bewezen nieuwe D-vensters te tellen.
 
 SHA-diagnostiek gebruikt uitsluitend reeds opgehaalde statische responses. Een
 mismatch blijft hard rood. Alleen vaste route-ID, verwachte/waargenomen SHA of

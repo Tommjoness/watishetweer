@@ -13,11 +13,25 @@ export const tijd = v => { const t = Date.parse(v); eis(Number.isFinite(t), "tij
 export const vak = run => Math.floor((tijd(run.created_at) - 17 * 60000) / UUR);
 export const vakeinde = run => (vak(run) + 1) * UUR + 17 * 60000;
 
+function duid403(headers) {
+  const limiet = headers.get("x-ratelimit-limit");
+  const resterend = headers.get("x-ratelimit-remaining");
+  const coreNul = headers.get("x-ratelimit-resource") === "core"
+    && typeof limiet === "string" && /^[1-9][0-9]{0,15}$/.test(limiet)
+    && Number.isSafeInteger(Number(limiet)) && resterend === "0";
+  return {
+    quotum403: coreNul ? "core_nul" : "onbekend",
+    retryAfter403: headers.has("retry-after") ? "aanwezig" : "onbekend"
+  };
+}
+
 export function publiekeApi({ fetcher = fetch, nu = Date.now, deadline = Infinity, verbruikt = 0, bijPoging = () => {} } = {}) {
   let aantal = verbruikt;
   let ontvangen = 0, geldig = 0;
   const quota = [];
-  return { get aantal() { return aantal; }, get ontvangen() { return ontvangen; }, get geldig() { return geldig; }, quota, async get(pad) {
+  let aanwijzingen403;
+  return { get aantal() { return aantal; }, get ontvangen() { return ontvangen; }, get geldig() { return geldig; },
+    get aanwijzingen403() { return aanwijzingen403; }, quota, async get(pad) {
     eis(/^\/(actions\/runs\/\d+|actions\/runs\/\d+\/attempts\/1\/jobs\?per_page=100&page=1|actions\/workflows\/334589964\/runs\?per_page=100&page=[12]|git\/trees\/[a-f0-9]{40}\?recursive=1|compare\/[a-f0-9]{40}\.\.\.[a-f0-9]{40}|git\/ref\/heads\/main)$/.test(pad), "api_pad");
     eis(aantal < METADATA_MAX && nu() + REQUEST_MS < deadline, "metadata_budget");
     aantal++;
@@ -31,6 +45,7 @@ export function publiekeApi({ fetcher = fetch, nu = Date.now, deadline = Infinit
       headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" }
     }); } catch { throw new ProtocolFout("metadata_transport"); }
     ontvangen++;
+    if (r.status === 403) aanwijzingen403 = duid403(r.headers);
     eis(r.status === 200, `metadata_http_${r.status}`);
     const rawLimiet = r.headers.get("x-ratelimit-limit"), rawResterend = r.headers.get("x-ratelimit-remaining");
     eis(typeof rawLimiet === "string" && /^\d+$/.test(rawLimiet) && typeof rawResterend === "string" && /^\d+$/.test(rawResterend), "metadata_quota_vorm");
