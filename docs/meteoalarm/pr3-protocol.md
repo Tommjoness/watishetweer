@@ -111,7 +111,7 @@ staan vóór de finale escalatiegate zodat derde D historisch D blijft. Andere j
 of een latere rerun veranderen de waarneming niet. Bronclassificatie, historiebesluit
 en overall CI-conclusie blijven afzonderlijk.
 
-Maximaal twaalf publieke metadata-GETs, één per pad zonder retry/redirect/token:
+Maximaal twaalf geauthenticeerde metadata-GETs, één per geplande aanroep zonder retry/redirect:
 1 huidige run bij start; maximaal 2 runlijstpagina's (100 records per pagina);
 maximaal 2 attempt-1-joblijsten (100 jobs, volgende pagina vereist => unknown);
 maximaal 2 provenance-controles per voorganger (compare/ancestry en recursive tree,
@@ -119,9 +119,7 @@ truncated => unknown); 1 herlezing huidige run; 1 herlezing eerste runlijstpagin
 Dat is 1+2+2+4+1+1+1=12. K=3 vraagt hooguit twee voorgangers; 100 is GitHubs maximale
 paginagrootte. Twee lijstpagina's begrenzen onverwachte push/dispatch-instroom, niet
 een verondersteld maximum daarvan. Meer benodigde historie => unknown, geen groter
-budget. Het budget blijft binnen de twaalf GETs van de bewezen proef en gebruikt
-maximaal 12/60 van het gedocumenteerde gedeelde anonieme uurquotum per run; beschikbaar
-quota is niet gegarandeerd. HTTP-/quota-/schema-/tijd-/snapshotfouten zijn rood,
+budget. Het budget blijft binnen de twaalf GETs van de bewezen proef en controleert het repository-corequotum uit dezelfde responses. Beschikbaar quota is niet gegarandeerd. HTTP-/quota-/schema-/tijd-/snapshotfouten zijn rood,
 geen authenticatiefallback. Reruns/andere events lezen geen historische reeks.
 
 ## Rapportage en grenzen
@@ -184,3 +182,14 @@ was. Annotation/summary is aangemaakt bewijs; melding ontvangen blijft onbewezen
 Afzonderlijke lichte monitoring, detectie-/hersteleisen en afleverbewijs blijven een
 later eigenaarbesluit. Landlookup- en extra-Atom-metingen blijven afzonderlijk open.
 Geen productcode, cachecontract, frequentie, rechten of productie-uitrol wijzigen.
+
+
+P35 monitorauthenticatie. Alleen de contractjob krijgt expliciet contents:read
+en actions:read, met de token-env uitsluitend in de twee monitorstappen. Gepinde
+checkout en setup-node hebben impliciete jobtokentoegang. Checkout bewaart de
+credential niet. De monitor verwijdert de step-env bij CLI-ingang en Git krijgt
+een expliciet geschoonde omgeving. Ontbrekende of ongeldige configuratie leidt
+vóór reservering tot nul aanvragen voor de betreffende stap. Een serverweigering
+telt wel mee. Alleen de vaste GitHub-origin en bestaande GET-paden ontvangen de
+Authorization-header. Er is geen anonieme terugval of extra quota-aanvraag.
+De aangepaste protocolblobs vormen een compatibiliteitsgrens.

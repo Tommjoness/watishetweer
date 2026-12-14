@@ -14,7 +14,7 @@ const require = createRequire(import.meta.url), root = path.resolve(path.dirname
 const { buildDiagnose } = require("./production-smoke.js");
 const SHA="a".repeat(40), TREE="b".repeat(40), ANDER="c".repeat(40), GEHEIM="SENTINEL-geheim-locatie-query-token";
 const NU=Date.parse("2026-12-05T12:20:00Z"), ISO=n=>new Date(n).toISOString();
-const env={GITHUB_REPOSITORY:REPO,GITHUB_REPOSITORY_ID:String(REPO_ID),GITHUB_RUN_ID:"1000",GITHUB_RUN_ATTEMPT:"1",
+const env={AP2C_GITHUB_TOKEN:GEHEIM,GITHUB_REPOSITORY:REPO,GITHUB_REPOSITORY_ID:String(REPO_ID),GITHUB_RUN_ID:"1000",GITHUB_RUN_ATTEMPT:"1",
   GITHUB_SHA:SHA,GITHUB_EVENT_NAME:"schedule",GITHUB_REF:"refs/heads/main",MONITOR_INIT_UITKOMST:"success"};
 const lokaal={sha:SHA,tree:TREE,blobs:Object.fromEntries(PROTOCOL_FILES.map(p=>[p,"d".repeat(40)]))};
 const run={id:1000,run_number:100,run_attempt:1,event:"schedule",head_branch:"main",head_sha:SHA,
@@ -44,6 +44,15 @@ await test("gezonde init 1/1/1, registratie vóór fetch, context gebonden",asyn
   assert.equal(s.record.ontvangen,1);assert.equal(s.record.geldig,1);
   assert.equal(controleerStart(s.record,s.context,env).context,s.context);
   assert(!JSON.stringify(s.record).includes("refs/heads/main"));
+});
+await test("ongeldige tokenconfiguratie vóór Git en vóór aanvraagreservering", async()=>{
+  for (const token of [undefined, "", " ", "synth\r\n", "synth\n", "café", "synth token", "synth:token"]) {
+    const s = await start({token, env:{...env, AP2C_GITHUB_TOKEN:token}, provenance:()=>assert.fail("Git niet toegestaan")});
+    fout(s,"INIT_TOKEN_CONFIG",[0,0,0]); assert.equal(s.fetches,0);
+    const api = publiekeApi({token, bijPoging:()=>assert.fail("geen reservering"),fetcher:()=>assert.fail("geen fetch")});
+    await assert.rejects(api.get("/actions/runs/1000"), {message:"metadata_token_config"});
+    assert.equal(api.aantal,0);
+  }
 });
 await test("Git vóór fetch fout: bewezen nul, geen Gitstderr overnemen",async()=>{
   const s=await start({provenance:()=>{throw new Error(GEHEIM);}});fout(s,"INIT_GIT_PROVENANCE",[0,0,0]);assert.equal(s.fetches,0);
@@ -80,7 +89,7 @@ for (const [naam, h, quotum403, retryAfter403] of [
     assert.equal(url, "https://api.github.com/repos/"+REPO+"/actions/runs/1000");
     assert.equal(opties.credentials, "omit");
     assert.equal(opties.redirect, "error");
-    assert(!new Headers(opties.headers).has("authorization"));
+    assert.equal(new Headers(opties.headers).get("authorization"), "Bearer " + GEHEIM);
     return {status:403, headers:new Headers(h), text:async()=>assert.fail("403-body mag niet worden gelezen")};
   }});
   fout(s,"INIT_METADATA_HTTP_403",[1,1,0]);
@@ -152,18 +161,18 @@ for(const key of ["GITHUB_RUN_ID","GITHUB_RUN_ATTEMPT","GITHUB_SHA","GITHUB_REPO
 for(const [key,value] of [["GITHUB_RUN_ID","1001"],["GITHUB_RUN_ATTEMPT","2"],["GITHUB_SHA",ANDER],["GITHUB_REF","refs/heads/ander"],["GITHUB_EVENT_NAME","push"]])await test("geldige andere binding "+key,()=>assert.equal(valideerInit(goed.record,{...env,[key]:value}),false));
 await test("OK-record zonder context geen historische bijdrage",async()=>{
   const s=controleerStart(goed.record,undefined,env);assert.equal(s.code,"INIT_CONTEXT_ONBETROUWBAAR");assert.equal(s.context,undefined);
-  let n=0;const api=publiekeApi({deadline:0,verbruikt:1,fetcher:async()=>{n++;throw new Error();}});
+  let n=0;const api=publiekeApi({token:GEHEIM,deadline:0,verbruikt:1,fetcher:async()=>{n++;throw new Error();}});
   const r=await afronden({context:s.context,env,api,nu:()=>NU});assert(r.oordeel.rood);assert.equal(r.uitkomst,"unknown");assert.equal(n,0);
 });
 await test("samenvatting onbekende telling is nooit fictieve nul",async()=>{
-  const s=controleerStart(undefined,undefined,env),api=publiekeApi({deadline:0,verbruikt:1});
+  const s=controleerStart(undefined,undefined,env),api=publiekeApi({token:GEHEIM,deadline:0,verbruikt:1});
   const r=await afronden({env,api,nu:()=>NU});let out="";const log=console.log,summary=process.env.GITHUB_STEP_SUMMARY;
   try{delete process.env.GITHUB_STEP_SUMMARY;console.log=v=>{out+=v;};rapport(r,undefined,undefined,api,s);}finally{console.log=log;if(summary!==undefined)process.env.GITHUB_STEP_SUMMARY=summary;}
   assert(out.includes("metadata-GETs: onbekend/12"));assert(out.includes("INIT_RECORD_ONBETROUWBAAR"));assert(!out.includes(GEHEIM));
 });
 await test("mislukte init met ontbrekende context bewaart 1/12 en HTTP/geldigheidsverschil",async()=>{
   const f=await start({fetcher:async()=>new Response(GEHEIM,{status:403})});
-  const s=controleerStart(f.record,undefined,{...env,MONITOR_INIT_UITKOMST:"failure"}),api=publiekeApi({deadline:0,verbruikt:f.record.pogingen});
+  const s=controleerStart(f.record,undefined,{...env,MONITOR_INIT_UITKOMST:"failure"}),api=publiekeApi({token:GEHEIM,deadline:0,verbruikt:f.record.pogingen});
   const r=await afronden({env,api,nu:()=>NU});let out="";const log=console.log,summary=process.env.GITHUB_STEP_SUMMARY;
   try{delete process.env.GITHUB_STEP_SUMMARY;console.log=v=>{out+=v;};rapport(r,undefined,undefined,api,s);}finally{console.log=log;if(summary!==undefined)process.env.GITHUB_STEP_SUMMARY=summary;}
   assert(out.includes("metadata-GETs: 1/12"));assert(out.includes("INIT_METADATA_HTTP_403"));assert(out.includes("1/1/0"));assert(!out.includes(GEHEIM));assert(r.oordeel.rood);
@@ -176,12 +185,27 @@ try{
     fs.writeFileSync(p,tekst);assert.equal(!!leesInit(p),naam==="canoniek");
   });
   await test("symlink/initmap/ontbrekend nooit record",()=>{const l=path.join(tmp,"link");fs.symlinkSync(p,l);assert.equal(leesInit(l),undefined);assert.equal(leesInit(tmp),undefined);assert.equal(leesInit(p+"afwezig"),undefined);});
+  await test("CLI-afronder met ontbrekende of ongeldige token blijft rood zonder fetch",async()=>{
+    const f=await start();
+    fs.writeFileSync(path.join(tmp,"ap2c-init.json"),JSON.stringify(f.record));
+    fs.writeFileSync(path.join(tmp,"ap2c-context.json"),JSON.stringify(f.context));
+    const hook=path.join(tmp,"token-hook.mjs");
+    fs.writeFileSync(hook,'globalThis.fetch=()=>{ process.exit(79); };');
+    for (const token of ["","vorm\r\nfout","café"]) {
+      const out=path.join(tmp,"token-outputs");
+      const r=spawnSync(process.execPath,["--import",hook,path.join(root,"scripts/waarschuwing-monitor.mjs"),"afronden"],{encoding:"utf8",timeout:10000,
+        env:{...process.env,...env,AP2C_GITHUB_TOKEN:token,RUNNER_TEMP:tmp,GITHUB_OUTPUT:out,GITHUB_STEP_SUMMARY:""}});
+      assert.ifError(r.error); assert.equal(r.status,0); assert.match(r.stdout + r.stderr,/metadata_token_config/);
+      assert.match(fs.readFileSync(out,"utf8"),/compleet=false\nuitkomst=unknown\nrood=true/);
+      assert(!r.stdout.includes(GEHEIM));
+    }
+  });
   await test("daadwerkelijke CLI Gitfout en afronder: vaste codes, 0 GET, geen stderrlek",()=>{
-    const bin=path.join(tmp,"bin");fs.mkdirSync(bin);fs.writeFileSync(path.join(bin,"git"),"#!/bin/sh\nprintf '%s' '"+GEHEIM+"' >&2\nexit 1\n",{mode:0o755});
+    const bin=path.join(tmp,"bin");fs.mkdirSync(bin);fs.writeFileSync(path.join(bin,"git"),"#!/bin/sh\n[ -z \"$AP2C_GITHUB_TOKEN\" ] && [ -z \"$GITHUB_TOKEN\" ] || exit 78\n: > \"$RUNNER_TEMP/git-tokenvrij\"\nprintf '%s' '"+GEHEIM+"' >&2\nexit 1\n",{mode:0o755});
     const opts={encoding:"utf8",timeout:10000,env:{...process.env,...env,PATH:bin,RUNNER_TEMP:tmp,GITHUB_STEP_SUMMARY:"",GITHUB_OUTPUT:path.join(tmp,"outputs"),
       GEEN_LIVE_OPENMETEO_LOG:path.join(tmp,"cli-guard.jsonl")}};
     const a=spawnSync(process.execPath,[path.join(root,"scripts/waarschuwing-monitor.mjs"),"start"],opts);
-    assert.equal(a.status,1);assert((a.stdout+a.stderr).includes("INIT_GIT_PROVENANCE"));assert(!(a.stdout+a.stderr).includes(GEHEIM));
+    assert.equal(a.status,1);assert(fs.existsSync(path.join(tmp,"git-tokenvrij")));assert((a.stdout+a.stderr).includes("INIT_GIT_PROVENANCE"));assert(!(a.stdout+a.stderr).includes(GEHEIM));
     const b=spawnSync(process.execPath,[path.join(root,"scripts/waarschuwing-monitor.mjs"),"afronden"],opts);
     assert.equal(b.status,0);assert(b.stdout.includes("metadata-GETs: 0/12"));assert(b.stdout.includes("**unknown**"));
     assert(!b.stdout.includes(GEHEIM));assert(fs.readFileSync(opts.env.GITHUB_OUTPUT,"utf8").includes("rood=true"));

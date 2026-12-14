@@ -200,6 +200,44 @@ assert(bestanden.length >= 10, "workflowmap niet gevonden");
   assert.deepStrictEqual(alle, [], `secretgrens geschonden:\n${alle.join("\n")}`);
 }
 
+/* P35: de productiesmoke gebruikt het jobtoken expliciet in twee stappen. */
+function controleerMonitorToken(tekst) {
+  const { kop, jobs } = ontleed(tekst);
+  const contract = jobs["production-contract"] || "";
+  const contractkop = contract.split(/^ {4}steps:/m)[0];
+  const stappen = contract.split(/^ {6}- /m).slice(1);
+  const token = /AP2C_GITHUB_TOKEN|(?:github|secrets)\s*(?:\.\s*(?:token|GITHUB_TOKEN)|\[\s*['"](?:token|GITHUB_TOKEN)['"])/gi;
+  const treffers = t => [...t.matchAll(token)].length;
+  const toewijzing = "          AP2C_GITHUB_TOKEN: " + "$" + "{{ github.token }}";
+  assert.deepEqual(kop.match(/^permissions:\n(?:^ {2}[^\n]+\n)+/m)?.[0], "permissions:\n  contents: read\n");
+  assert.deepEqual(contractkop.match(/^ {4}permissions:\n(?:^ {6}[^\n]+\n)+/m)?.[0],
+    "    permissions:\n      contents: read\n      actions: read\n");
+  for (const [naam, job] of Object.entries(jobs)) {
+    if (naam !== "production-contract") assert(!/^ {4}permissions:/m.test(job), naam);
+  }
+  assert(!/^\s*[^#\n]+:\s*write\s*(?:#.*)?$/m.test(tekst));
+  assert.equal(treffers(tekst), 4, "alleen twee expliciete step-env-toewijzingen");
+  for (const [id, opdracht] of [["bewaakt_monitor_start", "start"], ["bewaakt_monitor_afronding", "afronden"]]) {
+    const stap = stappen.find(b => b.includes("\n        id: " + id + "\n"));
+    assert(stap?.includes("\n        env:\n" + toewijzing + "\n"));
+    assert(stap.includes("run: node scripts/waarschuwing-monitor.mjs " + opdracht + "\n"));
+    assert.equal(treffers(stap), 2);
+  }
+  const checkout = stappen.find(b => b.startsWith("uses: actions/checkout@"));
+  assert.match(checkout, /\n        with:\n          persist-credentials: false\n/);
+}
+{
+  const tekst = fs.readFileSync(path.join(workflowDir, "production-smoke.yml"), "utf8");
+  controleerMonitorToken(tekst);
+  for (const afwijking of [
+    tekst.replace("      actions: read\n", "").replace("  contents: read\n", "  contents: read\n  actions: read\n"),
+    tekst.replace("      contents: read\n", ""),
+    tekst.replace("      actions: read\n", "      actions: write\n"),
+    tekst.replace("persist-credentials: false", "persist-credentials: true"),
+    tekst.replace(/^          AP2C_GITHUB_TOKEN:.*\n/m, "").replace("      NODE_OPTIONS:", "      AP2C_GITHUB_TOKEN: " + "$" + "{{ github.token }}\n      NODE_OPTIONS:")
+  ]) assert.throws(() => controleerMonitorToken(afwijking), assert.AssertionError);
+}
+
 /* ---- 1b. omgevingssecrets (SEC-02b): echte workflows en regressieproeven ---- */
 {
   const alle = [];

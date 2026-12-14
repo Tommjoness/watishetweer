@@ -21,6 +21,9 @@ concurrency:
 
 jobs:
   production-contract:
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-latest
     # De productiebuild met ~170 plaatspagina's duurt ~9 min; de SHA-wacht
     # hieronder mag tot 15 min duren, plus de contractcontroles zelf.
@@ -31,6 +34,8 @@ jobs:
       NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
         env:
           # Het bewakerbestand bestaat vóór de checkout nog niet.
           NODE_OPTIONS: ""
@@ -71,6 +76,8 @@ jobs:
           echo "Verwachte productie-SHA: $INVOER_SHA (huidige main-head; de smokes eisen exact deze SHA live)"
       - name: Initialiseer begrensde waarschuwingsmonitor
         id: bewaakt_monitor_start
+        env:
+          AP2C_GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/waarschuwing-monitor.mjs start
       - name: Controleer exacte productie, routes, redirects en API-contracten
         id: bewaakt_01
@@ -87,6 +94,7 @@ jobs:
         id: bewaakt_monitor_afronding
         if: always()
         env:
+          AP2C_GITHUB_TOKEN: ${{ github.token }}
           MONITOR_INIT_UITKOMST: ${{ steps.bewaakt_monitor_start.outcome }}
         run: node scripts/waarschuwing-monitor.mjs afronden
       # Native attempt-1-stapmetadata is het register, vóór de finale rode gate.

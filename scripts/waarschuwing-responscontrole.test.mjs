@@ -330,10 +330,10 @@ for(const wijzig of ["truncated","blob","ancestry"])await asyncOk("ongeldige cod
 });
 for(const remaining of [null,"","NaN","-1","0"])await asyncOk("quota fail-closed "+remaining,async()=>{
   const headers={"x-ratelimit-resource":"core","x-ratelimit-limit":"60"};if(remaining!==null)headers["x-ratelimit-remaining"]=remaining;
-  const api=publiekeApi({fetcher:async()=>new Response("{}",{headers})});await assert.rejects(api.get("/actions/runs/1000"));
+  const api=publiekeApi({ token: "synthetisch-token",fetcher:async()=>new Response("{}",{headers})});await assert.rejects(api.get("/actions/runs/1000"));
 });
 await asyncOk("gedeeld start/afrondbudget exact quotarest",async()=>{
-  const api=publiekeApi({verbruikt:11,fetcher:async()=>new Response("{}",{headers:{"x-ratelimit-resource":"core","x-ratelimit-limit":"60","x-ratelimit-remaining":"0"}})});
+  const api=publiekeApi({ token: "synthetisch-token",verbruikt:11,fetcher:async()=>new Response("{}",{headers:{"x-ratelimit-resource":"core","x-ratelimit-limit":"60","x-ratelimit-remaining":"0"}})});
   await api.get("/actions/runs/1000");assert.equal(api.aantal,12);await assert.rejects(api.get("/actions/runs/1000"));
 });
 await asyncOk("startcontext publieke identiteit en conservatieve deadline",async()=>{
@@ -398,10 +398,10 @@ await asyncOk("snapshotrace fail-closed", async () => {
   assert((await beoordeelHistorie(f)).rood);
 });
 await asyncOk("verouderde huidige run rood", async () => { const f = fixture(); f.nu = () => START + UUR; assert((await beoordeelHistorie(f)).rood); });
-await asyncOk("publieke API geen auth/redirect/retry en vaste host", async () => {
-  let calls = 0; const api = publiekeApi({ fetcher: async (url, opt) => {
+await asyncOk("metadata-API Bearer, geen redirect/retry en vaste host", async () => {
+  let calls = 0; const api = publiekeApi({ token: "synthetisch-token", fetcher: async (url, opt) => {
     calls++; assert.equal(url, `https://api.github.com/repos/${REPO}/actions/runs/1000`);
-    assert.equal(opt.redirect, "error"); assert.equal(opt.credentials, "omit"); assert(!Object.keys(opt.headers).some(k => /authorization/i.test(k)));
+    assert.equal(opt.redirect, "error"); assert.equal(opt.credentials, "omit"); assert.equal(opt.headers.Authorization, "Bearer synthetisch-token");
     return new Response("{}", { headers: { "x-ratelimit-resource": "core", "x-ratelimit-limit": "60", "x-ratelimit-remaining": "50" } });
   } });
   for (let i = 0; i < 12; i++) await api.get("/actions/runs/1000");
@@ -409,7 +409,7 @@ await asyncOk("publieke API geen auth/redirect/retry en vaste host", async () =>
   await assert.rejects(api.get("https://evil.invalid")); assert.equal(calls, 12);
 });
 for (const status of [403, 429, 500]) await asyncOk("metadata HTTP" + status + " geen retry", async () => {
-  let n = 0; const api = publiekeApi({ fetcher: async () => { n++; return new Response("{}", { status }); } });
+  let n = 0; const api = publiekeApi({ token: "synthetisch-token", fetcher: async () => { n++; return new Response("{}", { status }); } });
   await assert.rejects(api.get("/actions/runs/1000")); assert.equal(n, 1);
 });
 
