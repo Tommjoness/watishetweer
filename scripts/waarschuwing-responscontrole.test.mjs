@@ -192,27 +192,71 @@ const run = (nr = 100, event = "schedule") => ({ id: nr * 10, run_number: nr, ru
   created_at: ISO(START - (100 - nr) * UUR), run_started_at: ISO(START - (100 - nr) * UUR + 60000) });
 const lokaal = { sha: SHA, tree: TREE, blobs: Object.fromEntries(PROTOCOL_FILES.map(p => [p, ANDER])) };
 const env = { GITHUB_REPOSITORY: REPO, GITHUB_REPOSITORY_ID: String(REPO_ID), GITHUB_RUN_ID: "1000", GITHUB_RUN_ATTEMPT: "1",
-  GITHUB_SHA: SHA, GITHUB_EVENT_NAME: "schedule", GITHUB_REF: "refs/heads/main" };
+  GITHUB_SHA: SHA, GITHUB_EVENT_NAME: "schedule", GITHUB_REF: "refs/heads/main",
+  MONITOR_INIT_UITKOMST: "success", MONITOR_SHA_UITKOMST: "success",
+  MONITOR_COLLECTOR_UITKOMST: "success", MONITOR_SITEMAP_UITKOMST: "success" };
 const resultaat = uitkomst => ({ epoch: EPOCH, compleet: true, uitkomst, gemetenOp: NU - 1000, waarschuwing: uitkomst === "upstream",
-  samples: (uitkomst === "upstream" ? [1, 2, 3] : [1]).map(() => ({ uitkomst, code: uitkomst === "upstream" ? "upstream_timeout" : "ok", cache: "geen_feedcache" })) });
+  samples: (uitkomst === "upstream" ? ["D", "D", "D"] : ["H"]).map(code => classificeer(sample(code), contract)) });
+ok("NWS-fout kan geen MeteoAlarm-uitval bewijzen",()=>{
+  const s=classificeer(response("geen; klasse=upstream_timeout; nws=upstream_timeout; land=query",
+    {dekking:false,reden:"bron onbereikbaar"}),contract);
+  assert.equal(s.uitkomst,"hard");assert.equal(s.code,"diagnose_body_contract");assert.equal(s.terugval,"onbekend");
+});
+for (const [naam,r,terugval,dekking] of [
+  ["lege Atom",response(A,{plaatsSpecifiek:false}),"atom_cache","gerapporteerd_niet_plaatsspecifiek"],
+  ["Atom scope onbekend",response(A),"atom_cache","gerapporteerd_scope_onbekend"],
+  ["verse Atom neutraal",response(A.replace("atom=cache","atom=ok"),{dekking:false,plaatsSpecifiek:false,reden:"geen plaats-specifieke dekking"}),
+    "atom_ok","neutraal_geen_plaatsspecifieke_dekking"],
+  ["totale uitval",sample("D"),"totale_uitval","bron_onbereikbaar"]
+]) ok(naam,()=>{
+  const s=classificeer(r,contract);
+  assert.equal(s.uitkomst,"upstream");assert.equal(s.primair,s.code);
+  assert.equal(s.terugval,terugval);assert.equal(s.dekking,dekking);
+});
+for (const [naam,wijzig] of [
+  ["extra resultaatveld",r=>{r.extra=true;}],["extra sampleveld",r=>{r.samples[0].extra=true;}],
+  ["fout primair",r=>{r.samples[0].primair="ok";}],["fout pad",r=>{r.samples[0].pad="compat";}],
+  ["fout terugval",r=>{r.samples[0].terugval="atom_ok";}],["fout dekking",r=>{r.samples[0].dekking="gerapporteerd_plaatsspecifiek";}],
+  ["fout cache",r=>{r.samples[0].cache="feedcache_vers";}],["onjuist boolean",r=>{r.samples[0].nevenWaarschuwing="false";}],
+  ["te hoge duur",r=>{r.samples[0].duurMs=60001;}],["negatieve duur",r=>{r.samples[0].duurMs=-1;}],
+  ["decimale duur",r=>{r.samples[0].duurMs=1.5;}],["ontbrekend sample",r=>{delete r.samples[1];}],
+  ["ongeldig meetmoment",r=>{r.gemetenOp=Number.MAX_SAFE_INTEGER;}],["compleet D als incompleet",r=>{r.compleet=false;r.uitkomst="unknown";}]
+]) ok("gesloten resultaat: "+naam,()=>{
+  const r=resultaat("upstream");assert(valideerResultaat(r));wijzig(r);assert.equal(valideerResultaat(r),false);
+});
+await asyncOk("duur begrensd en verandert gezonde uitkomst niet",async()=>{
+  for (const duur of [0,60000,60001,-1]) {
+    let klok=100; const r=await observeer({haal:async()=>{klok+=duur;return response();},contract,nu:()=>klok,deadline:300000});
+    assert.equal(r.uitkomst,"healthy");assert(valideerResultaat(r));assert.equal(r.samples[0].duurMs,duur<0||duur>60000?null:duur);
+  }
+});
 for(const wijzig of ["afgekapt_DH","klasse_tegenstrijdig","warning_vermist","D_met_twee_samples"])ok("onbetrouwbaar resultaat "+wijzig,()=>{
   const r=resultaat("upstream");
-  if(wijzig==="afgekapt_DH"){r.samples=[r.samples[0],{uitkomst:"healthy",code:"ok",cache:"geen_feedcache"}];r.uitkomst="healthy";}
+  if(wijzig==="afgekapt_DH"){r.samples=[r.samples[0],resultaat("healthy").samples[0]];r.uitkomst="healthy";}
   if(wijzig==="klasse_tegenstrijdig"){r.uitkomst="healthy";r.samples=[{uitkomst:"healthy",code:"upstream_timeout",cache:"geen_feedcache"}];}
   if(wijzig==="warning_vermist")r.waarschuwing=false;
   if(wijzig==="D_met_twee_samples")r.samples.pop();
   assert.equal(valideerResultaat(r),false);
 });
+const extraHerstelstappen = [
+  ["Controleer de verwachte productie-SHA", 1],
+  ["Initialiseer begrensde waarschuwingsmonitor", 2],
+  ["Controleer exact live sitemapcontract", 4],
+  ["Classificeer respons en controleer geplande historie", 5],
+  ["Canarie geen live Open-Meteo", 6],
+  ["Controle geen live Open-Meteo", 7]
+];
 function jobs(r, uitkomst = "upstream") {
   const start = tijdVan(r) + 60000, eind = start + 5 * 60000;
   const stap = (name, conclusion, offset) => ({ name, conclusion, status: "completed", number: offset,
     started_at: conclusion === "skipped" ? null : ISO(start + offset * 1000),
     completed_at: conclusion === "skipped" ? null : ISO(start + (offset + 1) * 1000) });
   return { total_count: 1, jobs: [{ name: "production-contract", run_id: r.id, run_attempt: 1, head_sha: r.head_sha,
-    status: "completed", started_at: ISO(start), completed_at: ISO(eind), steps: [
-      stap("Controleer exacte productie, routes, redirects en API-contracten", "success", 1),
-      stap(MARKER + "observation-complete", "success", 3),
-      ...["healthy", "upstream", "hard", "unknown"].map((u, i) => stap(MARKER + u, u === uitkomst ? "success" : "skipped", i + 5))] }] };
+    status: "completed", conclusion: "success", started_at: ISO(start), completed_at: ISO(eind), steps: [
+      stap("Controleer exacte productie, routes, redirects en API-contracten", "success", 3),
+      stap(MARKER + "observation-complete", "success", 10),
+      ...["healthy", "upstream", "hard", "unknown"].map((u, i) => stap(MARKER + u, u === uitkomst ? "success" : "skipped", i + 12)),
+      ...extraHerstelstappen.map(([naam, nr]) => stap(naam, "success", nr))] }] };
 }
 const tijdVan = r => Date.parse(r.created_at);
 function fixture({ uitkomsten = ["upstream", "upstream"], current = run(), verander = () => {}, pagina2 = false } = {}) {
@@ -234,6 +278,32 @@ for (const [u, status, rood, reeks] of [[ ["healthy", "upstream"], "respons_gede
   [["upstream", "upstream"], "herhaalde_degradatie", true, 3]]) {
   await asyncOk("historie " + u.join(","), async () => { const r = await beoordeelHistorie(fixture({ uitkomsten: u }));
     assert.equal(r.status, status); assert.equal(r.rood, rood); assert.equal(r.reeks, reeks); });
+}
+for (const naam of ["Controleer exacte productie, routes, redirects en API-contracten", ...extraHerstelstappen.map(([n])=>n)]) {
+  for (const toestand of ["failure", "skipped", "cancelled", "ontbreekt", "dubbel", "na marker"]) {
+    await asyncOk(`historisch H vereist ${naam}: ${toestand}`, async () => {
+      const f=fixture({uitkomsten:["healthy","upstream"]});
+      const j=f.gegevens.get(`/actions/runs/${f.runs[1].id}/attempts/1/jobs?per_page=100&page=1`).data.jobs[0];
+      const index=j.steps.findIndex(s=>s.name===naam), stap=j.steps[index];
+      if(toestand==="ontbreekt") j.steps.splice(index,1);
+      else if(toestand==="dubbel") j.steps.push({...stap,number:8});
+      else if(toestand==="na marker") stap.completed_at=ISO(tijdVan(f.runs[1])+72000);
+      else stap.conclusion=toestand;
+      assert((await beoordeelHistorie(f)).rood);
+    });
+  }
+}
+await asyncOk("historisch H vereist geslaagde native job",async()=>{
+  const f=fixture({uitkomsten:["healthy","upstream"]});
+  f.gegevens.get(`/actions/runs/${f.runs[1].id}/attempts/1/jobs?per_page=100&page=1`).data.jobs[0].conclusion="failure";
+  assert((await beoordeelHistorie(f)).rood);
+});
+for (const stap of ["INIT","SHA","COLLECTOR","SITEMAP"]) for (const uitkomst of [undefined,"failure","cancelled","skipped"]) {
+  await asyncOk(`schrijver blokkeert H na ${stap}: ${uitkomst}`,async()=>{
+    const f=fixture(), context={epoch:EPOCH,run:run(),lokaal,deadline:Date.parse(run().run_started_at)+JOB_MS,metadataAantal:1};
+    const r=await afronden({context,resultaat:resultaat("healthy"),env:{...env,[`MONITOR_${stap}_UITKOMST`]:uitkomst},api:f.api,nu:()=>NU});
+    assert.equal(r.compleet,false); assert(r.oordeel.rood); assert.equal(r.oordeel.anker,undefined); assert.equal(f.api.calls.length,0);
+  });
 }
 await asyncOk("pagination zonder overslaan", async () => assert.equal((await beoordeelHistorie(fixture({ pagina2: true }))).reeks, 3));
 await asyncOk("bootstrap H zonder fictief oud H", async () => {
@@ -265,7 +335,7 @@ const fouten = [
   ["jobs pagination vereist", (m, r) => m.get(`/actions/runs/${r[1].id}/attempts/1/jobs?per_page=100&page=1`).volgende = true],
   ["laatste attempt ten onrechte", (m, r) => m.get(`/actions/runs/${r[1].id}/attempts/1/jobs?per_page=100&page=1`).data.jobs[0].run_attempt = 2],
   ["onvoltooide job", (m, r) => m.get(`/actions/runs/${r[1].id}/attempts/1/jobs?per_page=100&page=1`).data.jobs[0].status = "in_progress"],
-  ["marker ontbreekt", (m, r) => m.get(`/actions/runs/${r[1].id}/attempts/1/jobs?per_page=100&page=1`).data.jobs[0].steps.pop()],
+  ["marker ontbreekt", (m, r) => m.get(`/actions/runs/${r[1].id}/attempts/1/jobs?per_page=100&page=1`).data.jobs[0].steps.splice(5,1)],
   ["dubbele actieve marker", (m, r) => m.get(`/actions/runs/${r[1].id}/attempts/1/jobs?per_page=100&page=1`).data.jobs[0].steps[2].conclusion = "success"],
   ["geen complete", (m, r) => m.get(`/actions/runs/${r[1].id}/attempts/1/jobs?per_page=100&page=1`).data.jobs[0].steps[1].conclusion = "skipped"],
   ["oude job", (m, r) => m.get(`/actions/runs/${r[1].id}/attempts/1/jobs?per_page=100&page=1`).data.jobs[0].completed_at = ISO(START)],
@@ -321,6 +391,26 @@ await asyncOk("P35-A bootstrap bij oudere monitorblob, vervolgens natuurlijke H"
   f.resultaat=resultaat("healthy");
   const h=await beoordeelHistorie(f);
   assert.equal(h.code,"resetanker");assert.equal(h.reeks,0);assert.equal(h.rood,false);
+});
+await asyncOk("revert met identieke blobs en zonder tussenliggend venster behoudt H",async()=>{
+  const f=fixture({uitkomsten:["healthy","upstream"]}), oud=f.runs[1];
+  oud.head_sha=ANDER;oud.head_commit.id=ANDER;
+  f.gegevens.set(`/compare/${ANDER}...${SHA}`,{data:{base_commit:{sha:ANDER},merge_base_commit:{sha:ANDER},status:"ahead"}});
+  f.gegevens.set(`/git/trees/${TREE}?recursive=1`,{data:{sha:TREE,truncated:false,
+    tree:Object.entries(lokaal.blobs).map(([path,sha])=>({path,sha,type:"blob"}))}});
+  f.gegevens.set(`/actions/runs/${oud.id}/attempts/1/jobs?per_page=100&page=1`,{data:jobs(oud,"healthy")});
+  const h=await beoordeelHistorie(f);
+  assert.equal(h.reeks,1);assert.equal(h.anker,oud.id);assert.equal(h.rood,false);
+});
+await asyncOk("revert kan tussenliggend incompatibel venster niet overslaan",async()=>{
+  const f=fixture({uitkomsten:["upstream","healthy"]}), tussen=f.runs[1];
+  tussen.head_sha=ANDER;tussen.head_commit.id=ANDER;
+  f.gegevens.set(`/compare/${ANDER}...${SHA}`,{data:{base_commit:{sha:ANDER},merge_base_commit:{sha:ANDER},status:"ahead"}});
+  f.gegevens.set(`/git/trees/${TREE}?recursive=1`,{data:{sha:TREE,truncated:false,tree:[]}});
+  f.gegevens.set(`/actions/runs/${tussen.id}/attempts/1/jobs?per_page=100&page=1`,{data:jobs(tussen)});
+  const d=await beoordeelHistorie(f);
+  assert.equal(d.code,"protocol_onbekend");assert.equal(d.reeks,null);assert(d.rood);
+  assert(!f.api.calls.some(p=>p.includes(`/runs/${f.runs[2].id}/attempts`)));
 });
 for(const wijzig of ["truncated","blob","ancestry"])await asyncOk("ongeldige codeprovenance "+wijzig,async()=>{
   const f=fixture(); const r=f.runs[1];r.head_sha=ANDER;r.head_commit.id=ANDER;

@@ -193,3 +193,31 @@ vóór reservering tot nul aanvragen voor de betreffende stap. Een serverweigeri
 telt wel mee. Alleen de vaste GitHub-origin en bestaande GET-paden ontvangen de
 Authorization-header. Er is geen anonieme terugval of extra quota-aanvraag.
 De aangepaste protocolblobs vormen een compatibiliteitsgrens.
+
+### P35 — Gesloten diagnose en geldig herstelbewijs
+
+De NL-sensor accepteert voor pad `geen` uitsluitend primaire én Atom-upstreamfouten.
+Een NWS-fout met een MeteoAlarm-NL-body is een harde contractfout. Uitsluitend het
+interne sample/record krijgt gesloten pad-, primaire-, terugval-, dekkings- en
+duurvelden. Lege Atom met gerapporteerde niet-plaatsgebonden scope, ontbrekende
+scope, neutrale scope en totale bronuitval blijven afzonderlijk zichtbaar.
+Duur is optioneel (null) of een geheel getal van 0–60000 ms en beslist geen gate.
+H betekent responsgezondheid, geen onafhankelijke verificatie van dekking.
+
+Een gezonde resetkandidaat vereist geslaagde initiestap, exacte SHA-controle,
+volledige collector (inclusief controles na de sample) en sitemap. De afronder
+leest hun native uitkomsten. De bewaakte afronder draait vóór de canarie en
+finale bewaker, zodat die ook zijn activeringsbewijs controleren. Na de finale
+bewaker mogen uitsluitend de vijf bestaande markerstappen en de netwerkloze
+in-job monitorgate volgen. Bij een gezonde kandidaat verschijnen complete en
+healthy pas na geslaagde canarie en finale bewaker. De gate publiceert reeks 0
+alleen na die markeruitkomsten en een eigen run-ID. De historische lezer vereist
+voor H dezelfde geslaagde stappen in aantoonbare volgorde en een geslaagde,
+voltooide attempt-1-contractjob. Een mislukte harde controle kan zo nooit een
+geldig herstelanker opleveren. Harde en onbekende observaties blijven zichtbaar.
+
+De vijf namen, planning, H/D-projectie, aanvraagbudgetten en zeven protocolpaden
+blijven gelden. Oudere, incompatibele observaties blijven bewijs voor hun eigen
+versie. Een revert kan een tussenliggend incompatibel of ontbrekend venster niet
+repareren. Een onmiddellijke revert met identieke blobs en zonder tussenliggende
+incompatibele waarneming kan bewezen continuïteit behouden.

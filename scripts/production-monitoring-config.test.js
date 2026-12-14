@@ -137,6 +137,41 @@ assert(workflow.includes('MONITOR_INIT_UITKOMST: ${{ steps.bewaakt_monitor_start
 for(const naam of ["observation-complete","healthy","upstream","hard","unknown"])assert.equal(workflow.split("name: AP2c v2 "+naam+"\n").length-1,1,"precies één markerstap "+naam);
 assert(/name: Gate periodieke waarschuwingsrespons\n        if: always\(\)/.test(workflow),"ontbrekende afronderoutput moet fail-closed gate opleveren");
 
+/* P35 B: de afronder stelt alleen een kandidaat voor. Herstelpublicatie vereist
+   de echte slotgate en geslaagde native canarie/guard/marker-uitkomsten. */
+{
+  const {spawnSync}=require("node:child_process");
+  const sluit=workflow.slice(workflow.indexOf("      - name: Gate periodieke waarschuwingsrespons\n"),
+    workflow.indexOf("\n  wereldwijd-browser:"));
+  const run=sluit.split("        run: |\n")[1]?.trimEnd();
+  assert(run,"netwerkloze in-job slotgate ontbreekt");
+  const env={MONITOR_AFRONDER:"success",MONITOR_CANARIE:"success",MONITOR_GUARD:"success",
+    MONITOR_ROOD:"false",MONITOR_OBSERVATIE:"success",MONITOR_GEZOND:"success",
+    MONITOR_RESET:"4242",GITHUB_RUN_ID:"4242",GITHUB_STEP_SUMMARY:"/dev/null"};
+  const toets=wijzig=>{
+    const p=spawnSync("bash",["-c",run],{env:{...env,...wijzig},encoding:"utf8"});
+    assert.ifError(p.error);
+    return p;
+  };
+  assert.match(toets({}).stdout,/responsreeks gereset/);
+  const d=toets({MONITOR_RESET:"",MONITOR_GEZOND:"skipped"});
+  assert.equal(d.status,0); assert.doesNotMatch(d.stdout,/gereset/);
+  for(const key of ["MONITOR_AFRONDER","MONITOR_CANARIE","MONITOR_GUARD","MONITOR_OBSERVATIE","MONITOR_GEZOND"]){
+    for(const state of ["","failure","skipped","cancelled","timed_out"]){
+      const p=toets({[key]:state});assert.equal(p.status,1,key+" "+state);assert.doesNotMatch(p.stdout,/gereset/);
+    }
+  }
+  for(const afwijking of [{MONITOR_ROOD:"true"},{MONITOR_ROOD:""},{MONITOR_RESET:"4241"}]){
+    const p=toets(afwijking);assert.equal(p.status,1);assert.doesNotMatch(p.stdout,/gereset/);
+  }
+  const gezond=workflow.split("      - name: AP2c v2 healthy\n")[1].split("      - name: ")[0];
+  const compleet=workflow.split("      - name: AP2c v2 observation-complete\n")[1].split("      - name: ")[0];
+  for(const step of ["bewaakt_canarie","finale_bewaker","bewaakt_monitor_afronding"])
+    assert(compleet.includes("steps."+step+".outcome == 'success'"),step+" moet compleet H afschermen");
+  assert(gezond.includes("steps.monitor_observatie.outcome == 'success'"));
+  assert(workflow.indexOf("id: finale_bewaker")<workflow.indexOf("name: AP2c v2 observation-complete"));
+}
+
 assert.equal(sitemapContract.VERWACHTE_URLS.length,verwachtSitemapAantal,`huidig sitemapcontract moet exact ${verwachtSitemapAantal} canonieke URLs bevatten`);
 assert.equal(new Set(sitemapContract.VERWACHTE_URLS).size,sitemapContract.VERWACHTE_URLS.length,"verwacht sitemapcontract mag geen duplicaten bevatten");
 assert(sitemapContract.VERWACHTE_URLS.includes("https://watishetweer.nl/over/"),"verwacht sitemapcontract moet /over/ bevatten");

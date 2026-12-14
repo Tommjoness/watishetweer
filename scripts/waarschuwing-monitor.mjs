@@ -149,6 +149,10 @@ export async function afronden({ context, resultaat, env = process.env, api, nu 
     uitkomst = resultaat.uitkomst;
     if (!compleet || ["hard", "unknown"].includes(uitkomst)) {
       oordeel = { rood: true, status: "monitor_onbekend", code: "respons_rood", reeks: null };
+    } else if (uitkomst === "healthy" && !["MONITOR_INIT_UITKOMST", "MONITOR_SHA_UITKOMST",
+      "MONITOR_COLLECTOR_UITKOMST", "MONITOR_SITEMAP_UITKOMST"].every(k => env[k] === "success")) {
+      compleet = false;
+      oordeel = { rood: true, status: "monitor_onbekend", code: "hard_contract_voor_herstel", reeks: null };
     } else if (bijdrage) {
       oordeel = await beoordeelHistorie({ api, run: context.run, resultaat, lokaal: context.lokaal, nu });
       if (!oordeel.publiceerbaar) compleet = false;
@@ -164,19 +168,22 @@ export function rapport(r, resultaat, context, api, initialisatie) {
     `- Respons: **${r.uitkomst}**; complete observatie: ${r.compleet}; samples: ${samples.length}.`,
     `- Codes: ${samples.map(s => s.code).join(", ") || "geen"}; cache: ${samples.map(s => s.cache).join(", ") || "onbekend"}.`,
     `- Meetmoment: ${valideerResultaat(resultaat) ? new Date(resultaat.gemetenOp).toISOString() : "onbekend"}.`,
-    `- Historische bijdrage (uitsluitend schedule/attempt 1): ${r.bijdrage && r.compleet}.`,
-    `- Historie: ${r.oordeel.status}; besluit: ${r.oordeel.code}; reeks: ${r.oordeel.reeks ?? "onbekend"}; resetanker: ${r.oordeel.anker ?? "geen"}.`,
+    `- Diagnose per sample (pad/primair/terugval/dekking/duur ms): ${samples.map(s =>
+      [s.pad, s.primair, s.terugval, s.dekking, s.duurMs ?? "onbekend"].join("/")).join(", ") || "geen"}.`,
+    `- Kandidaat voor historische publicatie (uitsluitend schedule/attempt 1): ${r.bijdrage && r.compleet}.`,
+    r.oordeel.code === "resetanker"
+      ? "- Gezonde resetkandidaat. Definitief herstelbewijs vereist geslaagde canarie, finale guard en historische markers."
+      : `- Historie: ${r.oordeel.status}; besluit: ${r.oordeel.code}; reeks: ${r.oordeel.reeks ?? "onbekend"}; resetanker: ${r.oordeel.anker ?? "geen"}.`,
     `- Initialisatie: ${initialisatie?.code ?? "INIT_RECORD_ONBETROUWBAAR"}; pogingen/HTTP-responses/geldige metadata: ${initialisatie?.betrouwbaar ? [initialisatie.record.pogingen, initialisatie.record.ontvangen, initialisatie.record.geldig].join("/") : "onbekend"}.`,
     ...(initialisatie?.record?.code === "INIT_METADATA_HTTP_403"
       ? [`- HTTP 403-aanwijzingen: core-quotum ${initialisatie.record.quotum403}; Retry-After ${initialisatie.record.retryAfter403}.`] : []),
-    `- Gate: **${r.oordeel.rood ? "rood" : "groen"}**; metadata-GETs: ${initialisatie?.betrouwbaar ? (api?.aantal ?? initialisatie.record.pogingen) : "onbekend"}/12.`,
+    `- Voorlopig monitoroordeel: **${r.oordeel.rood ? "rood" : "groen"}**; metadata-GETs: ${initialisatie?.betrouwbaar ? (api?.aantal ?? initialisatie.record.pogingen) : "onbekend"}/12.`,
     `- Geauthenticeerd repository-corequotum: ${api?.quota?.at(-1)?.resterend ?? "onbekend"}/${api?.quota?.at(-1)?.limiet ?? "onbekend"} resterend bij laatste geldige metadataresponse.`,
     "- Eén NL-responslocatie; providerstatus onbekend. Geen bewijs van onafgebroken storing of continue beschikbaarheid.",
     "- Annotation/summary aangemaakt; aflevering van meldingen niet aangetoond.", ""].join("\n");
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, tekst);
   console.log(tekst);
-  if (resultaat?.waarschuwing) console.log("::warning::Upstream-degradatie of nevenbronstoring waargenomen; geen bewijs van een onafgebroken storing.");
-  if (r.oordeel.code === "resetanker") console.log("::notice::Waarschuwingsrespons gezond waargenomen; responsreeks gereset. Providerherstel en meldingsaflevering niet bewezen.");
+  if (samples.some(s => s.uitkomst === "upstream" || s.nevenWaarschuwing)) console.log("::warning::Upstream-degradatie of nevenbronstoring waargenomen; geen bewijs van een onafgebroken storing.");
   if (r.oordeel.rood) console.log("::error::Waarschuwingsresponscontrole rood: " + r.oordeel.code);
 }
 
@@ -191,7 +198,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   } else if (process.argv[2] === "afronden") {
     let context, resultaat, record;
     try { context = JSON.parse(fs.readFileSync(bestand("context"), "utf8")); } catch {}
-    try { resultaat = JSON.parse(fs.readFileSync(bestand("resultaat"), "utf8")); } catch {}
+    try {
+      const tekst = fs.readFileSync(bestand("resultaat"), "utf8");
+      const gelezen = JSON.parse(tekst);
+      if (tekst === JSON.stringify(gelezen)) resultaat = gelezen;
+    } catch {}
     record = leesInit(bestand("init"));
     const initialisatie = controleerStart(record, context);
     context = initialisatie.context;
@@ -208,6 +219,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     }
     rapport(r, resultaat, context, api, initialisatie);
     if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT,
-      `compleet=${r.compleet}\nuitkomst=${r.compleet ? r.uitkomst : "unknown"}\nrood=${r.oordeel.rood}\n`);
+      `compleet=${r.compleet}\nuitkomst=${r.compleet ? r.uitkomst : "unknown"}\nrood=${r.oordeel.rood}\nresetanker=${r.oordeel.code === "resetanker" ? r.oordeel.anker : ""}\n`);
   } else { console.error("Gebruik: waarschuwing-monitor.mjs start|afronden"); process.exitCode = 1; }
 }

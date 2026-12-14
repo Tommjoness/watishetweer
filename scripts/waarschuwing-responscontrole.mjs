@@ -15,19 +15,30 @@ export const PROTOCOL_FILES = [
   "docs/meteoalarm/pr3-protocol.md"
 ];
 
+const upstream = code => typeof code === "string" && /^upstream_(timeout|netwerk|ongeldig|te_laat|http_[1345][0-9]{2})$/.test(code);
+const hardeCodes = ["responscontract", "respons_onbereikbaar", "diagnose_body_contract", "verwerkingsfout"];
+const cachePaden = ["feedcache_vers", "feedcache_stale"];
+const scopeDekking = ["gerapporteerd_plaatsspecifiek", "gerapporteerd_niet_plaatsspecifiek",
+  "gerapporteerd_scope_onbekend", "neutraal_geen_plaatsspecifieke_dekking"];
+
+function foutSample(uitkomst, code, cache = "onbekend") {
+  return { uitkomst, code, cache, pad: "onbekend", primair: "onbekend", terugval: "onbekend",
+    dekking: "onbekend", nevenWaarschuwing: false, duurMs: null };
+}
+
 // Contractassertions worden door de bestaande smoke geleverd. Geen ruwe inhoud
 // of fouttekst overnemen: uitsluitend vaste codes verlaten deze classifier.
 export function classificeer(resultaat, contract) {
-  try { contract(resultaat); } catch { return { uitkomst: "hard", code: "responscontract", cache: "onbekend" }; }
+  try { contract(resultaat); } catch { return foutSample("hard", "responscontract"); }
   const waarde = resultaat.response.headers.get("x-wiw-waarschuwing-pad");
   const geldig = valideerWaarschuwingDiagnose(waarde);
   if (geldig.log === "onbekend" || geldig.log === "ongeldig" || geldig.header === ONBEKENDE_DIAGNOSE) {
-    return { uitkomst: "unknown", code: "diagnostiek_onbekend", cache: "onbekend" };
+    return foutSample("unknown", "diagnostiek_onbekend");
   }
   const [pad, ...velden] = waarde.split(";").map(v => v.trim());
   const d = Object.fromEntries(velden.map(v => v.split("=")));
   const cache = ["feedcache_vers", "feedcache_stale"].includes(pad) ? pad : "geen_feedcache";
-  if (d.klasse === "verwerkingsfout") return { uitkomst: "hard", code: "verwerkingsfout", cache };
+  if (d.klasse === "verwerkingsfout") return foutSample("hard", "verwerkingsfout", cache);
   // Deze sensor vraagt expliciet NL; een op zichzelf geldige diagnose voor een
   // andere route/landselectie is hier geen bewijs van een gezonde respons.
   const body = JSON.parse(resultaat.text);
@@ -39,14 +50,20 @@ export function classificeer(resultaat, contract) {
     && Array.isArray(body.lijst) && body.lijst.length === 0 && body.plaatsSpecifiek === false;
   if (d.land !== "query" || !["compat", "feedcache_vers", "feedcache_stale", "atom", "geen"].includes(pad)
       || body.bron !== "MeteoAlarm netherlands"
-      || (pad === "geen" ? body.dekking !== false || body.lijst.length !== 0 || body.reden !== "bron onbereikbaar"
+      || (pad === "geen" ? d.nws !== undefined || !upstream(d.compat) || !upstream(d.atom) || body.dekking !== false || body.lijst.length !== 0 || body.reden !== "bron onbereikbaar"
         : !neutraalScope && (body.dekking !== true || Object.hasOwn(body, "reden")))) {
-    return { uitkomst: "hard", code: "diagnose_body_contract", cache };
+    return foutSample("hard", "diagnose_body_contract", cache);
   }
-  if (d.klasse.startsWith("upstream_")) return { uitkomst: "upstream", code: d.klasse, cache };
-  if (d.klasse !== "ok") return { uitkomst: "unknown", code: "diagnostiek_onbekend", cache };
-  return { uitkomst: "healthy", code: "ok", cache,
-    nevenWaarschuwing: Object.values(d).some(v => v.startsWith("upstream_")) };
+  const gedegradeerd = upstream(d.klasse);
+  if (!gedegradeerd && d.klasse !== "ok") return foutSample("unknown", "diagnostiek_onbekend");
+  const dekking = pad === "geen" ? "bron_onbereikbaar" : neutraalScope ? "neutraal_geen_plaatsspecifieke_dekking"
+    : body.plaatsSpecifiek === true ? "gerapporteerd_plaatsspecifiek"
+      : body.plaatsSpecifiek === false ? "gerapporteerd_niet_plaatsspecifiek" : "gerapporteerd_scope_onbekend";
+  const terugval = pad === "atom" ? (d.atom === "cache" ? "atom_cache" : "atom_ok")
+    : pad === "geen" ? "totale_uitval" : cachePaden.includes(pad) ? pad : "geen";
+  return { uitkomst: gedegradeerd ? "upstream" : "healthy", code: d.klasse, cache, pad,
+    primair: d.compat ?? "onbekend", terugval, dekking,
+    nevenWaarschuwing: !gedegradeerd && Object.values(d).some(upstream), duurMs: null };
 }
 
 export async function observeer({ haal, contract, nu = Date.now, slaap = ms => new Promise(r => setTimeout(r, ms)),
@@ -68,11 +85,14 @@ export async function observeer({ haal, contract, nu = Date.now, slaap = ms => n
     let sample;
     if (nu() + REQUEST_MS + reserveMs >= deadline) {
       const r = { epoch: EPOCH, compleet: false, uitkomst: "unknown", samples,
-        gemetenOp: nu(), waarschuwing: samples.length > 0 };
+        gemetenOp: nu(), waarschuwing: samples.some(s => s.uitkomst === "upstream" || s.nevenWaarschuwing) };
       publiceer(r); return r;
     }
+    const begin = nu();
     try { sample = classificeer(await haal(), contract); }
-    catch { sample = { uitkomst: "hard", code: "respons_onbereikbaar", cache: "onbekend" }; }
+    catch { sample = foutSample("hard", "respons_onbereikbaar"); }
+    const duur = nu() - begin;
+    if (geldigeDuur(duur)) sample.duurMs = duur;
     samples.push(sample);
     if (["hard", "unknown"].includes(sample.uitkomst) || (i === 0 && sample.uitkomst === "healthy")) {
       const r = result(); publiceer(r); return r;
@@ -81,18 +101,45 @@ export async function observeer({ haal, contract, nu = Date.now, slaap = ms => n
   }
 }
 
+const resultaatVelden = ["epoch", "compleet", "uitkomst", "gemetenOp", "waarschuwing", "samples"];
+const sampleVelden = ["uitkomst", "code", "cache", "pad", "primair", "terugval", "dekking", "nevenWaarschuwing", "duurMs"];
+const gesloten = (r, velden) => r && typeof r === "object" && !Array.isArray(r)
+  && Object.keys(r).length === velden.length && velden.every(v => Object.hasOwn(r, v));
+const geldigeDuur = n => Number.isSafeInteger(n) && n >= 0 && n <= 60000;
+
+function valideerSample(s) {
+  if (!gesloten(s, sampleVelden) || typeof s.nevenWaarschuwing !== "boolean"
+    || !(s.duurMs === null || geldigeDuur(s.duurMs))) return false;
+  const {uitkomst, code, pad, primair, terugval, dekking, cache, nevenWaarschuwing} = s;
+  if (uitkomst === "hard" || uitkomst === "unknown") {
+    const cacheGeldig = ["verwerkingsfout", "diagnose_body_contract"].includes(code)
+      ? ["geen_feedcache", ...cachePaden].includes(cache) : cache === "onbekend";
+    return (uitkomst === "hard" ? hardeCodes.includes(code) : code === "diagnostiek_onbekend")
+      && cacheGeldig && pad === "onbekend" && primair === "onbekend" && terugval === "onbekend"
+      && dekking === "onbekend" && !nevenWaarschuwing;
+  }
+  if (cache !== (cachePaden.includes(pad) ? pad : "geen_feedcache")) return false;
+  if (uitkomst === "healthy") {
+    return code === "ok" && scopeDekking.includes(dekking)
+      && (pad === "compat" ? primair === "ok" && terugval === "geen"
+        : cachePaden.includes(pad) && primair === "onbekend" && terugval === pad && !nevenWaarschuwing);
+  }
+  return uitkomst === "upstream" && upstream(code) && primair === code && !nevenWaarschuwing
+    && (pad === "atom" ? ["atom_ok", "atom_cache"].includes(terugval) && scopeDekking.includes(dekking)
+      : pad === "geen" && terugval === "totale_uitval" && dekking === "bron_onbereikbaar");
+}
+
 export function valideerResultaat(r) {
-  return r && r.epoch === EPOCH && typeof r.compleet === "boolean" && UITKOMSTEN.includes(r.uitkomst)
-    && Number.isSafeInteger(r.gemetenOp) && typeof r.waarschuwing === "boolean"
+  return gesloten(r, resultaatVelden) && r.epoch === EPOCH && typeof r.compleet === "boolean" && UITKOMSTEN.includes(r.uitkomst)
+    && Number.isSafeInteger(r.gemetenOp) && r.gemetenOp >= 0 && r.gemetenOp <= 8640000000000000
+    && typeof r.waarschuwing === "boolean"
     && Array.isArray(r.samples) && r.samples.length >= (r.compleet ? 1 : 0) && r.samples.length <= 3
-    && r.samples.every(s => s && UITKOMSTEN.includes(s.uitkomst)
-      && /^(ok|responscontract|respons_onbereikbaar|diagnose_body_contract|verwerkingsfout|diagnostiek_onbekend|upstream_(timeout|netwerk|ongeldig|te_laat|http_[1345][0-9]{2}))$/.test(s.code)
-      && ["onbekend", "geen_feedcache", "feedcache_vers", "feedcache_stale"].includes(s.cache)
-      && (s.uitkomst === "healthy" ? s.code === "ok" : s.uitkomst === "upstream" ? s.code.startsWith("upstream_")
-        : s.uitkomst === "unknown" ? s.code === "diagnostiek_onbekend"
-          : ["responscontract", "respons_onbereikbaar", "diagnose_body_contract", "verwerkingsfout"].includes(s.code)))
-    && r.waarschuwing === r.samples.some(s => s.uitkomst === "upstream" || s.nevenWaarschuwing === true)
-    && (!r.compleet ? r.uitkomst === "unknown" : r.uitkomst === r.samples.at(-1).uitkomst
+    && Object.keys(r.samples).length === r.samples.length && Array.from(r.samples).every(valideerSample)
+    && r.waarschuwing === r.samples.some(s => s.uitkomst === "upstream" || s.nevenWaarschuwing)
+    && (!r.compleet ? r.uitkomst === "unknown" && r.samples.length < 3
+      && (r.samples.length === 0 || r.samples[0].uitkomst === "upstream")
+      && r.samples.every(s => s.uitkomst === "upstream" || s.uitkomst === "healthy")
+      : r.uitkomst === r.samples.at(-1).uitkomst
       && (r.samples.length === 1 || r.samples[0].uitkomst === "upstream")
       && !r.samples.slice(0, -1).some(s => ["hard", "unknown"].includes(s.uitkomst))
       && (r.uitkomst !== "upstream" || r.samples.length === 3)

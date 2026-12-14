@@ -131,7 +131,25 @@ function record(run, jobs, volgende, current, blobs) {
     && tijd(collector[0].completed_at) >= tijd(collector[0].started_at)
     && tijd(collector[0].completed_at) <= eind
     && tijd(collector[0].completed_at) <= tijd(compleet.started_at), "collector_provenance");
-  return { uitkomst: actief[0].name.slice(MARKER.length), runId: run.id, runNumber: run.run_number, vak: vak(run) };
+  const uitkomst = actief[0].name.slice(MARKER.length);
+  if (uitkomst === "healthy") {
+    eis(j.conclusion === "success", "herstel_job");
+    const namen = ["Controleer de verwachte productie-SHA", "Initialiseer begrensde waarschuwingsmonitor",
+      collector[0].name, "Controleer exact live sitemapcontract", "Classificeer respons en controleer geplande historie",
+      "Canarie geen live Open-Meteo", "Controle geen live Open-Meteo"];
+    let laatstNummer = 0, laatstTijd = start;
+    for (const naam of namen) {
+      const bewijs = stappen.filter(s => s.name === naam);
+      const s = bewijs[0];
+      eis(bewijs.length === 1 && s.status === "completed" && s.conclusion === "success"
+        && s.number > laatstNummer && s.number < compleet.number, "herstel_stap");
+      const begin = tijd(s.started_at), klaar = tijd(s.completed_at);
+      eis(begin >= laatstTijd && klaar >= begin && klaar <= tijd(compleet.started_at), "herstel_staptijd");
+      laatstNummer = s.number;
+      laatstTijd = klaar;
+    }
+  }
+  return { uitkomst, runId: run.id, runNumber: run.run_number, vak: vak(run) };
 }
 
 export async function beoordeelHistorie({ api, run, resultaat, lokaal, nu = Date.now }) {
