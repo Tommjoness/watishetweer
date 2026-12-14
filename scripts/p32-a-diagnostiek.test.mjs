@@ -63,6 +63,33 @@ for(const status of [403,429,500,302])await test("HTTP "+status+" geen retry",as
   const s=await start({fetcher:async()=>new Response(GEHEIM,{status})});
   fout(s,"INIT_METADATA_HTTP_"+([403,429].includes(status)?status:"OTHER"),[1,1,0]);assert.equal(s.fetches,1);
 });
+for (const [naam, h, quotum403, retryAfter403] of [
+  ["core rest nul", {...headers, "x-ratelimit-remaining":"0"}, "core_nul", "onbekend"],
+  ["core rest nul plus Retry-After", {...headers, "x-ratelimit-remaining":"0", "retry-after":"60"}, "core_nul", "aanwezig"],
+  ["geen quotaheaders", {}, "onbekend", "onbekend"],
+  ["rest ontbreekt", {"x-ratelimit-resource":"core", "x-ratelimit-limit":"60"}, "onbekend", "onbekend"],
+  ["andere resource met rest nul", {...headers, "x-ratelimit-resource":"search", "x-ratelimit-remaining":"0"}, "onbekend", "onbekend"],
+  ["rest groter dan limiet plus Retry-After", {...headers, "x-ratelimit-remaining":"61", "retry-after":"60"}, "onbekend", "aanwezig"],
+  ["tegenstrijdige dubbele rest", {...headers, "x-ratelimit-remaining":"0, 59"}, "onbekend", "onbekend"],
+  ["ongeldige limiet nul", {...headers, "x-ratelimit-limit":"0", "x-ratelimit-remaining":"0"}, "onbekend", "onbekend"],
+  ["limiet buiten veilige getallen", {...headers, "x-ratelimit-limit":"9007199254740992", "x-ratelimit-remaining":"0"}, "onbekend", "onbekend"],
+  ["ongeldige rest", {...headers, "x-ratelimit-remaining":"-0"}, "onbekend", "onbekend"],
+  ["alleen aanwezigheid Retry-After", {"retry-after":GEHEIM}, "onbekend", "aanwezig"]
+]) await test("403 " + naam, async()=>{
+  const s = await start({fetcher:async(url, opties)=>{
+    assert.equal(url, "https://api.github.com/repos/"+REPO+"/actions/runs/1000");
+    assert.equal(opties.credentials, "omit");
+    assert.equal(opties.redirect, "error");
+    assert(!new Headers(opties.headers).has("authorization"));
+    return {status:403, headers:new Headers(h), text:async()=>assert.fail("403-body mag niet worden gelezen")};
+  }});
+  fout(s,"INIT_METADATA_HTTP_403",[1,1,0]);
+  assert.equal(s.fetches,1);
+  assert.deepEqual([s.record.quotum403,s.record.retryAfter403],[quotum403,retryAfter403]);
+  assert(!JSON.stringify(s.records).includes(GEHEIM));
+  assert.equal(valideerInit({...s.record,quotum403:GEHEIM},env),false);
+  assert.equal(valideerInit({...s.record,retryAfter403:GEHEIM},env),false);
+});
 for(const naam of ["transport","timeout","redirect","body"])await test("metadatafaal "+naam,async()=>{
   const s=await start({fetcher:async()=>{
     if(naam==="body")return {status:200,headers:new Headers(headers),text:async()=>{throw new Error(GEHEIM);}};
@@ -100,6 +127,12 @@ await test("finallywrite faalt: telling onbekend, geen H",async()=>{
   assert.equal(valideerInit(last,env),false);assert.equal(controleerStart(last,s.context,env).context,undefined);
 });
 const goed=await start();
+await test("oude initschema en aanwijzingen op andere status afgewezen",()=>{
+  const {quotum403, retryAfter403, ...oud} = goed.record;
+  assert.equal(valideerInit(oud,env),false);
+  assert.equal(valideerInit({...goed.record,quotum403:"core_nul"},env),false);
+  assert.equal(valideerInit({...goed.record,retryAfter403:"aanwezig"},env),false);
+});
 for(const uitkomst of [undefined,"failure","cancelled","skipped"])await test("stale OK-record na initstap "+uitkomst,()=>{
   const r=controleerStart(goed.record,goed.context,{...env,MONITOR_INIT_UITKOMST:uitkomst});
   assert.equal(r.context,undefined);assert.equal(r.betrouwbaar,false);
@@ -156,13 +189,14 @@ try{
   await test("daadwerkelijke CLI HTTP403 zonder context: één poging, 1/12, geen verdere fetch",()=>{
     const map=path.join(tmp,"http");fs.mkdirSync(map);const teller=path.join(map,"pogingen"),hook=path.join(map,"fetch.mjs"),bin=path.join(map,"bin");
     fs.mkdirSync(bin);fs.writeFileSync(path.join(bin,"git"),"#!/bin/sh\nprintf '%s\\n' '"+SHA+"'\n",{mode:0o755});
-    fs.writeFileSync(hook,'import fs from "node:fs";globalThis.fetch=async url=>{if(url!=="https://api.github.com/repos/'+REPO+'/actions/runs/1000")throw new Error("niet vastgelegd");fs.appendFileSync('+JSON.stringify(teller)+',"1");return new Response('+JSON.stringify(GEHEIM)+',{status:403});};');
+    fs.writeFileSync(hook,'import fs from "node:fs";globalThis.fetch=async url=>{if(url!=="https://api.github.com/repos/'+REPO+'/actions/runs/1000")throw new Error("niet vastgelegd");fs.appendFileSync('+JSON.stringify(teller)+',"1");return new Response('+JSON.stringify(GEHEIM)+',{status:403,headers:'+JSON.stringify({...headers,"x-ratelimit-remaining":"0","retry-after":GEHEIM})+'});};');
     const opts={encoding:"utf8",timeout:10000,env:{...process.env,...env,PATH:bin,RUNNER_TEMP:map,GITHUB_STEP_SUMMARY:"",GITHUB_OUTPUT:path.join(map,"outputs"),
       GEEN_LIVE_OPENMETEO_LOG:path.join(map,"cli-guard.jsonl")}};
     const a=spawnSync(process.execPath,["--import",hook,path.join(root,"scripts/waarschuwing-monitor.mjs"),"start"],opts);
     assert.equal(a.status,1);assert((a.stdout+a.stderr).includes("INIT_METADATA_HTTP_403"));assert(!(a.stdout+a.stderr).includes(GEHEIM));
     const b=spawnSync(process.execPath,["--import",hook,path.join(root,"scripts/waarschuwing-monitor.mjs"),"afronden"],{...opts,env:{...opts.env,MONITOR_INIT_UITKOMST:"failure"}});
     assert.equal(b.status,0);assert(b.stdout.includes("metadata-GETs: 1/12"));assert(b.stdout.includes("1/1/0"));assert(b.stdout.includes("**unknown**"));
+    assert(b.stdout.includes("core-quotum core_nul; Retry-After aanwezig"));
     assert.equal(fs.readFileSync(teller,"utf8"),"1");assert(!b.stdout.includes(GEHEIM));assert(fs.readFileSync(opts.env.GITHUB_OUTPUT,"utf8").includes("rood=true"));
   });
 }finally{fs.rmSync(tmp,{recursive:true,force:true});}

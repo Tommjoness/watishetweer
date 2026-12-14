@@ -11,6 +11,7 @@
 
 const assert=require("assert");
 const path=require("path");
+const {mock}=require("node:test");
 const PAD=path.join(__dirname,"..","lib","waarschuwingen.cjs");
 const COMPAT="https://feeds.meteoalarm.org/api/v1/warnings/feeds-spain";
 const ATOM="https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-spain";
@@ -71,7 +72,166 @@ async function metOmgeving(fetchImpl,cache,fn){
 }
 const compatInCache=cache=>[...cache.map.keys()].filter(k=>k.startsWith(COMPAT+"?__wiw_feed_cache=v3"));
 
+const beurt=()=>new Promise(klaar=>setImmediate(klaar));
+const uitgesteld=()=>{
+  let voltooi, weiger;
+  const belofte=new Promise((ok,fout)=>{voltooi=ok;weiger=fout;});
+  return {belofte,voltooi,weiger};
+};
+
+async function toetsPrimaireOpslag() {
+  const haalPrimair=async url=>{
+    assert.equal(url,COMPAT,"snelle primaire feed start geen Atom");
+    return new Response(feedTekst);
+  };
+  const records=[], origineelLog=console.log;
+  console.log=(record,...args)=>{
+    if(record?.event==="wiw_waarschuwing_achtergrond") records.push(record);
+    else origineelLog(record,...args);
+  };
+  const soortEnUitkomst=id=>records.filter(r=>r.request_id===id).map(r=>[r.soort,r.uitkomst]);
+  mock.timers.enable({apis:["Date","setTimeout"],now:Date.now()});
+  try {
+    for(const mislukt of [false,true]) {
+      const opslag=uitgesteld(), cache=new MemoryCache(), handler=laad();
+      const taken=[], requestId="put-"+mislukt;
+      let putGestart=false;
+      cache.put=async(request,response)=>{
+        putGestart=true;
+        await opslag.belofte;
+        return MemoryCache.prototype.put.call(cache,request,response);
+      };
+      await metOmgeving(haalPrimair,cache,async()=>{
+        let antwoord;
+        const bezoek=vraag(handler,{waitUntil:p=>taken.push(p),requestId})
+          .then(body=>{antwoord=body;});
+        await beurt();
+        assert.equal(putGestart,true);
+        assert.equal(antwoord?.plaatsSpecifiek,true,"geldig primair antwoord is klaar terwijl cache.put nog wacht");
+        assert.equal(antwoord.lijst[0].gebied,"Metropolitana y Henares");
+        assert.equal(taken.length,1,"de echte opslag zit in één waitUntil-taak");
+        assert.equal(compatInCache(cache).length,0);
+        assert.deepEqual(soortEnUitkomst(requestId),[],"geen succesvol opslagrecord zolang put nog wacht");
+        if(mislukt) opslag.weiger(new Error("niet loggen: ruwe cachefout"));
+        else opslag.voltooi();
+        await Promise.all([bezoek,...taken]);
+        assert.equal(compatInCache(cache).length,mislukt?0:1);
+        assert.deepEqual(soortEnUitkomst(requestId),[["compat_cache_opslag",mislukt?"opslag_fout":"opgeslagen"]]);
+        console.log("P35-B PASS primaire response vóór "+(mislukt?"afgewezen":"vertraagde")+" cache-put");
+      });
+    }
+
+    {
+      const opslag=uitgesteld(), cache=new MemoryCache(), handler=laad();
+      const taken=[], requestId="put-deadline";
+      let puts=0;
+      cache.put=(request,response)=>++puts===1?opslag.belofte:MemoryCache.prototype.put.call(cache,request,response);
+      await metOmgeving(haalPrimair,cache,async()=>{
+        const extra={waitUntil:p=>taken.push(p),requestId};
+        assert.equal((await vraag(handler,extra)).plaatsSpecifiek,true);
+        let klaar=false;
+        const wacht=taken[0].then(()=>{klaar=true;});
+        mock.timers.tick(24999);
+        await beurt();
+        assert.equal(klaar,false);
+        mock.timers.tick(1);
+        await beurt();
+        assert.equal(klaar,true,"waitUntil eindigt binnen het bestaande achtergrondbudget");
+        await wacht;
+        assert.equal((await vraag(handler,extra)).plaatsSpecifiek,true);
+        await Promise.all(taken);
+        assert.equal(puts,1,"geen overlappende put zolang de getimede native put loopt");
+        opslag.weiger(new Error("native late fout"));
+        await beurt();
+        assert.equal((await vraag(handler,extra)).plaatsSpecifiek,true);
+        await Promise.all(taken);
+        assert.equal(puts,2,"nieuwe put pas na echte afwikkeling");
+        assert.deepEqual(soortEnUitkomst(requestId),[
+          ["compat_cache_opslag","opslag_timeout"],["compat_cache_opslag","opslag_bezig"],
+          ["compat_cache_opslag","opgeslagen"]
+        ]);
+        console.log("P35-B PASS opslagdeadline, uitsluiting tijdens late put en herstel na late afwijzing");
+      });
+    }
+
+    {
+      const oudeBody=uitgesteld(), cache=new MemoryCache(), handler=laad();
+      const taken=[], requestId="put-volgorde";
+      let downloads=0;
+      const fetch=async url=>{
+        assert.equal(url,COMPAT);
+        return ++downloads===1?{ok:true,headers:new Headers(),text:()=>oudeBody.belofte}:new Response('{"warnings":[]}');
+      };
+      await metOmgeving(fetch,cache,async()=>{
+        const extra={waitUntil:p=>taken.push(p),requestId};
+        const eerste=vraag(handler,extra);
+        await beurt();
+        assert.equal(downloads,1);
+        const tweede=await vraag(handler,extra);
+        assert.equal(tweede.lijst.length,0);
+        await Promise.all(taken);
+        oudeBody.voltooi(feedTekst);
+        assert.equal((await eerste).lijst.length,1,"ook de oudere bezoeker krijgt zijn geldige primaire feed");
+        await Promise.all(taken);
+        assert.equal(cache.puts,1,"late oudere download overschrijft nieuwere cachekopie niet");
+        assert.equal((await vraag(handler,extra)).lijst.length,0);
+        assert.deepEqual(soortEnUitkomst(requestId),[
+          ["compat_cache_opslag","opgeslagen"],["compat_cache_opslag","opslag_ouder"]
+        ]);
+        console.log("P35-B PASS uit-volgorde voltooide downloads");
+      });
+    }
+
+    {
+      const compatBody=uitgesteld(), opslag=uitgesteld(), cache=new MemoryCache(), handler=laad();
+      const taken=[], urls=[];
+      cache.put=(request)=>request.url.startsWith(COMPAT)?opslag.belofte:Promise.resolve();
+      const fetch=async url=>{
+        urls.push(url);
+        return url===COMPAT?{ok:true,headers:new Headers(),text:()=>compatBody.belofte}:new Response(legeAtom);
+      };
+      await metOmgeving(fetch,cache,async()=>{
+        let antwoord;
+        const bezoek=vraag(handler,{waitUntil:p=>taken.push(p)}).then(body=>{antwoord=body;});
+        await beurt();
+        mock.timers.tick(1500);
+        await beurt();
+        assert.deepEqual(urls,[COMPAT,ATOM]);
+        assert.equal(antwoord,undefined,"snelle Atom wint niet zolang de primaire deadline open is");
+        mock.timers.tick(2400);
+        compatBody.voltooi(feedTekst);
+        await beurt();
+        assert.equal(antwoord?.plaatsSpecifiek,true,"geldige compat op 3,9 s wint ondanks lopende cache-put");
+        mock.timers.tick(200);
+        assert.deepEqual(urls,[COMPAT,ATOM]);
+        opslag.voltooi();
+        await Promise.all([bezoek,...taken]);
+        console.log("P35-B PASS bestaande hedge en compatvoorrang vlak vóór deadline");
+      });
+    }
+
+    {
+      const opslag=uitgesteld(), cache=new MemoryCache(), handler=laad();
+      cache.put=()=>opslag.belofte;
+      await metOmgeving(haalPrimair,cache,async()=>{
+        let klaar=false;
+        const bezoek=vraag(handler).then(body=>{klaar=true;return body;});
+        await beurt();
+        assert.equal(klaar,false,"zonder waitUntil blijft opslag in de voorgrond");
+        opslag.voltooi();
+        assert.equal((await bezoek).plaatsSpecifiek,true);
+        console.log("P35-B PASS opslag buiten waitUntil blijft synchroon voor de aanvraag");
+      });
+    }
+  } finally {
+    mock.timers.reset();
+    console.log=origineelLog;
+  }
+}
+
 (async()=>{
+  await toetsPrimaireOpslag();
+
   /* 1. Compacte feed: kleiner, zelfde uitkomst voor ieder punt en beide talen. */
   {
     const {compacteFeed,uitCap}=laad()._intern;
@@ -168,7 +328,8 @@ const compatInCache=cache=>[...cache.map.keys()].filter(k=>k.startsWith(COMPAT+"
       log.length=0;achtergrond.length=0;zet(1000);
       await vraag(handler,{waitUntil:p=>{achtergrond.push(p);}});
       assert.equal(log.filter(u=>u===COMPAT).length,1,"kopie van ruim 16 minuten wordt niet gebruikt");
-      assert.equal(achtergrond.length,0,"snelle download in de voorgrond, geen achtergrondtaak");
+      assert.equal(achtergrond.length,1,"snelle download heeft alleen een opslagtaak op de achtergrond");
+      await Promise.all(achtergrond);
 
       /* een kopie zonder opslagmoment telt nooit */
       log.length=0;

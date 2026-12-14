@@ -14,7 +14,7 @@ export const INIT_CODES = Object.freeze(["INIT_OK", "INIT_GIT_PROVENANCE", "INIT
   "INIT_QUOTA_INSUFFICIENT", "INIT_REQUEST_BUDGET", "INIT_METADATA_JSON", "INIT_METADATA_SIZE",
   "INIT_RUN_IDENTITY", "INIT_LOCAL_PROVENANCE", "INIT_CONTEXT_IDENTITY", "INIT_TIME",
   "INIT_CONTEXT_PERSIST", "INIT_RECORD_PERSIST", "INIT_INTERNAL"]);
-const initVelden = ["epoch", "koppeling", "code", "afgerond", "pogingen", "ontvangen", "geldig"];
+const initVelden = ["epoch", "koppeling", "code", "afgerond", "pogingen", "ontvangen", "geldig", "quotum403", "retryAfter403"];
 class InitRegistratieFout extends Error {}
 function initKoppeling(env) {
   const keys = ["GITHUB_REPOSITORY", "GITHUB_REPOSITORY_ID", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT",
@@ -46,6 +46,9 @@ export function valideerInit(record, env = process.env) {
     if (!record || Object.keys(record).sort().join() !== [...initVelden].sort().join()
       || record.epoch !== EPOCH || record.koppeling !== initKoppeling(env) || record.afgerond !== true
       || !INIT_CODES.includes(record.code)
+      || !["onbekend", "core_nul"].includes(record.quotum403)
+      || !["onbekend", "aanwezig"].includes(record.retryAfter403)
+      || (record.code !== "INIT_METADATA_HTTP_403" && (record.quotum403 !== "onbekend" || record.retryAfter403 !== "onbekend"))
       || ![record.pogingen, record.ontvangen, record.geldig].every(n => Number.isInteger(n) && n >= 0 && n <= 1)
       || record.geldig > record.ontvangen || record.ontvangen > record.pogingen) return false;
     if (record.code === "INIT_OK" && [record.pogingen, record.ontvangen, record.geldig].some(n => n !== 1)) return false;
@@ -89,7 +92,8 @@ export function leesInit(pad) {
 }
 export async function initialiseer({ env = process.env, provenance = lokaleProvenance, apiFactory = publiekeApi,
   schrijfInit = r => schrijfJson(bestand("init"), r), schrijfContext = c => schrijfJson(bestand("context"), c), nu = Date.now } = {}) {
-  let record = { epoch: EPOCH, koppeling: "", code: "INIT_INTERNAL", afgerond: false, pogingen: 0, ontvangen: 0, geldig: 0 };
+  let record = { epoch: EPOCH, koppeling: "", code: "INIT_INTERNAL", afgerond: false, pogingen: 0, ontvangen: 0, geldig: 0,
+    quotum403: "onbekend", retryAfter403: "onbekend" };
   let api, context, fase = "identiteit", code = "INIT_INTERNAL", vastgelegd = false;
   const bewaar = () => {
     if (api) Object.assign(record, { pogingen: api.aantal, ontvangen: api.ontvangen, geldig: context ? api.geldig : 0 });
@@ -109,6 +113,7 @@ export async function initialiseer({ env = process.env, provenance = lokaleProve
   } catch (e) { code = initFout(e, fase); }
   finally {
     record.code = code; record.afgerond = true;
+    if (code === "INIT_METADATA_HTTP_403") Object.assign(record, api?.aanwijzingen403);
     try { bewaar(); vastgelegd = valideerInit(record, env); } catch { code = "INIT_RECORD_PERSIST"; }
   }
   return { ok: code === "INIT_OK" && vastgelegd, code, record: vastgelegd ? record : undefined };
@@ -155,6 +160,8 @@ export function rapport(r, resultaat, context, api, initialisatie) {
     `- Historische bijdrage (uitsluitend schedule/attempt 1): ${r.bijdrage && r.compleet}.`,
     `- Historie: ${r.oordeel.status}; besluit: ${r.oordeel.code}; reeks: ${r.oordeel.reeks ?? "onbekend"}; resetanker: ${r.oordeel.anker ?? "geen"}.`,
     `- Initialisatie: ${initialisatie?.code ?? "INIT_RECORD_ONBETROUWBAAR"}; pogingen/HTTP-responses/geldige metadata: ${initialisatie?.betrouwbaar ? [initialisatie.record.pogingen, initialisatie.record.ontvangen, initialisatie.record.geldig].join("/") : "onbekend"}.`,
+    ...(initialisatie?.record?.code === "INIT_METADATA_HTTP_403"
+      ? [`- HTTP 403-aanwijzingen: core-quotum ${initialisatie.record.quotum403}; Retry-After ${initialisatie.record.retryAfter403}.`] : []),
     `- Gate: **${r.oordeel.rood ? "rood" : "groen"}**; metadata-GETs: ${initialisatie?.betrouwbaar ? api.aantal : "onbekend"}/12.`,
     `- Publiek gedeeld core-quota: ${api?.quota?.at(-1)?.resterend ?? "onbekend"}/${api?.quota?.at(-1)?.limiet ?? "onbekend"} resterend bij laatste geldige metadataresponse.`,
     "- Eén NL-responslocatie; providerstatus onbekend. Geen bewijs van onafgebroken storing of continue beschikbaarheid.",
