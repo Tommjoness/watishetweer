@@ -18,6 +18,8 @@ try {
     { encoding: "utf8", timeout: 10000, env: { ...process.env, RUNNER_TEMP: "", NODE_OPTIONS: "" } });
   const basis = draai(); assert.equal(basis.status, 0, basis.stdout + basis.stderr);
   const mutaties = [
+    ["herstelnummercontrole verwijderd", "waarschuwing-historie.mjs", "s.number > laatstNummer && ", "", "herstel_stap"],
+    ["hersteltijdcontrole verwijderd", "waarschuwing-historie.mjs", "begin >= laatstTijd && ", "", "herstel_staptijd"],
     ["NWS als totale NL-uitval", "waarschuwing-responscontrole.mjs", 'd.nws !== undefined || !upstream(d.compat) || !upstream(d.atom) || ', ''],
     ["onbegrensde duur", "waarschuwing-responscontrole.mjs", 'n <= 60000', 'n <= 60001'],
     ["gezond na harde collector/sitemap", "waarschuwing-monitor.mjs", '.every(k => env[k] === "success")', '.every(() => true)'],
@@ -34,16 +36,22 @@ try {
     ["afgekapt D,H gezond verklaard", "waarschuwing-responscontrole.mjs", '&& (r.uitkomst !== "healthy" || [1, 3].includes(r.samples.length))', ''],
     ["edge-HIT gezond verklaard", "production-smoke.js", 'assert.equal(waarschuwingen.response.headers.get("x-wiw-edge-cache"),"BYPASS","waarschuwingen-sensor moet met no-cache de edge-routecache omzeilen");', '// cachecontract verwijderd']
   ];
-  for (const [naam, b, zoek, vervang] of mutaties) {
+  for (const [naam, b, zoek, vervang, f1Reden] of mutaties) {
     const p = path.join(map, "scripts", b), origineel = fs.readFileSync(p, "utf8");
     assert(origineel.includes(zoek), "mutatie-anker ontbreekt: " + naam);
     fs.writeFileSync(p, origineel.replace(zoek, vervang));
     const r = draai(); fs.writeFileSync(p, origineel);
     assert.notEqual(r.status, 0, "mutatie overleeft: " + naam);
     assert(/AssertionError/.test(r.stdout + r.stderr), "geen betekenisvolle assertie: " + naam + "\n" + r.stdout + r.stderr);
-    console.log("MUTATIE GEVANGEN: " + naam);
+    if (f1Reden) {
+      assert.ifError(r.error);
+      assert.equal(r.status, 1);
+      assert(r.stderr.includes("AssertionError [ERR_ASSERTION]: F1 historische herstelvolgorde: " + f1Reden),
+        "F1-mutatie moet falen op de overeenkomstige fixture: " + naam + "\n" + r.stderr);
+    }
+    console.log("MUTATIE GEVANGEN: " + naam + (f1Reden ? " (" + f1Reden + ")" : ""));
   }
-  console.log("AP-2c: 15 negatieve tegenproeven gevangen; 0 live aanvragen.");
+  console.log("AP-2c: 17 negatieve tegenproeven gevangen; 0 live aanvragen.");
   const p32Draai=()=>spawnSync(process.execPath,[path.join(map,"scripts","p32-a-diagnostiek.test.mjs")],
     {encoding:"utf8",timeout:10000,env:{...process.env,RUNNER_TEMP:"",NODE_OPTIONS:""}});
   const p32Basis=p32Draai();assert.equal(p32Basis.status,0,p32Basis.stdout+p32Basis.stderr);

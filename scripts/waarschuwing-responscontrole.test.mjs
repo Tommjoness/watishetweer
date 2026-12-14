@@ -293,6 +293,25 @@ for (const naam of ["Controleer exacte productie, routes, redirects en API-contr
     });
   }
 }
+for (const [reden, wijzig] of [
+  ["herstel_stap", (canarie, guard) => { [canarie.number, guard.number] = [guard.number, canarie.number]; }],
+  ["herstel_staptijd", (canarie, guard) => { guard.started_at = ISO(Date.parse(canarie.completed_at) - 1000); }]
+]) {
+  const naam = `F1 historische herstelvolgorde: ${reden}`;
+  await asyncOk(naam, async () => {
+    const f = fixture({ uitkomsten: ["healthy", "upstream"] });
+    const voorganger = f.runs[1];
+    const { steps } = f.gegevens.get(`/actions/runs/${voorganger.id}/attempts/1/jobs?per_page=100&page=1`).data.jobs[0];
+    const canarie = steps.find(s => s.name === "Canarie geen live Open-Meteo");
+    const guard = steps.find(s => s.name === "Controle geen live Open-Meteo");
+    wijzig(canarie, guard);
+    const oordeel = await beoordeelHistorie(f);
+    assert.equal(oordeel.code, reden, naam);
+    assert.equal(oordeel.rood, true);
+    assert.equal(oordeel.reeks, null);
+    assert.equal(oordeel.anker, undefined);
+  });
+}
 await asyncOk("historisch H vereist geslaagde native job",async()=>{
   const f=fixture({uitkomsten:["healthy","upstream"]});
   f.gegevens.get(`/actions/runs/${f.runs[1].id}/attempts/1/jobs?per_page=100&page=1`).data.jobs[0].conclusion="failure";
