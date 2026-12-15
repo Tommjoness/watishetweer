@@ -191,13 +191,23 @@ try{
     fs.writeFileSync(path.join(tmp,"ap2c-context.json"),JSON.stringify(f.context));
     const hook=path.join(tmp,"token-hook.mjs");
     fs.writeFileSync(hook,'globalThis.fetch=()=>{ process.exit(79); };');
+    const bewakerlog=path.join(tmp,"token-guard.jsonl");
+    const pids=[];
     for (const token of ["","vorm\r\nfout","café"]) {
       const out=path.join(tmp,"token-outputs");
       const r=spawnSync(process.execPath,["--import",hook,path.join(root,"scripts/waarschuwing-monitor.mjs"),"afronden"],{encoding:"utf8",timeout:10000,
-        env:{...process.env,...env,AP2C_GITHUB_TOKEN:token,RUNNER_TEMP:tmp,GITHUB_OUTPUT:out,GITHUB_STEP_SUMMARY:""}});
+        env:{...process.env,...env,AP2C_GITHUB_TOKEN:token,RUNNER_TEMP:tmp,GITHUB_OUTPUT:out,GITHUB_STEP_SUMMARY:"",
+          GEEN_LIVE_OPENMETEO_LOG:bewakerlog}});
       assert.ifError(r.error); assert.equal(r.status,0); assert.match(r.stdout + r.stderr,/metadata_token_config/);
       assert.match(fs.readFileSync(out,"utf8"),/compleet=false\nuitkomst=unknown\nrood=true/);
       assert(!r.stdout.includes(GEHEIM));
+      pids.push(r.pid);
+    }
+    if (process.env.NODE_OPTIONS?.includes("geen-live-openmeteo.cjs")) {
+      assert(fs.existsSync(bewakerlog),"bewakerbewijs ontbreekt in het CLI-tokenfixturelog");
+      const regels=fs.readFileSync(bewakerlog,"utf8").trim().split("\n").map(regel=>JSON.parse(regel));
+      assert.deepEqual(regels.map(r=>[r.kanaal,r.pid,r.run,r.poging,r.job,r.nonce]),
+        pids.map(pid=>["actief",pid,env.GITHUB_RUN_ID,env.GITHUB_RUN_ATTEMPT,process.env.GITHUB_JOB||"",process.env.GEEN_LIVE_OPENMETEO_NONCE||""]));
     }
   });
   await test("daadwerkelijke CLI Gitfout en afronder: vaste codes, 0 GET, geen stderrlek",()=>{
