@@ -21,6 +21,9 @@ concurrency:
 
 jobs:
   production-contract:
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-latest
     # De productiebuild met ~170 plaatspagina's duurt ~9 min; de SHA-wacht
     # hieronder mag tot 15 min duren, plus de contractcontroles zelf.
@@ -31,6 +34,8 @@ jobs:
       NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
         env:
           # Het bewakerbestand bestaat vóór de checkout nog niet.
           NODE_OPTIONS: ""
@@ -52,6 +57,7 @@ jobs:
         with:
           node-version: 22
       - name: Controleer de verwachte productie-SHA
+        id: contract_sha
         # Push en schedule: exact deze run (github.sha op main). Handmatig vanaf een andere branch (bijvoorbeeld om
         # gewijzigde CI-bedrading vóór de merge tegen productie te toetsen) is productie_sha verplicht en moet die
         # exact de huidige main-head zijn; de smokes eisen daarna exact die SHA live. Geen andere SHA mogelijk.
@@ -71,6 +77,8 @@ jobs:
           echo "Verwachte productie-SHA: $INVOER_SHA (huidige main-head; de smokes eisen exact deze SHA live)"
       - name: Initialiseer begrensde waarschuwingsmonitor
         id: bewaakt_monitor_start
+        env:
+          AP2C_GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/waarschuwing-monitor.mjs start
       - name: Controleer exacte productie, routes, redirects en API-contracten
         id: bewaakt_01
@@ -87,15 +95,35 @@ jobs:
         id: bewaakt_monitor_afronding
         if: always()
         env:
+          AP2C_GITHUB_TOKEN: ${{ github.token }}
+          MONITOR_SHA_UITKOMST: ${{ steps.contract_sha.outcome }}
+          MONITOR_COLLECTOR_UITKOMST: ${{ steps.bewaakt_01.outcome }}
+          MONITOR_SITEMAP_UITKOMST: ${{ steps.bewaakt_02.outcome }}
           MONITOR_INIT_UITKOMST: ${{ steps.bewaakt_monitor_start.outcome }}
         run: node scripts/waarschuwing-monitor.mjs afronden
+      - name: Canarie geen live Open-Meteo
+        # Bewijst met de sentinel canarie.open-meteo.invalid (nooit providerverkeer) dat de bewaker hier werkt.
+        id: bewaakt_canarie
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/geen-live-openmeteo-canarie.cjs
+      - name: Controle geen live Open-Meteo
+        id: finale_bewaker
+        if: always()
+        env:
+          GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_NONCE: ${{ steps.bewaker_start.outputs.nonce }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_START: ${{ steps.bewaker_start.outputs.start }}
+          GEEN_LIVE_OPENMETEO_VERWACHT_SHA256: ${{ steps.bewaker_start.outputs.sha256 }}
+        run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js "${{ steps.bewaker_start.outputs.log }}"
       # Native attempt-1-stapmetadata is het register, vóór de finale rode gate.
       # Geen Node in markerstappen: uitsluitend vaste namen en conclusies.
       - name: AP2c v2 observation-complete
-        if: ${{ always() && steps.bewaakt_monitor_afronding.outputs.compleet == 'true' }}
+        id: monitor_observatie
+        if: ${{ always() && steps.bewaakt_monitor_afronding.outcome == 'success' && steps.bewaakt_monitor_afronding.outputs.compleet == 'true' && (steps.bewaakt_monitor_afronding.outputs.uitkomst != 'healthy' || (steps.bewaakt_canarie.outcome == 'success' && steps.finale_bewaker.outcome == 'success')) }}
         run: ':'
       - name: AP2c v2 healthy
-        if: ${{ always() && steps.bewaakt_monitor_afronding.outputs.uitkomst == 'healthy' }}
+        id: monitor_gezond
+        if: ${{ always() && steps.monitor_observatie.outcome == 'success' && steps.bewaakt_monitor_afronding.outputs.uitkomst == 'healthy' }}
         run: ':'
       - name: AP2c v2 upstream
         if: ${{ always() && steps.bewaakt_monitor_afronding.outputs.uitkomst == 'upstream' }}
@@ -110,20 +138,21 @@ jobs:
         if: always()
         env:
           MONITOR_ROOD: ${{ steps.bewaakt_monitor_afronding.outputs.rood }}
-        run: '[ "$MONITOR_ROOD" = "false" ]'
-      - name: Canarie geen live Open-Meteo
-        # Bewijst met de sentinel canarie.open-meteo.invalid (nooit providerverkeer) dat de bewaker hier werkt.
-        id: bewaakt_canarie
-        if: ${{ !cancelled() }}
-        run: node scripts/ci/geen-live-openmeteo-canarie.cjs
-      - name: Controle geen live Open-Meteo
-        if: always()
-        env:
-          GEEN_LIVE_OPENMETEO_STAPPEN: ${{ toJSON(steps) }}
-          GEEN_LIVE_OPENMETEO_VERWACHT_NONCE: ${{ steps.bewaker_start.outputs.nonce }}
-          GEEN_LIVE_OPENMETEO_VERWACHT_START: ${{ steps.bewaker_start.outputs.start }}
-          GEEN_LIVE_OPENMETEO_VERWACHT_SHA256: ${{ steps.bewaker_start.outputs.sha256 }}
-        run: NODE_OPTIONS= node scripts/ci/geen-live-openmeteo-controle.js "${{ steps.bewaker_start.outputs.log }}"
+          MONITOR_AFRONDER: ${{ steps.bewaakt_monitor_afronding.outcome }}
+          MONITOR_CANARIE: ${{ steps.bewaakt_canarie.outcome }}
+          MONITOR_GUARD: ${{ steps.finale_bewaker.outcome }}
+          MONITOR_OBSERVATIE: ${{ steps.monitor_observatie.outcome }}
+          MONITOR_GEZOND: ${{ steps.monitor_gezond.outcome }}
+          MONITOR_RESET: ${{ steps.bewaakt_monitor_afronding.outputs.resetanker }}
+        run: |
+          set -eu
+          [ "$MONITOR_AFRONDER" = "success" ] && [ "$MONITOR_CANARIE" = "success" ] && [ "$MONITOR_GUARD" = "success" ] &&
+            [ "$MONITOR_ROOD" = "false" ] && [ "$MONITOR_OBSERVATIE" = "success" ] || exit 1
+          if [ -n "$MONITOR_RESET" ]; then
+            [ "$MONITOR_GEZOND" = "success" ] && [ "$MONITOR_RESET" = "$GITHUB_RUN_ID" ] || exit 1
+            printf '\n- Gecontroleerd herstelbewijs: resetanker %s, reeks 0.\n' "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice::Waarschuwingsrespons gezond waargenomen; responsreeks gereset."
+          fi
 
   wereldwijd-browser:
     needs: production-contract

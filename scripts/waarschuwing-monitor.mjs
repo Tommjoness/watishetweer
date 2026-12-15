@@ -4,12 +4,18 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { EPOCH, JOB_MS, REQUEST_MS, PROTOCOL_FILES, valideerResultaat } from "./waarschuwing-responscontrole.mjs";
-import { publiekeApi, contextControle, beoordeelHistorie, tijd, ProtocolFout, REPO, REPO_ID } from "./waarschuwing-historie.mjs";
+import { controleerMetadataToken, publiekeApi, contextControle, beoordeelHistorie, tijd, ProtocolFout, REPO, REPO_ID } from "./waarschuwing-historie.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const git = args => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const TOKEN_ENV = "AP2C_GITHUB_TOKEN";
+const git = args => {
+  const env = { ...process.env };
+  delete env[TOKEN_ENV];
+  delete env.GITHUB_TOKEN;
+  return execFileSync("git", args, { cwd: root, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+};
 const bestand = naam => path.join(process.env.RUNNER_TEMP, `ap2c-${naam}.json`);
-export const INIT_CODES = Object.freeze(["INIT_OK", "INIT_GIT_PROVENANCE", "INIT_METADATA_TRANSPORT",
+export const INIT_CODES = Object.freeze(["INIT_OK", "INIT_TOKEN_CONFIG", "INIT_GIT_PROVENANCE", "INIT_METADATA_TRANSPORT",
   "INIT_METADATA_HTTP_403", "INIT_METADATA_HTTP_429", "INIT_METADATA_HTTP_OTHER", "INIT_QUOTA_FORMAT",
   "INIT_QUOTA_INSUFFICIENT", "INIT_REQUEST_BUDGET", "INIT_METADATA_JSON", "INIT_METADATA_SIZE",
   "INIT_RUN_IDENTITY", "INIT_LOCAL_PROVENANCE", "INIT_CONTEXT_IDENTITY", "INIT_TIME",
@@ -31,7 +37,7 @@ function initFout(e, fase) {
   if (e instanceof InitRegistratieFout) return "INIT_RECORD_PERSIST";
   if (fase === "git") return "INIT_GIT_PROVENANCE";
   if (fase === "context_schrijven") return "INIT_CONTEXT_PERSIST";
-  const codes = { metadata_transport: "INIT_METADATA_TRANSPORT", metadata_http_403: "INIT_METADATA_HTTP_403",
+  const codes = { metadata_token_config: "INIT_TOKEN_CONFIG", metadata_transport: "INIT_METADATA_TRANSPORT", metadata_http_403: "INIT_METADATA_HTTP_403",
     metadata_http_429: "INIT_METADATA_HTTP_429", metadata_quota_vorm: "INIT_QUOTA_FORMAT",
     metadata_quota: "INIT_QUOTA_FORMAT", metadata_quota_onvoldoende: "INIT_QUOTA_INSUFFICIENT",
     metadata_budget: "INIT_REQUEST_BUDGET", metadata_json: "INIT_METADATA_JSON", metadata_omvang: "INIT_METADATA_SIZE",
@@ -53,7 +59,7 @@ export function valideerInit(record, env = process.env) {
       || record.geldig > record.ontvangen || record.ontvangen > record.pogingen) return false;
     if (record.code === "INIT_OK" && [record.pogingen, record.ontvangen, record.geldig].some(n => n !== 1)) return false;
     const telling = [record.pogingen, record.ontvangen, record.geldig].join("");
-    const vormen = { INIT_GIT_PROVENANCE: ["000"], INIT_METADATA_TRANSPORT: ["100", "110"],
+    const vormen = { INIT_TOKEN_CONFIG: ["000"], INIT_GIT_PROVENANCE: ["000"], INIT_METADATA_TRANSPORT: ["100", "110"],
       INIT_METADATA_HTTP_403: ["110"], INIT_METADATA_HTTP_429: ["110"], INIT_METADATA_HTTP_OTHER: ["110"],
       INIT_QUOTA_FORMAT: ["110"], INIT_QUOTA_INSUFFICIENT: ["110"], INIT_REQUEST_BUDGET: ["000"],
       INIT_METADATA_JSON: ["110"], INIT_METADATA_SIZE: ["110"], INIT_RUN_IDENTITY: ["110"],
@@ -90,7 +96,7 @@ export function leesInit(pad) {
     if (Buffer.byteLength(tekst) <= 1024 && tekst === JSON.stringify(record)) return record;
   } catch {}
 }
-export async function initialiseer({ env = process.env, provenance = lokaleProvenance, apiFactory = publiekeApi,
+export async function initialiseer({ env = process.env, token = env[TOKEN_ENV], provenance = lokaleProvenance, apiFactory = publiekeApi,
   schrijfInit = r => schrijfJson(bestand("init"), r), schrijfContext = c => schrijfJson(bestand("context"), c), nu = Date.now } = {}) {
   let record = { epoch: EPOCH, koppeling: "", code: "INIT_INTERNAL", afgerond: false, pogingen: 0, ontvangen: 0, geldig: 0,
     quotum403: "onbekend", retryAfter403: "onbekend" };
@@ -102,7 +108,8 @@ export async function initialiseer({ env = process.env, provenance = lokaleProve
   try {
     record.koppeling = initKoppeling(env);
     bewaar();
-    api = apiFactory({ bijPoging: bewaar });
+    controleerMetadataToken(token);
+    api = apiFactory({ token, bijPoging: bewaar });
     fase = "git";
     const lokaal = provenance();
     fase = "context";
@@ -122,7 +129,7 @@ export function lokaleProvenance() {
   return { sha: git(["rev-parse", "HEAD"]), tree: git(["rev-parse", "HEAD^{tree}"]),
     blobs: Object.fromEntries(PROTOCOL_FILES.map(p => [p, git(["rev-parse", `HEAD:${p}`])])) };
 }
-export async function begin({ env = process.env, api = publiekeApi(), lokaal = lokaleProvenance(), nu = Date.now } = {}) {
+export async function begin({ env = process.env, api = publiekeApi({ token: env[TOKEN_ENV] }), lokaal = lokaleProvenance(), nu = Date.now } = {}) {
   const run = (await api.get(`/actions/runs/${Number(env.GITHUB_RUN_ID)}`)).data;
   const bijdrage = contextControle(run, env, lokaal);
   const deadline = tijd(run.run_started_at) + JOB_MS;
@@ -142,6 +149,10 @@ export async function afronden({ context, resultaat, env = process.env, api, nu 
     uitkomst = resultaat.uitkomst;
     if (!compleet || ["hard", "unknown"].includes(uitkomst)) {
       oordeel = { rood: true, status: "monitor_onbekend", code: "respons_rood", reeks: null };
+    } else if (uitkomst === "healthy" && !["MONITOR_INIT_UITKOMST", "MONITOR_SHA_UITKOMST",
+      "MONITOR_COLLECTOR_UITKOMST", "MONITOR_SITEMAP_UITKOMST"].every(k => env[k] === "success")) {
+      compleet = false;
+      oordeel = { rood: true, status: "monitor_onbekend", code: "hard_contract_voor_herstel", reeks: null };
     } else if (bijdrage) {
       oordeel = await beoordeelHistorie({ api, run: context.run, resultaat, lokaal: context.lokaal, nu });
       if (!oordeel.publiceerbaar) compleet = false;
@@ -157,40 +168,57 @@ export function rapport(r, resultaat, context, api, initialisatie) {
     `- Respons: **${r.uitkomst}**; complete observatie: ${r.compleet}; samples: ${samples.length}.`,
     `- Codes: ${samples.map(s => s.code).join(", ") || "geen"}; cache: ${samples.map(s => s.cache).join(", ") || "onbekend"}.`,
     `- Meetmoment: ${valideerResultaat(resultaat) ? new Date(resultaat.gemetenOp).toISOString() : "onbekend"}.`,
-    `- Historische bijdrage (uitsluitend schedule/attempt 1): ${r.bijdrage && r.compleet}.`,
-    `- Historie: ${r.oordeel.status}; besluit: ${r.oordeel.code}; reeks: ${r.oordeel.reeks ?? "onbekend"}; resetanker: ${r.oordeel.anker ?? "geen"}.`,
+    `- Diagnose per sample (pad/primair/terugval/dekking/duur ms): ${samples.map(s =>
+      [s.pad, s.primair, s.terugval, s.dekking, s.duurMs ?? "onbekend"].join("/")).join(", ") || "geen"}.`,
+    `- Kandidaat voor historische publicatie (uitsluitend schedule/attempt 1): ${r.bijdrage && r.compleet}.`,
+    r.oordeel.code === "resetanker"
+      ? "- Gezonde resetkandidaat. Definitief herstelbewijs vereist geslaagde canarie, finale guard en historische markers."
+      : `- Historie: ${r.oordeel.status}; besluit: ${r.oordeel.code}; reeks: ${r.oordeel.reeks ?? "onbekend"}; resetanker: ${r.oordeel.anker ?? "geen"}.`,
     `- Initialisatie: ${initialisatie?.code ?? "INIT_RECORD_ONBETROUWBAAR"}; pogingen/HTTP-responses/geldige metadata: ${initialisatie?.betrouwbaar ? [initialisatie.record.pogingen, initialisatie.record.ontvangen, initialisatie.record.geldig].join("/") : "onbekend"}.`,
     ...(initialisatie?.record?.code === "INIT_METADATA_HTTP_403"
       ? [`- HTTP 403-aanwijzingen: core-quotum ${initialisatie.record.quotum403}; Retry-After ${initialisatie.record.retryAfter403}.`] : []),
-    `- Gate: **${r.oordeel.rood ? "rood" : "groen"}**; metadata-GETs: ${initialisatie?.betrouwbaar ? api.aantal : "onbekend"}/12.`,
-    `- Publiek gedeeld core-quota: ${api?.quota?.at(-1)?.resterend ?? "onbekend"}/${api?.quota?.at(-1)?.limiet ?? "onbekend"} resterend bij laatste geldige metadataresponse.`,
+    `- Voorlopig monitoroordeel: **${r.oordeel.rood ? "rood" : "groen"}**; metadata-GETs: ${initialisatie?.betrouwbaar ? (api?.aantal ?? initialisatie.record.pogingen) : "onbekend"}/12.`,
+    `- Geauthenticeerd repository-corequotum: ${api?.quota?.at(-1)?.resterend ?? "onbekend"}/${api?.quota?.at(-1)?.limiet ?? "onbekend"} resterend bij laatste geldige metadataresponse.`,
     "- Eén NL-responslocatie; providerstatus onbekend. Geen bewijs van onafgebroken storing of continue beschikbaarheid.",
     "- Annotation/summary aangemaakt; aflevering van meldingen niet aangetoond.", ""].join("\n");
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, tekst);
   console.log(tekst);
-  if (resultaat?.waarschuwing) console.log("::warning::Upstream-degradatie of nevenbronstoring waargenomen; geen bewijs van een onafgebroken storing.");
-  if (r.oordeel.code === "resetanker") console.log("::notice::Waarschuwingsrespons gezond waargenomen; responsreeks gereset. Providerherstel en meldingsaflevering niet bewezen.");
+  if (samples.some(s => s.uitkomst === "upstream" || s.nevenWaarschuwing)) console.log("::warning::Upstream-degradatie of nevenbronstoring waargenomen; geen bewijs van een onafgebroken storing.");
   if (r.oordeel.rood) console.log("::error::Waarschuwingsresponscontrole rood: " + r.oordeel.code);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const token = process.env[TOKEN_ENV];
+  delete process.env[TOKEN_ENV];
   if (process.argv[2] === "start") {
-    const start = await initialiseer();
+    const start = await initialiseer({ token });
     console.log("Monitorinitialisatie: " + start.code + "; pogingen/HTTP-responses/geldige metadata: "
       + (start.record ? [start.record.pogingen, start.record.ontvangen, start.record.geldig].join("/") : "onbekend"));
     if (!start.ok) { console.error("::error::Monitorcontext niet betrouwbaar vastgesteld: " + start.code); process.exitCode = 1; }
   } else if (process.argv[2] === "afronden") {
     let context, resultaat, record;
     try { context = JSON.parse(fs.readFileSync(bestand("context"), "utf8")); } catch {}
-    try { resultaat = JSON.parse(fs.readFileSync(bestand("resultaat"), "utf8")); } catch {}
+    try {
+      const tekst = fs.readFileSync(bestand("resultaat"), "utf8");
+      const gelezen = JSON.parse(tekst);
+      if (tekst === JSON.stringify(gelezen)) resultaat = gelezen;
+    } catch {}
     record = leesInit(bestand("init"));
     const initialisatie = controleerStart(record, context);
     context = initialisatie.context;
     // Onbekende init reserveert conservatief één poging; zonder context nooit verdere GETs.
-    const api = publiekeApi({ deadline: context?.deadline || 0, verbruikt: initialisatie.record?.pogingen ?? 1 });
-    const r = await afronden({ context, resultaat, api });
+    let api, r;
+    try {
+      controleerMetadataToken(token);
+      api = publiekeApi({ token, deadline: context?.deadline || 0, verbruikt: initialisatie.record?.pogingen ?? 1 });
+      r = await afronden({ context, resultaat, api });
+    } catch (e) {
+      if (!(e instanceof ProtocolFout) || e.message !== "metadata_token_config") throw e;
+      r = { compleet: false, uitkomst: "unknown", bijdrage: false,
+        oordeel: { rood: true, status: "monitor_onbekend", code: e.message, reeks: null } };
+    }
     rapport(r, resultaat, context, api, initialisatie);
     if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT,
-      `compleet=${r.compleet}\nuitkomst=${r.compleet ? r.uitkomst : "unknown"}\nrood=${r.oordeel.rood}\n`);
+      `compleet=${r.compleet}\nuitkomst=${r.compleet ? r.uitkomst : "unknown"}\nrood=${r.oordeel.rood}\nresetanker=${r.oordeel.code === "resetanker" ? r.oordeel.anker : ""}\n`);
   } else { console.error("Gebruik: waarschuwing-monitor.mjs start|afronden"); process.exitCode = 1; }
 }

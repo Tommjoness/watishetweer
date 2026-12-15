@@ -18,7 +18,14 @@ try {
     { encoding: "utf8", timeout: 10000, env: { ...process.env, RUNNER_TEMP: "", NODE_OPTIONS: "" } });
   const basis = draai(); assert.equal(basis.status, 0, basis.stdout + basis.stderr);
   const mutaties = [
-    ["unknown als gezond", "waarschuwing-responscontrole.mjs", 'return { uitkomst: "unknown", code: "diagnostiek_onbekend", cache: "onbekend" };', 'return { uitkomst: "healthy", code: "ok", cache: "onbekend" };'],
+    ["herstelnummercontrole verwijderd", "waarschuwing-historie.mjs", "s.number > laatstNummer && ", "", "herstel_stap"],
+    ["hersteltijdcontrole verwijderd", "waarschuwing-historie.mjs", "begin >= laatstTijd && ", "", "herstel_staptijd"],
+    ["NWS als totale NL-uitval", "waarschuwing-responscontrole.mjs", 'd.nws !== undefined || !upstream(d.compat) || !upstream(d.atom) || ', ''],
+    ["onbegrensde duur", "waarschuwing-responscontrole.mjs", 'n <= 60000', 'n <= 60001'],
+    ["gezond na harde collector/sitemap", "waarschuwing-monitor.mjs", '.every(k => env[k] === "success")', '.every(() => true)'],
+    ["historisch H zonder succesvolle job", "waarschuwing-historie.mjs", 'eis(j.conclusion === "success", "herstel_job");', ''],
+    ["historisch H zonder geslaagde finale guard", "waarschuwing-historie.mjs", ', "Controle geen live Open-Meteo"];', '];'],
+    ["unknown als gezond", "waarschuwing-responscontrole.mjs", 'return foutSample("unknown", "diagnostiek_onbekend");', 'return foutSample("healthy", "ok");'],
     ["interne nevenbron niet rood", "waarschuwing-responscontrole.mjs", 'if (d.klasse === "verwerkingsfout")', 'if (d.klasse === "nooit")'],
     ["eerste 503 verborgen retry", "production-smoke.js", 'const maxPogingen=opt.retry===false?1:2;', 'const maxPogingen=2;'],
     ["latest attempt", "waarschuwing-historie.mjs", '/attempts/1/jobs?per_page=100&page=1`);', '/jobs?per_page=100&page=1`);'],
@@ -29,16 +36,22 @@ try {
     ["afgekapt D,H gezond verklaard", "waarschuwing-responscontrole.mjs", '&& (r.uitkomst !== "healthy" || [1, 3].includes(r.samples.length))', ''],
     ["edge-HIT gezond verklaard", "production-smoke.js", 'assert.equal(waarschuwingen.response.headers.get("x-wiw-edge-cache"),"BYPASS","waarschuwingen-sensor moet met no-cache de edge-routecache omzeilen");', '// cachecontract verwijderd']
   ];
-  for (const [naam, b, zoek, vervang] of mutaties) {
+  for (const [naam, b, zoek, vervang, f1Reden] of mutaties) {
     const p = path.join(map, "scripts", b), origineel = fs.readFileSync(p, "utf8");
     assert(origineel.includes(zoek), "mutatie-anker ontbreekt: " + naam);
     fs.writeFileSync(p, origineel.replace(zoek, vervang));
     const r = draai(); fs.writeFileSync(p, origineel);
     assert.notEqual(r.status, 0, "mutatie overleeft: " + naam);
     assert(/AssertionError/.test(r.stdout + r.stderr), "geen betekenisvolle assertie: " + naam + "\n" + r.stdout + r.stderr);
-    console.log("MUTATIE GEVANGEN: " + naam);
+    if (f1Reden) {
+      assert.ifError(r.error);
+      assert.equal(r.status, 1);
+      assert(r.stderr.includes("AssertionError [ERR_ASSERTION]: F1 historische herstelvolgorde: " + f1Reden),
+        "F1-mutatie moet falen op de overeenkomstige fixture: " + naam + "\n" + r.stderr);
+    }
+    console.log("MUTATIE GEVANGEN: " + naam + (f1Reden ? " (" + f1Reden + ")" : ""));
   }
-  console.log("AP-2c: 10 negatieve tegenproeven gevangen; 0 live aanvragen.");
+  console.log("AP-2c: 17 negatieve tegenproeven gevangen; 0 live aanvragen.");
   const p32Draai=()=>spawnSync(process.execPath,[path.join(map,"scripts","p32-a-diagnostiek.test.mjs")],
     {encoding:"utf8",timeout:10000,env:{...process.env,RUNNER_TEMP:"",NODE_OPTIONS:""}});
   const p32Basis=p32Draai();assert.equal(p32Basis.status,0,p32Basis.stdout+p32Basis.stderr);
@@ -65,7 +78,7 @@ try {
   // P32-C (-052): het neutrale scopeantwoord. Iedere essentiële voorwaarde moet door de fixtures worden bewaakt.
   const neutraalMutaties=[
     ["neutraal zonder plaatsSpecifiek-eis","waarschuwing-responscontrole.mjs"," && body.plaatsSpecifiek === false",""],
-    ["neutraal ook bij pad geen","waarschuwing-responscontrole.mjs",'(pad === "geen" ? body.dekking','(pad === "geen" && !neutraalScope ? body.dekking'],
+    ["neutraal ook bij pad geen","waarschuwing-responscontrole.mjs",'(pad === "geen" ? d.nws','(pad === "geen" && !neutraalScope ? d.nws'],
     ["neutraal met willekeurige reden","waarschuwing-responscontrole.mjs",'body.reden === "geen plaats-specifieke dekking"','typeof body.reden === "string"']
   ];
   for(const [naam,b,zoek,vervang] of neutraalMutaties){

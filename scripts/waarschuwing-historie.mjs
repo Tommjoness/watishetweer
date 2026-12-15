@@ -25,7 +25,11 @@ function duid403(headers) {
   };
 }
 
-export function publiekeApi({ fetcher = fetch, nu = Date.now, deadline = Infinity, verbruikt = 0, bijPoging = () => {} } = {}) {
+export function controleerMetadataToken(token) {
+  eis(typeof token === "string" && /^[A-Za-z0-9._~+/-]+=*$/.test(token) && !/[^!-~]/.test(token), "metadata_token_config");
+}
+
+export function publiekeApi({ token, fetcher = fetch, nu = Date.now, deadline = Infinity, verbruikt = 0, bijPoging = () => {} } = {}) {
   let aantal = verbruikt;
   let ontvangen = 0, geldig = 0;
   const quota = [];
@@ -33,16 +37,19 @@ export function publiekeApi({ fetcher = fetch, nu = Date.now, deadline = Infinit
   return { get aantal() { return aantal; }, get ontvangen() { return ontvangen; }, get geldig() { return geldig; },
     get aanwijzingen403() { return aanwijzingen403; }, quota, async get(pad) {
     eis(/^\/(actions\/runs\/\d+|actions\/runs\/\d+\/attempts\/1\/jobs\?per_page=100&page=1|actions\/workflows\/334589964\/runs\?per_page=100&page=[12]|git\/trees\/[a-f0-9]{40}\?recursive=1|compare\/[a-f0-9]{40}\.\.\.[a-f0-9]{40}|git\/ref\/heads\/main)$/.test(pad), "api_pad");
+    const url = new URL(`https://api.github.com/repos/${REPO}${pad}`);
+    eis(url.origin === "https://api.github.com" && url.pathname.startsWith(`/repos/${REPO}/`), "api_pad");
+    controleerMetadataToken(token);
     eis(aantal < METADATA_MAX && nu() + REQUEST_MS < deadline, "metadata_budget");
     aantal++;
     // Schrijf de gereserveerde poging vóór fetch. Bij schrijffalen is aantoonbaar
     // niets verstuurd; de finally-registratie kan dan de werkelijke nul bewaren.
     try { bijPoging(); } catch (e) { aantal--; throw e; }
-    // Geen token, credentials, redirect of retry. Het vaste pad komt nooit uit de response.
+    // Alleen de vaste GitHub-origin ontvangt de header. Geen redirect of retry.
     let r;
-    try { r = await fetcher(`https://api.github.com/repos/${REPO}${pad}`, {
+    try { r = await fetcher(url.href, {
       redirect: "error", credentials: "omit", signal: AbortSignal.timeout(REQUEST_MS),
-      headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" }
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" }
     }); } catch { throw new ProtocolFout("metadata_transport"); }
     ontvangen++;
     if (r.status === 403) aanwijzingen403 = duid403(r.headers);
@@ -124,7 +131,25 @@ function record(run, jobs, volgende, current, blobs) {
     && tijd(collector[0].completed_at) >= tijd(collector[0].started_at)
     && tijd(collector[0].completed_at) <= eind
     && tijd(collector[0].completed_at) <= tijd(compleet.started_at), "collector_provenance");
-  return { uitkomst: actief[0].name.slice(MARKER.length), runId: run.id, runNumber: run.run_number, vak: vak(run) };
+  const uitkomst = actief[0].name.slice(MARKER.length);
+  if (uitkomst === "healthy") {
+    eis(j.conclusion === "success", "herstel_job");
+    const namen = ["Controleer de verwachte productie-SHA", "Initialiseer begrensde waarschuwingsmonitor",
+      collector[0].name, "Controleer exact live sitemapcontract", "Classificeer respons en controleer geplande historie",
+      "Canarie geen live Open-Meteo", "Controle geen live Open-Meteo"];
+    let laatstNummer = 0, laatstTijd = start;
+    for (const naam of namen) {
+      const bewijs = stappen.filter(s => s.name === naam);
+      const s = bewijs[0];
+      eis(bewijs.length === 1 && s.status === "completed" && s.conclusion === "success"
+        && s.number > laatstNummer && s.number < compleet.number, "herstel_stap");
+      const begin = tijd(s.started_at), klaar = tijd(s.completed_at);
+      eis(begin >= laatstTijd && klaar >= begin && klaar <= tijd(compleet.started_at), "herstel_staptijd");
+      laatstNummer = s.number;
+      laatstTijd = klaar;
+    }
+  }
+  return { uitkomst, runId: run.id, runNumber: run.run_number, vak: vak(run) };
 }
 
 export async function beoordeelHistorie({ api, run, resultaat, lokaal, nu = Date.now }) {

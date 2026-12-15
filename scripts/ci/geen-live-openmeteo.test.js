@@ -651,6 +651,47 @@ const runRegels=stap=>runVan(stap).split("\n").map(x=>x.trimEnd()).filter(Boolea
 const idVan=stap=>(/\n        id: (\S+)/.exec("\n"+stap.replace(/^      - id:/,"        id:"))||[])[1];
 const regelsMet=(stap,patroon)=>stap.split("\n").filter(r=>patroon.test(r));
 
+/* P35: de finale bewaker blijft de laatste uitvoerende Node-stap. Alleen deze
+   exacte netwerkloze marker- en publicatiestappen mogen erna komen. */
+const P35_PUBLICATIE = [
+  "      - name: AP2c v2 observation-complete",
+  "        id: monitor_observatie",
+  "        if: ${{ always() && steps.bewaakt_monitor_afronding.outcome == 'success' && steps.bewaakt_monitor_afronding.outputs.compleet == 'true' && (steps.bewaakt_monitor_afronding.outputs.uitkomst != 'healthy' || (steps.bewaakt_canarie.outcome == 'success' && steps.finale_bewaker.outcome == 'success')) }}",
+  "        run: ':'",
+  "      - name: AP2c v2 healthy",
+  "        id: monitor_gezond",
+  "        if: ${{ always() && steps.monitor_observatie.outcome == 'success' && steps.bewaakt_monitor_afronding.outputs.uitkomst == 'healthy' }}",
+  "        run: ':'",
+  "      - name: AP2c v2 upstream",
+  "        if: ${{ always() && steps.bewaakt_monitor_afronding.outputs.uitkomst == 'upstream' }}",
+  "        run: ':'",
+  "      - name: AP2c v2 hard",
+  "        if: ${{ always() && steps.bewaakt_monitor_afronding.outputs.uitkomst == 'hard' }}",
+  "        run: ':'",
+  "      - name: AP2c v2 unknown",
+  "        if: ${{ always() && steps.bewaakt_monitor_afronding.outputs.uitkomst == 'unknown' }}",
+  "        run: ':'",
+  "      - name: Gate periodieke waarschuwingsrespons",
+  "        if: always()",
+  "        env:",
+  "          MONITOR_ROOD: ${{ steps.bewaakt_monitor_afronding.outputs.rood }}",
+  "          MONITOR_AFRONDER: ${{ steps.bewaakt_monitor_afronding.outcome }}",
+  "          MONITOR_CANARIE: ${{ steps.bewaakt_canarie.outcome }}",
+  "          MONITOR_GUARD: ${{ steps.finale_bewaker.outcome }}",
+  "          MONITOR_OBSERVATIE: ${{ steps.monitor_observatie.outcome }}",
+  "          MONITOR_GEZOND: ${{ steps.monitor_gezond.outcome }}",
+  "          MONITOR_RESET: ${{ steps.bewaakt_monitor_afronding.outputs.resetanker }}",
+  "        run: |",
+  "          set -eu",
+  "          [ \"$MONITOR_AFRONDER\" = \"success\" ] && [ \"$MONITOR_CANARIE\" = \"success\" ] && [ \"$MONITOR_GUARD\" = \"success\" ] &&",
+  "            [ \"$MONITOR_ROOD\" = \"false\" ] && [ \"$MONITOR_OBSERVATIE\" = \"success\" ] || exit 1",
+  "          if [ -n \"$MONITOR_RESET\" ]; then",
+  "            [ \"$MONITOR_GEZOND\" = \"success\" ] && [ \"$MONITOR_RESET\" = \"$GITHUB_RUN_ID\" ] || exit 1",
+  "            printf '\\n- Gecontroleerd herstelbewijs: resetanker %s, reeks 0.\\n' \"$GITHUB_RUN_ID\" >> \"$GITHUB_STEP_SUMMARY\"",
+  "            echo \"::notice::Waarschuwingsrespons gezond waargenomen; responsreeks gereset.\"",
+  "          fi",
+].join("\n");
+
 function controleerWorkflows(bestanden){
   const f=[];let jobs=0,bewaakteStappen=0,e2e=0;
   for(const [naam,tekst] of Object.entries(bestanden)){
@@ -668,7 +709,14 @@ function controleerWorkflows(bestanden){
       if(naam==="cloudflare-preview-deploy.yml"&&jobNaam==="preview")continue; /* vertrouwde deploy van een gevalideerde bundel; geen PR-code, geen browser */
       const L=naam+"/"+jobNaam;
       const delen2=stapDelen(job);if(!delen2){f.push(L+": job zonder steps");continue;}
-      const {kop,stappen}=delen2;
+      const {kop}=delen2;
+      let {stappen}=delen2;
+      if(naam==="production-smoke.yml"&&jobNaam==="production-contract"){
+        const einde=stappen.findIndex(s=>idVan(s)==="finale_bewaker");
+        if(einde<0||stappen.slice(einde+1).map(s=>s.trimEnd()).join("\n")!==P35_PUBLICATIE){
+          f.push(L+": onverwachte stappen na finale bewaker");
+        }else stappen=stappen.slice(0,einde+1);
+      }
       jobs++;
       const container=/\n    container:\n/.test(kop);
       const ids=stappen.map(idVan).filter(Boolean);
@@ -751,7 +799,10 @@ function controleerWorkflows(bestanden){
   const ps="production-smoke.yml",pd="cloudflare-preview-deploy.yml";
   mutatie("bewaker uit één stap",pd,"NODE_OPTIONS: --require=./.vertrouwd/scripts/ci/geen-live-openmeteo.cjs --require=./scripts/cloudflare-access-preload.cjs","NODE_OPTIONS: --require=./scripts/cloudflare-access-preload.cjs",/zet de bewaker niet vooraan/);
   mutatie("eigen NODE_OPTIONS zonder bewaker in een gewone job",ps,"      - name: Canarie geen live Open-Meteo\n","      - name: Extra\n        id: bewaakt_extra\n        env:\n          NODE_OPTIONS: --require=./scripts/iets.cjs\n        run: node scripts/iets.js\n      - name: Canarie geen live Open-Meteo\n",/zet de bewaker niet vooraan/);
-  mutatie("controle zonder always()",ps,"      - name: Controle geen live Open-Meteo\n        if: always()\n","      - name: Controle geen live Open-Meteo\n",/controle is niet de laatste stap/);
+  mutatie("controle zonder always()",ps,"        id: finale_bewaker\n        if: always()\n","        id: finale_bewaker\n",/controle is niet de laatste stap/);
+  mutatie("Node na de finale monitorbewaker",ps,"        run: ':'","        run: node scripts/iets.js",/onverwachte stappen na finale bewaker/);
+  mutatie("gezonde marker zonder guardbewijs",ps,"steps.finale_bewaker.outcome == 'success'","true",/onverwachte stappen na finale bewaker/);
+  mutatie("releasegate zonder finale guard",ps,'[ "$MONITOR_GUARD" = "success" ]',"true",/onverwachte stappen na finale bewaker/);
   mutatie("NODE_OPTIONS via GITHUB_ENV","ci-interpretatie-v2.yml",'echo "GEEN_LIVE_OPENMETEO_NONCE=$nonce"; } >> "$GITHUB_ENV"','echo "GEEN_LIVE_OPENMETEO_NONCE=$nonce"; echo "NODE_OPTIONS=" ; } >> "$GITHUB_ENV"',/GITHUB_ENV|bewaker_start/);
   mutatie("preview met PR-bewaker",pd,"      NODE_OPTIONS: --require=./.vertrouwd/scripts/ci/geen-live-openmeteo.cjs\n","      NODE_OPTIONS: --require=./scripts/ci/geen-live-openmeteo.cjs\n",/bewaker niet \(correct\) in de env/);
   mutatie("preview zonder vertrouwde checkout",pd,"          path: .vertrouwd\n","          path: elders\n",/vertrouwde checkout/);
