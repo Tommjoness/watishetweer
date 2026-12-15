@@ -17,8 +17,8 @@
     "clean-css": "5.3.3",
     "playwright": "1.62.1",
     "playwright-core": "1.62.1",
-    "terser": "5.50.0",
-    "wrangler": "4.166.0"
+    "terser": "5.51.4",
+    "wrangler": "4.171.0"
   },
   "license": "MIT",
   "overrides": {
