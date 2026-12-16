@@ -202,7 +202,7 @@ function pagina(cfg,buildDag){
      links en de vakantiedata met bronnen rechts; smaller blijft alles onder elkaar in dezelfde volgorde. */
   const vakantie=cfg.soort==="vakantie";
   const meldingHtml=`<p id="seizoen-melding"${runtime.meldingTekst(t,cfg)?"":" hidden"}>${esc(runtime.meldingTekst(t,cfg))}</p>`;
-  /* Witte kerst (G2-B): eerst het antwoord (kort label plus de melding), dan de tijdlijn. */
+  /* Witte kerst: eerst het antwoord, de aftelling en inleiding, dan de verwachting en de tijdlijn. */
   const labelHtml=witteKerst?`<div class="wk-status"><span class="wk-label" id="seizoen-label"${runtime.labelTekst(t,cfg)?"":" hidden"}>${esc(runtime.labelTekst(t,cfg))}</span>${meldingHtml}</div>\n<div id="seizoen-uitkomst"></div>\n`:"";
   /* E1: de inleiding volgt de fase; de runtime krijgt beide teksten mee. */
   const introNu=witteKerst?runtime.introTekst(t,cfg):cfg.intro;
@@ -242,9 +242,10 @@ ${witteKerst?"":`<p>${esc(cfg.intro)}</p>\n`}<section class="seizoen-status${wit
 ${cfg.soort==="vakantie"?`<p class="klein" id="seizoen-regio">Landelijk overzicht van alle schoolvakantieregio's.</p>`:""}
 ${labelHtml}<p class="seizoen-aftellen" id="seizoen-aftellen" hidden></p>
 ${witteKerst?"":meldingHtml}
+${witteKerst?`<p class="wk-lead" id="seizoen-intro" data-nl="${esc(introNu)}">${esc(introNu)}</p>\n`:""}
 <div id="seizoen-verwachting"></div>
 </section>
-${tijdlijn}${witteKerst?`<p class="wk-lead" id="seizoen-intro" data-nl="${esc(introNu)}">${esc(introNu)}</p>\n<section class="wk-guide">`:""}
+${tijdlijn}${witteKerst?'<section class="wk-guide">':""}
 ${vakantie?'<div class="seizoen-uitleg">\n<div class="seizoen-uitleg-tekst">\n':""}<h2>${esc(cfg.uitleg.kop)}</h2>
 ${witteKerst?'<div class="wk-vragen">':""}
 ${uitleg}

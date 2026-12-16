@@ -155,7 +155,14 @@ assert.equal((html.match(/id="seizoen-melding"/g)||[]).length,1,"exact één ber
 assert(html.includes('<section class="seizoen-status wk-antwoord" aria-labelledby="seizoen-kop" aria-live="polite">'),"dynamische status blijft een live regio voor schermlezers");
 const antwoord=html.slice(html.indexOf('class="seizoen-status wk-antwoord"'),html.indexOf("</section>",html.indexOf('class="seizoen-status wk-antwoord"')));
 assert(antwoord.includes('<span class="wk-label" id="seizoen-label">Nog te vroeg</span><p id="seizoen-melding">'),"kort label en melding staan samen in de live regio");
-assert(html.indexOf('class="seizoen-status wk-antwoord"')<html.indexOf('class="wk-tijdlijn"')&&html.indexOf('class="wk-tijdlijn"')<html.indexOf('class="wk-lead"'),"volgorde: antwoord, tijdlijn, inleiding");
+/* Eén DOM-volgorde in elke fase, onafhankelijk van taal of thema. */
+for(const datum of ["2026-12-18","2026-12-19","2026-12-20","2026-12-27"]){
+  const bron=pagina(kerst,datum);
+  const ankers=['id="seizoen-kop"','id="seizoen-melding"','id="seizoen-uitkomst"','id="seizoen-aftellen"','id="seizoen-intro"','id="seizoen-verwachting"','class="wk-tijdlijn"','class="wk-guide"','class="wk-related"','class="wk-weather"'];
+  const posities=ankers.map(a=>bron.indexOf(a));
+  assert(posities.every((p,i)=>p>=0&&(!i||p>posities[i-1])),datum+": volgorde kop, antwoord, aftelling, inleiding, verwachting, tijdlijn, uitleg en links");
+  assert.equal((bron.match(/id="seizoen-intro"/g)||[]).length,1,datum+": precies één faseafhankelijke inleiding");
+}
 assert(html.indexOf('<h1 id="seizoen-kop">')<html.indexOf('class="seizoen-status wk-antwoord"')&&!html.slice(html.indexOf('<h1 id="seizoen-kop">'),html.indexOf('class="seizoen-status wk-antwoord"')).includes("<p"),"het antwoord staat direct onder de paginakop");
 assert.deepEqual(kerst.uitleg.witteKersten,[1906,1938,1940,1950,1964,1981,2009,2010],"tijdlijn volgt de KNMI-lijst");
 for(const j of kerst.uitleg.witteKersten)assert(kerst.uitleg.vragen[1].antwoord.includes(String(j)),"tijdlijnjaar "+j+" staat ook in de KNMI-uitleg");

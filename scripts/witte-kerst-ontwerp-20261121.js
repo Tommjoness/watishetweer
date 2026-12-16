@@ -38,7 +38,7 @@ html[data-thema="donker"] .wk-page{--wk-sky-a:#273a40;--wk-sky-b:#2d3b40;--wk-sk
 .wk-st.r2{top:59px;height:28px}.wk-jl.r2{top:89px}
 .wk-st.r3{top:22px;height:28px}.wk-jl.r3{top:8px}
 .wk-page .wk-tijdlijn-voet{margin:2px 0 0;font-size:14px;line-height:1.45;color:var(--ink-70)}
-.wk-page .wk-lead{font-size:16px;line-height:1.6;color:var(--ink-70);max-width:62ch;margin:0 0 6px}
+.wk-page .wk-lead{font-size:16px;line-height:1.6;color:var(--ink-70);max-width:62ch;margin:20px 0 6px}
 html[data-thema="donker"] .wk-page .wk-lead{color:var(--ink)}
 .wk-page .wk-guide{margin-top:30px;padding-top:26px;border-top:1px solid var(--rule)}
 .wk-page .wk-guide>h2,.wk-page .wk-related>h2{font:400 30px/1.15 var(--serif);max-width:none;margin:0 0 16px}
