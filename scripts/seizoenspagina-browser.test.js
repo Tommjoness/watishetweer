@@ -166,7 +166,7 @@ async function controleer(browserType,label,base){
 
 /* Engels: alles vertaald, links en plaatsnamen blijven staan. */
 const ENGELS=[
-  {naam:"ver",nu:"2026-10-05T10:00:00Z",kop:"White Christmas 2026",zinnen:["81 days to go until Christmas Day","Forecast from Saturday 19 December · Boxing Day follows on Sunday 20 December"]},
+  {naam:"ver",nu:"2026-10-05T10:00:00Z",kop:"White Christmas 2026",zinnen:["81 days to go until Christmas Day","Forecast from Saturday 19 December · Boxing Day forecast follows on Sunday 20 December"]},
   {naam:"venster",nu:"2026-12-20T09:00:00Z",data:metSneeuw("2026-12-20"),kop:"White Christmas 2026",zinnen:["5 days to go until Christmas Day","According to the current forecast, there will be snow on the ground in De Bilt on both Christmas Day and Boxing Day. If that holds, it will officially be a white Christmas.","Snow cover, 4 cm","No snow, 1.6 mm of rain","official measuring site","Below is the forecast snow cover from Groningen to Maastricht, for each Christmas day once it falls within the 7-day forecast."]},
   {naam:"half",nu:"2026-12-19T09:00:00Z",data:metSneeuw("2026-12-19"),kop:"White Christmas 2026",zinnen:["Boxing Day: the forecast will appear on Sunday 20 December."]}
 ];
@@ -323,6 +323,81 @@ async function controleerOntwerp(browserType,label,base){
   }finally{await browser.close();}
 }
 
+/* F01/F02: ook na werkelijke taalwissel blijven taalneutrale temperatuurbalken
+   intact. Dezelfde helper rendert kerst- én vakantietabellen. */
+async function taalpariteit(browserType,label,base,baseline=false){
+  const herfst=SEIZOENSPAGINAS.find(p=>p.slug==='herfstvakantie');
+  const browser=await browserType.launch({headless:true});
+  const issues=[];
+  try{
+    const widths=baseline?[390]:[390,1366],themes=baseline?['light']:['light','dark'];
+    for(const breedte of widths)for(const schema of themes){
+      const context=await browser.newContext({viewport:{width:breedte,height:844},colorScheme:schema,serviceWorkers:'block'});
+      try{
+        const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+        let data=[],requests=0;
+        await page.route('https://api.open-meteo.com/**',r=>{requests++;return r.fulfill({status:200,json:data,headers:{'access-control-allow-origin':'*'}});});
+        await page.route(/posthog|googletagmanager|google-analytics|cloudflareinsights/,r=>r.abort());
+        const wissel=async taal=>{await Promise.all([page.waitForNavigation({waitUntil:'load'}),page.locator(`[data-taal-keuze="${taal}"]`).click()]);await page.waitForFunction(t=>document.documentElement.lang===(t==='en'?'en-GB':'nl'),taal,{timeout:10000});};
+        for(const [date,yr,first,second] of [['2026-12-18',2026,'Saturday','Sunday'],['2026-12-27',2027,'Sunday','Monday']]){
+          await page.clock.setFixedTime(new Date(date+'T09:00:00Z'));requests=0;
+          await page.goto(base+PAD,{waitUntil:'networkidle'});
+          if(await page.locator('html').getAttribute('lang')!=='en-GB')await wissel('en');
+          await page.waitForFunction(y=>document.querySelector('h1')?.textContent.trim()==='White Christmas '+y,yr,{timeout:10000});
+          const actual=(await page.locator('#seizoen-melding').innerText()).replace(/\s+/g,' ').trim();
+          const expected=`Forecast from ${first} 19 December · Boxing Day forecast follows on ${second} 20 December`;
+          if(actual!==expected)issues.push({kind:'F01',date,actual,expected});
+          assert.equal(requests,0,'geen forecast buiten venster');
+          console.log('F01_CHECK',label,breedte,schema,yr,actual===expected);
+          if(SCHERMEN&&!baseline)await page.screenshot({path:path.join(SCHERMEN,`R4-${label}-${breedte}-${schema}-F01-${yr}.png`),fullPage:true});
+        }
+        await wissel('nl');
+        // Twee pagina’s, bekende temperaturen en één ontbrekende min/max per dag.
+        for(const slug of ['witte-kerst','herfstvakantie']){
+          const date=slug==='witte-kerst'?'2026-12-20':'2026-10-12';
+          const cfg=slug==='witte-kerst'?kerst:herfst;
+          data=slug==='witte-kerst'?metSneeuw(date):cfg.plaatsen.map(()=>{
+            const days=Array.from({length:7},(_,i)=>new Date(Date.parse(date+'T00:00:00Z')+i*864e5).toISOString().slice(0,10));
+            return {daily:{time:days,temperature_2m_min:days.map(()=>-3.4),temperature_2m_max:days.map(()=>15.4),precipitation_sum:days.map(()=>12.4),snowfall_sum:days.map(()=>0),precipitation_probability_max:days.map(()=>100),sunshine_duration:days.map(()=>6.2*3600)}};
+          });
+          data[1].daily.temperature_2m_min.fill(null);data[1].daily.temperature_2m_max.fill(null);
+          await page.clock.setFixedTime(new Date(date+'T09:00:00Z'));
+          await page.goto(base+'/'+slug+'/',{waitUntil:'networkidle'});
+          const meet=async taal=>{
+            await page.waitForFunction(()=>!document.querySelector('#seizoen-verwachting[aria-busy]')&&document.querySelector('#seizoen-verwachting .seizoen-dag > table > tbody > tr'),null,{timeout:30000});
+            await page.waitForFunction(t=>document.documentElement.lang===(t==='en'?'en-GB':'nl'),taal,{timeout:10000});
+            await page.waitForTimeout(500);
+            const rows=await page.evaluate(()=>[...document.querySelectorAll('#seizoen-verwachting .seizoen-dag > table > tbody > tr')].map(tr=>{
+              const temp=tr.querySelector('td.temp'),bars=[...tr.querySelectorAll('.tbalk')];
+              const visible=bars.filter(b=>{const r=b.getBoundingClientRect(),i=b.querySelector('i');if(!i)return false;const ri=i.getBoundingClientRect();return r.width>0&&r.height>0&&ri.width>0&&ri.height>0&&getComputedStyle(i).backgroundImage.startsWith('linear-gradient');});
+              return {value:temp?.innerText.trim(),count:bars.length,visible:visible.length,hidden:bars.every(b=>b.getAttribute('aria-hidden')==='true'),locations:visible.map(b=>b.parentElement.className)};
+            }));
+            assert(rows.length>=cfg.plaatsen.length,`${slug}: rijen`);
+assert(rows.every(r=>typeof r.value==="string"),`${slug}: alle voorspellingrijen hebben temperatuurcel`);
+            const missing=rows.filter(r=>r.value==='– / –');assert(missing.length>0,`${slug}: ontbrekende fixture`);
+            assert(missing.every(r=>r.count===0&&r.visible===0),`${slug}: geen balk zonder temperaturen`);
+            const filled=rows.filter(r=>r.value!=='– / –');assert(filled.length>0,`${slug}: bekende waarden`);
+            const bad=filled.filter(r=>r.count!==2||r.visible!==1||!r.hidden||!r.locations.includes(breedte===390?'temp':'tbalkcel'));
+            if(bad.length)issues.push({kind:'F02',slug,taal,breedte,schema,rows:filled.length,bad:bad.length,example:bad[0]});
+            assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`${slug}: geen documentoverloop`);
+            console.log('F02_CHECK',label,slug,taal,breedte,schema,filled.length,bad.length);
+            if(SCHERMEN&&!baseline)await page.screenshot({path:path.join(SCHERMEN,`R4-${label}-${breedte}-${schema}-${slug}-${taal}.png`),fullPage:true});
+            return rows.map(r=>r.value);
+          };
+          const nl=await meet('nl');await wissel('en');const en=await meet('en');assert.deepEqual(en,nl,`${slug}: numerieke pariteit NL/EN`);await wissel('nl');const terug=await meet('nl');assert.deepEqual(terug,nl,`${slug}: numerieke pariteit na terugwissel`);
+        }
+        assert.deepEqual(errors,[],`${label}: geen browserfouten`);
+      }finally{await context.close();}
+    }
+  }finally{await browser.close();}
+  if(baseline){
+    console.log('BASELINE_ISSUES',JSON.stringify(issues));
+    assert.equal(issues.filter(x=>x.kind==='F01').length,2,'F01 reproduceert in beide jaarsituaties');
+    assert.deepEqual(issues.filter(x=>x.kind==='F02').map(x=>[x.slug,x.taal]),[['witte-kerst','en'],['herfstvakantie','en']],'F02 reproduceert uitsluitend EN mobiel in beide pagina’s');
+    console.log('R4_BASELINE_REPRODUCED');
+  }else assert.deepEqual(issues,[],`${label}: F01/F02 taalpariteit`);
+}
+
 (async()=>{
   await new Promise(r=>server.listen(0,"127.0.0.1",r));
   const base=`http://127.0.0.1:${server.address().port}`;
@@ -333,6 +408,8 @@ async function controleerOntwerp(browserType,label,base){
     await controleerOntwerp(webkit,"WebKit",base);
     await engels(chromium,"Chromium",base);
     await engels(webkit,"WebKit",base);
+    await taalpariteit(chromium,"Chromium",base);
+    await taalpariteit(webkit,"WebKit",base);
   }finally{server.close();}
   console.log("Witte kerst: ver voor kerst, volledig en half venster, storing en jaarwissel in Chromium en WebKit, mobiel en desktop, licht en donker; Engels volledig vertaald.");
 })().catch(e=>{console.error(e);process.exit(1);});

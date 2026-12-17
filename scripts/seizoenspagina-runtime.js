@@ -385,7 +385,7 @@ function minMaxKop(kolommen){
   return el("thead",{},el("tr",{},[...kolommen.map(k=>el("th",{scope:"col"},k)),el("td",{class:"tbalkkop","aria-hidden":"true"}),el("th",{scope:"col"},"Min / max")]));
 }
 function minMaxCellen(w,bereik){
-  const balk=tempBalk(w,bereik),cijfers=el("td",{class:"temp"},w?`${graden(w.tmin)} / ${graden(w.tmax)}`:"–");
+  const balk=tempBalk(w,bereik),cijfers=el("td",{class:"temp",translate:"no"},w?`${graden(w.tmin)} / ${graden(w.tmax)}`:"–");
   if(balk)cijfers.append(balk.cloneNode(true));
   return [el("td",{class:"tbalkcel","aria-hidden":"true"},balk||[]),cijfers];
 }

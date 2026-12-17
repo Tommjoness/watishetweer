@@ -202,7 +202,7 @@ assert(!html.includes('Het weer, helder verteld')&&!html.includes('Zelfstandige 
 assert(!html.includes('class="note-dot"')&&!html.includes('class="wk-dot"'),"geen als nul leesbaar statuspictogram");
 
 assert(html.includes("Verwachting vanaf zaterdag 19 december\u00a0· tweede kerstdag volgt op zondag 20 december</p>"),"kort antwoord met beide datums");
-assert.equal(vertalerKerst0().vertaal("Verwachting vanaf zaterdag 19 december\u00a0· tweede kerstdag volgt op zondag 20 december"),"Forecast from Saturday 19 December\u00a0· Boxing Day follows on Sunday 20 December","kort antwoord ook in het Engels");
+assert.equal(vertalerKerst0().vertaal("Verwachting vanaf zaterdag 19 december\u00a0· tweede kerstdag volgt op zondag 20 december"),"Forecast from Saturday 19 December\u00a0· Boxing Day forecast follows on Sunday 20 December","kort antwoord ook in het Engels");
 assert(html.includes("Krijgen we een witte kerst in 2026? Vanaf 19 december het verwachte sneeuwdek van Groningen tot Maastricht"),"description beantwoordt de zoekvraag en noemt de startdatum");
 assert(html.includes("gesloten sneeuwdek")&&html.includes("https://www.knmi.nl/"),"definitie met KNMI-bron");
 assert(html.includes("Krijgen we een witte kerst? Zolang de kerstdagen buiten de 7-daagse verwachting vallen"),"intro geeft een direct antwoord op de zoekvraag");
