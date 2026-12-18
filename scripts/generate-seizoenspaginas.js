@@ -243,7 +243,7 @@ ${witteKerst?"":`<p>${esc(cfg.intro)}</p>\n`}<section class="seizoen-status${wit
 ${cfg.soort==="vakantie"?`<p class="klein" id="seizoen-regio">Landelijk overzicht van alle schoolvakantieregio's.</p>`:""}
 ${labelHtml}<p class="seizoen-aftellen" id="seizoen-aftellen" hidden></p>
 ${witteKerst?"":meldingHtml}
-${witteKerst?`<p class="wk-lead" id="seizoen-intro" data-nl="${esc(introNu)}">${esc(introNu)}</p>\n`:""}
+${witteKerst?`<p class="wk-lead" id="seizoen-intro" data-nl="${esc(introNu)}"${introNu?"":" hidden"}>${esc(introNu)}</p>\n`:""}
 <div id="seizoen-verwachting"></div>
 </section>
 ${tijdlijn}${witteKerst?'<section class="wk-guide">':""}
@@ -256,7 +256,7 @@ ${vakantie?'</div>\n<div class="seizoen-uitleg-data">'+periodenHtml(cfg,t.jaar)+
 ${witteKerst?"</section>":""}
 ${witteKerst?"</main>\n"+WK.FOOTER:""}
 ${witteKerst?"</div>":"</main>"}
-<script type="application/json" id="seizoen-config">${jsonInHtml(cfg.teksten&&cfg.teksten.introVenster?{...runtimeCfg,intro}:runtimeCfg)}</script>
+<script type="application/json" id="seizoen-config">${jsonInHtml(cfg.teksten&&typeof cfg.teksten.introVenster==="string"?{...runtimeCfg,intro}:runtimeCfg)}</script>
 ${cfg.soort==="vakantie"?`<script defer src="/${REGIO_ASSET}"></script>`:""}
 <script>
 ${RUNTIME_BRON}

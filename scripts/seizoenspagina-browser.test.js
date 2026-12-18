@@ -74,10 +74,11 @@ const SCENARIOS=[
 ];
 
 /* Controleer zowel de DOM- als de zichtbare volgorde, ook na vertaling. */
-function meetBlokvolgorde(){
+function meetBlokvolgorde(verwachting=false){
   const keten=["#seizoen-kop","#seizoen-melding","#seizoen-uitkomst .seizoen-samenvatting","#seizoen-aftellen","#seizoen-intro","#seizoen-verwachting",".wk-tijdlijn",".wk-guide",".wk-related",".wk-weather"];
   const verplicht=new Set(["#seizoen-kop","#seizoen-intro",".wk-tijdlijn",".wk-guide",".wk-related",".wk-weather"]);
   const fouten=[],zichtbaar=[];
+  if(verwachting){verplicht.delete("#seizoen-intro");const intro=document.querySelector("#seizoen-intro");if(!intro||!intro.hidden||intro.textContent.trim()||intro.getClientRects().length)fouten.push("dubbele kerstintro zichtbaar of neemt ruimte in");}
   for(const selector of keten){
     const e=document.querySelector(selector);
     if(!e){if(verplicht.has(selector))fouten.push(selector+" ontbreekt");continue;}
@@ -96,7 +97,7 @@ function meetBlokvolgorde(){
 async function controleer(browserType,label,base){
   const browser=await browserType.launch({headless:true});
   try{
-    for(const sc of SCENARIOS)for(const breedte of [390,1366])for(const schema of ["light","dark"]){
+    for(const sc of SCENARIOS)for(const breedte of [320,390,768,1366])for(const schema of ["light","dark"]){
       if(schema==="dark"&&!["venster","half","ver"].includes(sc.naam))continue;
       const context=await browser.newContext({viewport:{width:breedte,height:breedte<700?844:900},colorScheme:schema});
       const page=await context.newPage();
@@ -137,7 +138,7 @@ async function controleer(browserType,label,base){
         achtergrond:getComputedStyle(document.body).backgroundColor
       }));
       assert.deepEqual(fouten,[],`${id}: geen browserfouten`);
-      assert.deepEqual(await page.evaluate(meetBlokvolgorde),[],`${id}: vaste blokvolgorde`);
+      assert.deepEqual(await page.evaluate(meetBlokvolgorde,v.fetch>0),[],`${id}: vaste blokvolgorde`);
       controleerUitlijning(assert,await page.evaluate(meetUitlijning),breedte,id);
       assert.equal(fetches,v.fetch,`${id}: aantal verwachtingsverzoeken`);
       if(v.kop){assert.equal(r.kop,v.kop,`${id}: kop`);assert(r.titel.startsWith(v.kop+":"),`${id}: titel volgt het jaar (${r.titel})`);}
@@ -146,7 +147,7 @@ async function controleer(browserType,label,base){
       if(v.melding)assert.match(r.melding,v.melding,`${id}: melding`);
       if(v.samenvatting)assert.equal(r.samenvatting.trim(),v.samenvatting,`${id}: samenvatting`);
       if(r.uitkomstBoven!==null)assert.equal(r.uitkomstBoven,true,`${id}: uitkomst staat boven de aftelling`);
-      assert.equal(r.intro.trim(),v.fetch?kerst.teksten.introVenster:kerst.intro,`${id}: inleiding past bij de fase`);
+      assert.equal(r.intro.trim(),v.fetch?"":kerst.intro,`${id}: inleiding past bij de fase`);
       assert.equal(r.tabellen,v.tabellen,`${id}: aantal dagtabellen`);
       if(v.tabellen)assert.equal(r.rijen,v.tabellen*kerst.plaatsen.length,`${id}: één rij per plaats per dag`);
       if(v.cel)assert(r.cellen.includes(v.cel),`${id}: cel ${v.cel} in ${JSON.stringify(r.cellen)}`);
@@ -157,7 +158,21 @@ async function controleer(browserType,label,base){
       if(schema==="dark"){assert.equal(r.thema,"donker",`${id}: donker thema`);assert.equal(r.achtergrond,"rgb(12, 15, 14)",`${id}: donkere achtergrond`);}
       if(SCHERMEN&&label==="Chromium"&&["ver","half","venster"].includes(sc.naam)){
         fs.mkdirSync(SCHERMEN,{recursive:true});
-        await page.screenshot({path:path.join(SCHERMEN,`witte-kerst-${sc.naam}-${breedte<700?"mobiel":"desktop"}-${schema==="dark"?"donker":"licht"}.png`),fullPage:true});
+        await page.screenshot({path:path.join(SCHERMEN,`witte-kerst-${sc.naam}-${breedte===390?"mobiel":breedte===1366?"desktop":breedte+"px"}-${schema==="dark"?"donker":"licht"}.png`),fullPage:true});
+      }
+      /* Een open pagina moet de oude intro ook bij een fasewisseling verwijderen en terugzetten. */
+      if(sc.naam==="ver"&&breedte===320&&schema==="light"){
+        await page.route("https://api.open-meteo.com/**",route=>route.fulfill({status:200,contentType:"application/json",headers:{"access-control-allow-origin":"*"},body:JSON.stringify(metSneeuw("2026-12-19"))}));
+        await page.clock.setFixedTime(new Date("2026-12-19T09:00:00Z"));
+        await page.evaluate(()=>window.dispatchEvent(new Event("online")));
+        await page.waitForFunction(()=>document.querySelector("#seizoen-verwachting .seizoen-dag table")&&!document.querySelector("#seizoen-verwachting[aria-busy]"));
+        assert.deepEqual(await page.evaluate(meetBlokvolgorde,true),[],`${id}: overgang naar verwachting zonder intro`);
+        await page.clock.setFixedTime(new Date("2026-12-27T09:00:00Z"));
+        await page.evaluate(()=>window.dispatchEvent(new Event("online")));
+        await page.waitForFunction(()=>!document.querySelector("#seizoen-intro").hidden&&!document.querySelector("#seizoen-verwachting .seizoen-dag table"));
+        assert.deepEqual(await page.evaluate(meetBlokvolgorde,false),[],`${id}: na kerst intro hersteld`);
+        assert.equal(await page.locator("#seizoen-intro").textContent(),kerst.intro);
+        assert.deepEqual(fouten,[],`${id}: geen browserfouten bij fasewisseling`);
       }
       await context.close();
     }
@@ -167,13 +182,13 @@ async function controleer(browserType,label,base){
 /* Engels: alles vertaald, links en plaatsnamen blijven staan. */
 const ENGELS=[
   {naam:"ver",nu:"2026-10-05T10:00:00Z",kop:"White Christmas 2026",zinnen:["81 days to go until Christmas Day","Forecast from Saturday 19 December · Boxing Day forecast follows on Sunday 20 December"]},
-  {naam:"venster",nu:"2026-12-20T09:00:00Z",data:metSneeuw("2026-12-20"),kop:"White Christmas 2026",zinnen:["5 days to go until Christmas Day","According to the current forecast, there will be snow on the ground in De Bilt on both Christmas Day and Boxing Day. If that holds, it will officially be a white Christmas.","Snow cover, 4 cm","No snow, 1.6 mm of rain","official measuring site","Below is the forecast snow cover from Groningen to Maastricht, for each Christmas day once it falls within the 7-day forecast."]},
+  {naam:"venster",nu:"2026-12-20T09:00:00Z",data:metSneeuw("2026-12-20"),kop:"White Christmas 2026",zinnen:["5 days to go until Christmas Day","According to the current forecast, there will be snow on the ground in De Bilt on both Christmas Day and Boxing Day. If that holds, it will officially be a white Christmas.","Snow cover, 4 cm","No snow, 1.6 mm of rain","official measuring site"]},
   {naam:"half",nu:"2026-12-19T09:00:00Z",data:metSneeuw("2026-12-19"),kop:"White Christmas 2026",zinnen:["Boxing Day: the forecast will appear on Sunday 20 December."]}
 ];
 async function engels(browserType,label,base){
   const browser=await browserType.launch({headless:true});
   try{
-    for(const sc of ENGELS)for(const breedte of [390,1366])for(const schema of ["light","dark"]){
+    for(const sc of ENGELS)for(const breedte of [320,390,768,1366])for(const schema of ["light","dark"]){
       const context=await browser.newContext({viewport:{width:breedte,height:breedte<700?844:900},colorScheme:schema});
       await context.addInitScript(()=>{try{localStorage.setItem("weerbriefing.taal.v1",JSON.stringify("en"));}catch(e){}});
       const page=await context.newPage();
@@ -186,7 +201,7 @@ async function engels(browserType,label,base){
       await page.waitForFunction(k=>document.querySelector("h1")&&document.querySelector("h1").textContent.trim()===k,sc.kop,{timeout:10000});
       await page.waitForFunction(()=>!document.querySelector("#seizoen-verwachting[aria-busy]"));
       await page.waitForTimeout(400);
-      assert.deepEqual(await page.evaluate(meetBlokvolgorde),[],`${id}: vaste blokvolgorde`);
+      assert.deepEqual(await page.evaluate(meetBlokvolgorde,sc.naam!=="ver"),[],`${id}: vaste blokvolgorde`);
       assert.equal(await page.locator("html").getAttribute("data-thema"),schema==="dark"?"donker":null,`${id}: systeemthema`);
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`${id}: geen horizontale overflow`);
       assert.equal(await page.locator(".seizoen-dag table").count(),sc.naam==="ver"?0:sc.naam==="half"?1:2,`${id}: aantal dagtabellen`);
@@ -211,9 +226,9 @@ async function engels(browserType,label,base){
         assert(r.plaatsen.includes("De Bilt")&&r.plaatsen.includes("Utrecht"),`${id}: plaatsnamen blijven staan`);
         assert(r.links.includes("/weer/utrecht/"),`${id}: links naar plaatspagina's blijven werken`);
       }
-      if(SCHERMEN&&label==="Chromium"&&["half","venster"].includes(sc.naam)&&breedte===390){
+      if(SCHERMEN&&label==="Chromium"&&["half","venster"].includes(sc.naam)&&[320,390,768].includes(breedte)){
         fs.mkdirSync(SCHERMEN,{recursive:true});
-        await page.screenshot({path:path.join(SCHERMEN,`witte-kerst-${sc.naam}-mobiel-engels${schema==="dark"?"-donker":""}.png`),fullPage:true});
+        await page.screenshot({path:path.join(SCHERMEN,`witte-kerst-${sc.naam}-${breedte===390?"mobiel":breedte+"px"}-engels${schema==="dark"?"-donker":""}.png`),fullPage:true});
       }
       await context.close();
     }
