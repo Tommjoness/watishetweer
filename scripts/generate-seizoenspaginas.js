@@ -114,6 +114,7 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var
 /* Oud en nieuw (eigenaar 25 november): zolang er nog geen verwachting staat alleen tekst, dus een smalle kaart in
    het midden (zoals Over deze site); met de verwachting erin weer de brede kaart voor de tabellen. */
 .kaart.breed.seizoen-smal-zonder-verwachting:not(:has(#seizoen-verwachting .seizoen-dag)){max-width:760px}
+@media(max-width:600px){.seizoen-smal-zonder-verwachting .seizoen-dag h3 span{white-space:normal}}
 /* Vakantiepagina's vanaf een brede kaart (eigenaar 25 november, "zoals Witte kerst"): uitleg links,
    vakantiedata en bronnen rechts, tussen twee lijnen over de volle breedte. Smaller: onder elkaar. */
 @media(min-width:1000px){

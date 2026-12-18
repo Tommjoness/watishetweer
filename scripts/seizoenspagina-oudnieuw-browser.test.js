@@ -113,7 +113,7 @@ const meet=()=>({
 async function controleer(browserType,label,base){
   const browser=await browserType.launch({headless:true});
   try{
-    for(const sc of SCENARIOS)for(const breedte of [390,1366])for(const schema of ["light","dark"]){
+    for(const sc of SCENARIOS)for(const breedte of [320,390,768,1366])for(const schema of ["light","dark"]){
       if(schema==="dark"&&sc.naam!=="venster"&&sc.naam!=="ver")continue;
       const {context,page,fouten,fetches,urls}=await open(browser,base,sc,breedte,schema,null);
       const v=sc.verwacht,id=`${label} ${sc.naam} ${breedte}px ${schema}`;
@@ -140,7 +140,7 @@ async function controleer(browserType,label,base){
       if(schema==="dark"){assert.equal(r.thema,"donker",`${id}: donker thema`);assert.equal(r.achtergrond,"rgb(12, 15, 14)",`${id}: donkere achtergrond`);}
       if(SCHERMEN&&label==="Chromium"&&(sc.naam==="ver"||sc.naam==="venster")){
         fs.mkdirSync(SCHERMEN,{recursive:true});
-        await page.screenshot({path:path.join(SCHERMEN,`oud-en-nieuw-${sc.naam}-${breedte<700?"mobiel":"desktop"}-${schema==="dark"?"donker":"licht"}.png`),fullPage:true});
+        await page.screenshot({path:path.join(SCHERMEN,`oud-en-nieuw-${sc.naam}-${breedte===390?"mobiel":breedte===1366?"desktop":breedte+"px"}-${schema==="dark"?"donker":"licht"}.png`),fullPage:true});
       }
       await context.close();
     }
@@ -149,12 +149,13 @@ async function controleer(browserType,label,base){
       ["ver",["87 days to go until New Year's Eve","The forecast for New Year's Eve night will appear here on Saturday 26 December, once it falls within the 7-day forecast."]],
       ["lopend",["New Year's Eve night is under way.","1.1 mm · chance 65%","Around midnight 31 December 22:00 – 1 January 02:00"]],
       ["venster",["3 days to go until New Year's Eve","According to the current forecast, there will be precipitation around midnight in Rotterdam and Den Haag.","Gusts of 50 km/h or more in Rotterdam and Den Haag.","Chance of fog (visibility below 1 km) in Utrecht.","1.1 mm · chance 65%","W 14 km/h · gusts 61","Around midnight 31 December 22:00 – 1 January 02:00"]]
-    ])for(const breedte of [390,1366]){
+    ])for(const breedte of [320,390,768,1366])for(const schema of ["light","dark"]){
       const sc=SCENARIOS.find(s=>s.naam===naam);
-      const {context,page,fouten}=await open(browser,base,sc,breedte,"light","en");
+      const {context,page,fouten}=await open(browser,base,sc,breedte,schema,"en");
       await page.waitForFunction(()=>document.querySelector("h1").textContent.trim()==="New Year's Eve 2026",null,{timeout:10000});
       await page.waitForTimeout(400);
-      const r=await page.evaluate(meet),id=`${label} EN ${naam} ${breedte}px`;
+      const r=await page.evaluate(meet),id=`${label} EN ${naam} ${breedte}px ${schema}`;
+      assert(r.breed<=breedte,`${id}: geen horizontale overflow (${r.breed}px)`);
       assert.deepEqual(fouten,[],`${id}: geen browserfouten`);
       assert.deepEqual(r.ontbreekt,[],`${id}: alles vertaald`);
       assert(r.titel.startsWith("New Year's Eve weather 2026: precipitation, wind and fog around midnight"),`${id}: titel (${r.titel})`);
@@ -164,15 +165,15 @@ async function controleer(browserType,label,base){
         assert(r.plaatsen.includes("Den Haag"),`${id}: plaatsnamen blijven staan`);
         assert(r.links.includes("/weer/den-haag/"),`${id}: links blijven werken`);
       }
-      if(SCHERMEN&&label==="Chromium"&&naam==="venster"&&breedte===390){
+      if(SCHERMEN&&label==="Chromium"&&naam==="venster"){
         fs.mkdirSync(SCHERMEN,{recursive:true});
-        await page.screenshot({path:path.join(SCHERMEN,"oud-en-nieuw-venster-mobiel-engels.png"),fullPage:true});
+        await page.screenshot({path:path.join(SCHERMEN,breedte===390&&schema==="light"?"oud-en-nieuw-venster-mobiel-engels.png":`oud-en-nieuw-venster-${breedte}px-engels-${schema}.png`),fullPage:true});
       }
       await context.close();
     }
     /* Een pagina die over middernacht en over 02:00 openstaat, werkt zichzelf
        bij: oudejaarsdag → nacht bezig → volgend jaar. */
-    for(const breedte of [390,1366]){
+    for(const breedte of [320,390,768,1366]){
       const sc={naam:"klok",nu:"2026-12-31T22:59:00Z",data:gemengd("2026-12-31")};
       const {context,page,fouten,fetches,urls}=await open(browser,base,sc,breedte,"light",null,true);
       const id=`${label} doorlopende klok ${breedte}px`;
