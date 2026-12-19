@@ -72,7 +72,11 @@ async function controleer(browser,root,route,w){
       return {lang:document.documentElement.lang,title:document.title,h1:(document.querySelector("h1")||{}).textContent||"",
         tekst:document.body.innerText.replace(/\s+/g," "),ontbreekt:[...(window.__WIW_TAAL_ONTBREEKT__||[])],zichtbaar,labels,
         spans:["nz-maan-plaats","nz-maan-standplaats","nz-maan-tijdzone","nz-maan-elders"].filter(id=>document.getElementById(id)),
-        parkLinks:[...document.querySelectorAll('tr[data-park] a[translate="no"]')].map(a=>a.textContent.trim())};
+        parkLinks:[...document.querySelectorAll('tr[data-park] a[translate="no"]')].map(a=>a.textContent.trim()),
+        tijden:(()=>{const e=document.getElementById("nz-maan-tijden");if(!e)return null;
+          const k=[...e.children].filter(c=>!c.classList.contains("tijd-sep")&&c.getClientRects().length);
+          return {display:getComputedStyle(e).display,hoogte:e.getBoundingClientRect().height,aantal:k.length,
+            spanHoogte:k.reduce((som,c)=>som+c.getBoundingClientRect().height,0)+Math.max(0,k.length-1)*2,tekst:e.innerText};})()};
     },NL.source).then(r=>({...r,fouten}));
   }finally{await context.close();}
 }
@@ -121,6 +125,21 @@ async function controleer(browser,root,route,w){
       assert(!vanGogh.tekst.includes("Achter de Zwarten"),`ander park ${w}px: Lauwersmeer-content gelekt`);
       assert(/average \d+%/.test(park.tekst)&&/Cloud cover per hour/.test(park.tekst),`park ${w}px: feiten en grafiek niet in het Engels`);
       assert.equal(vanGogh.h1,"Stargazing in Van Gogh National Park",`Van Gogh ${w}px: parknaam met "Nationaal Park" achteraan`);
+    }
+    /* F-01 (review M1/UX-15): op smalle Engelse schermen (flexkolom, tot en met 380px) laat de vertaallaag een losse harde spatie vóór de scheidingspunt staan.
+       Die mag geen eigen lege regel tussen Moonset en Moonrise vormen: de hoogte van het blok is precies die van de twee tijdsregels. Vanaf 381px blijft
+       het innerText-contract met "\u00a0· " op één regel gelden. */
+    for(const w of [320,375,380,381]){
+      const t=(await controleer(browser,root,"/maan/",w)).tijden;
+      assert(t,`/maan/ ${w}px: #nz-maan-tijden ontbreekt`);
+      if(w<=380){
+        assert.equal(t.display,"flex",`/maan/ ${w}px: tijden staan onder elkaar`);
+        assert.equal(t.aantal,2,`/maan/ ${w}px: twee tijdsregels (${JSON.stringify(t.tekst)})`);
+        assert(Math.abs(t.hoogte-t.spanHoogte)<=1,`/maan/ ${w}px: lege tussenregel in de Engelse tijden (blokhoogte ${t.hoogte}px, tijdsregels ${t.spanHoogte}px)`);
+      }else{
+        assert.equal(t.display,"block",`/maan/ ${w}px: tijden staan op één regel`);
+        assert(/^(Moonrise|Moonset) \d{2}:\d{2}\u00a0· (Moonrise|Moonset) \d{2}:\d{2}$/.test(t.tekst),`/maan/ ${w}px: innerText-contract van de tijden: ${JSON.stringify(t.tekst)}`);
+      }
     }
     /* No-JS: een gebruiker krijgt alleen duidelijk gedateerde maanwaarden, nooit ongemerkt "vandaag". */
     for(const w of [390,1366]){

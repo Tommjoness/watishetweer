@@ -198,20 +198,38 @@ server.listen(0, async () => {
     }
     console.log("Maanbeeld: stand, op- en ondergang en tijdzone voor de eigen plaats uit de app, wereldwijd; anders De Bilt.");
     /* De nieuwe vormgeving is een laag boven de onveranderde maankern.
-       Verifieer vier breedtes, sessiethema, systeem-Auto en bereikbare disclosure. */
+       Verifieer vier breedtes, M1-layout/maanformaten, sessiethema, systeem-Auto en bereikbare disclosure. */
+    const M1_MAAT = { 320: [160, 36, 1], 390: [184, 36, 1], 768: [220, 40, 2], 1366: [260, 44, 4] };
     for(const width of [320,390,768,1366]){
-      const ctx=await browser.newContext({viewport:{width,height:900},colorScheme:"light",serviceWorkers:"block"});
+      const ctx=await browser.newContext({viewport:{width,height:900},deviceScaleFactor:2,colorScheme:"light",serviceWorkers:"block"});
       const page=await ctx.newPage(),fouten=[];
       page.on("pageerror",e=>fouten.push(String(e)));
       await page.goto(`http://127.0.0.1:${port}/maan/`,{waitUntil:"load"});
-      const first=await page.evaluate(()=>({
-        buttons:document.querySelectorAll("#wiw-sitekop #thema [data-keuze]").length,
-        oudeKnoppen:document.querySelectorAll("[data-maan-thema]").length,
-        main:document.querySelectorAll("main.nz-maan-pagina").length,
-        uitleg:!!document.querySelector("details.nz-maan-uitleg > summary"),
-        overflow:document.documentElement.scrollWidth-innerWidth,
-        auto:document.querySelector('#thema [data-keuze="auto"]')?.getAttribute("aria-pressed")
-      }));
+      await page.waitForFunction(()=>document.querySelector("#nz-maan-schijf canvas")&&document.querySelectorAll("#nz-maan-fasen canvas").length===4,null,{timeout:15000});
+      const first=await page.evaluate(()=>{
+        const schijf=document.getElementById("nz-maan-schijf"),hc=schijf&&schijf.querySelector("canvas");
+        const geg=document.querySelector(".nz-maan-gegevens"),vis=document.querySelector(".nz-maan-visueel");
+        const fc=[...document.querySelectorAll("#nz-maan-fasen canvas")];
+        const fli=[...document.querySelectorAll("#nz-maan-fasen li")];
+        const hr=schijf&&schijf.getBoundingClientRect(),gr=geg&&geg.getBoundingClientRect(),vr=vis&&vis.getBoundingClientRect();
+        const uniekeRijen=[...new Set(fli.map(li=>Math.round(li.getBoundingClientRect().top/10)))].length;
+        return {
+          buttons:document.querySelectorAll("#wiw-sitekop #thema [data-keuze]").length,
+          oudeKnoppen:document.querySelectorAll("[data-maan-thema]").length,
+          main:document.querySelectorAll("main.nz-maan-pagina").length,
+          uitleg:!!document.querySelector("details.nz-maan-uitleg > summary"),
+          overflow:document.documentElement.scrollWidth-innerWidth,
+          auto:document.querySelector('#thema [data-keuze="auto"]')?.getAttribute("aria-pressed"),
+          heroCss:hr?Math.round(hr.width):0,
+          heroStore:hc?hc.width:0,
+          faseCss:fc.map(c=>Math.round(c.getBoundingClientRect().width)),
+          faseStore:fc.map(c=>c.width),
+          faseKolommen:uniekeRijen===1?4:uniekeRijen===2?2:uniekeRijen===4?1:uniekeRijen,
+          gestapeldEerst:!!(gr&&vr&&gr.bottom<=vr.top+2),
+          linksRechts:!!(gr&&vr&&gr.right<=vr.left+2)
+        };
+      });
+      const [expHero,expFase,expKol]=M1_MAAT[width];
       /* Sinds K1 staat de weergavekeuze in het gedeelde menu (zonder herladen); de eigen maanknoppen zijn weg. */
       assert.strictEqual(first.buttons,3,`${width}px: precies drie themaknoppen in het menu`);
       assert.strictEqual(first.oudeKnoppen,0,`${width}px: geen eigen maanknoppen meer`);
@@ -219,6 +237,13 @@ server.listen(0, async () => {
       assert(first.uitleg,`${width}px: technische toelichting blijft bereikbaar`);
       assert(first.overflow<=1,`${width}px: geen horizontale paginaoverflow (${first.overflow}px)`);
       assert.strictEqual(first.auto,"true",`${width}px: nieuwe bezoeker kiest Auto`);
+      assert.strictEqual(first.heroCss,expHero,`${width}px: M1 hero-maan CSS-maat ${first.heroCss}px verwacht ${expHero}px`);
+      assert.strictEqual(first.heroStore,expHero*2,`${width}px: M1 hero-maan DPR2 backing-store ${first.heroStore}px verwacht ${expHero*2}px`);
+      assert.deepStrictEqual(first.faseCss,[expFase,expFase,expFase,expFase],`${width}px: M1 fase-iconen CSS-maat`);
+      assert.deepStrictEqual(first.faseStore,[expFase*2,expFase*2,expFase*2,expFase*2],`${width}px: M1 fase-iconen DPR2 backing-store`);
+      assert.strictEqual(first.faseKolommen,expKol,`${width}px: M1 fasen in ${expKol} kolom(men)`);
+      if(width<700)assert(first.gestapeldEerst,`${width}px: mobiel gestapeld met gegevens eerst`);
+      else assert(first.linksRechts,`${width}px: gegevens links, grote maan rechts`);
       /* Vanaf 1440px staat het menu op subpagina's al open als zijbalk "Snel naar" (K2); anders eerst openen. */
       if(!await page.locator("#wiw-menu").evaluate(d=>d.open))await page.locator("#wiw-menu > summary").click();
       await page.locator('#thema [data-keuze="donker"]').click();
@@ -238,7 +263,7 @@ server.listen(0, async () => {
       assert.deepStrictEqual(fouten,[],`${width}px: geen JS-fouten`);
       await ctx.close();
     }
-    console.log("Maanpagina UX: vier breedtes, themakeuze, systeem-Auto, disclosure, overflow en foutvrij geslaagd.");
+    console.log("Maanpagina UX: vier breedtes, M1-layout/formaten, themakeuze, systeem-Auto, disclosure, overflow en foutvrij geslaagd.");
 
     const url = `http://127.0.0.1:${port}/maan/`;
     const overgang = await browser.newPage();
