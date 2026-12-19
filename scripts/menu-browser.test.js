@@ -118,6 +118,9 @@ const meet=()=>{
   const groepen=paneel?[...paneel.querySelectorAll(".wiw-menu-groep")].map(g=>{const k=g.querySelector(":scope > summary"),u=g.querySelector("ul"),id=u&&u.getAttribute("aria-labelledby");
     return {kop:k?k.textContent.trim():"",label:id&&document.getElementById(id)===k,open:g.open,n:u?u.querySelectorAll("a").length:0,kopZicht:zie(k),kopFs:k?parseFloat(getComputedStyle(k).fontSize):0,kopKnip:k?k.scrollWidth>k.clientWidth+1:true,
       pijl:k?getComputedStyle(k,"::before").transform:"",linksZicht:u?[...u.querySelectorAll("a")].filter(zie).length:0,...(zie(k)?vak(k):{})};}):[];
+  const tekst=knop&&knop.querySelector(".wiw-menu-tekst"),icoon=knop&&knop.querySelector(".wiw-menu-icoon"),tb=r(tekst),ib=r(icoon),kb=r(knop),ts=tekst&&getComputedStyle(tekst);
+  const letters=(()=>{if(!tekst)return null;const t=document.createRange();t.selectNodeContents(tekst);return t.getBoundingClientRect();})();
+  const menuTekstZicht=!!(zie(tekst)&&tb&&ib&&kb&&tb.width>1&&tb.height>1&&tb.left>=ib.right-1&&tb.right<=kb.right+1&&tb.top>=kb.top-1&&tb.bottom<=kb.bottom+1&&ts.clip==="auto"&&ts.clipPath==="none"&&tekst.scrollWidth<=tekst.clientWidth+1&&letters.left>=ib.right-1&&letters.right<=kb.right+1&&letters.top>=kb.top-1&&letters.bottom<=kb.bottom+1);
   const voet=document.querySelector("footer"),sheet=document.querySelector(".sheet");
   const merk=balk&&balk.querySelector(":scope > .wiw-weer-merk"),railKop=paneel&&paneel.querySelector(".wiw-rail-kop"),eersteGroep=paneel?paneel.querySelector(".wiw-menu-groep"):null;
   return {aantalMenus:document.querySelectorAll("#wiw-menu,.wiw-menu").length,merk:zie(merk)?r(merk):null,merkTekst:merk?merk.textContent.trim():"",snelNacht:document.querySelectorAll(".wiw-snel-nachtzicht").length,
@@ -125,7 +128,7 @@ const meet=()=>{
     open:!!(menu&&menu.open),rail:document.documentElement.classList.contains("wiw-menu-rail"),knop:zie(knop)?r(knop):null,paneel:r(paneel),paneelZicht:zie(paneel),
     themaGeknipt:["#thema .wiw-theme-sun","#thema-auto","#thema .wiw-theme-moon"].some(s=>{const e=document.querySelector(s);return !!e&&zie(e)&&e.scrollWidth>e.clientWidth+1;}),
     thema:zie(thema)?r(thema):null,segs:["#thema .wiw-theme-sun","#thema-auto","#thema .wiw-theme-moon"].map(s=>{const e=document.querySelector(s);return e?e.getBoundingClientRect().width:0;}),balk:r(balk),hero:r(".hero"),sheet:r(sheet),ctx:r(".seo-route-context"),plaatsnav:r(".seo-plaatsnav"),
-    links,groepen,navLabel:paneel?paneel.getAttribute("aria-label"):"",knopTekst:knop?knop.textContent.replace(/\s+/g," ").trim():"",icoon:(()=>{const i=knop&&knop.querySelector(".wiw-menu-icoon");if(!zie(i))return null;const b=i.getBoundingClientRect();return {w:b.width,h:b.height};})(),
+    menuTekstZicht,links,groepen,navLabel:paneel?paneel.getAttribute("aria-label"):"",knopTekst:knop?knop.textContent.replace(/\s+/g," ").trim():"",icoon:(()=>{const i=knop&&knop.querySelector(".wiw-menu-icoon");if(!zie(i))return null;const b=i.getBoundingClientRect();return {w:b.width,h:b.height};})(),
     voetTekst:voet?voet.textContent.replace(/\s+/g," "):"",voetHrefs:voet?[...voet.querySelectorAll("a")].map(a=>a.getAttribute("href")):[],
     overflow:document.documentElement.scrollWidth-innerWidth,focus:document.activeElement?(document.activeElement.tagName+"."+(document.activeElement.className||"")):""};
 };
@@ -175,7 +178,7 @@ async function loopGroepen(page,label,eis){
   /* Eerste-schermposities zonder menu (main 78e8d1fd): desktop moet exact gelijk blijven. */
   const DESKTOP_HERO={1024:221,1366:208,1440:211};
   try{
-    const gevallen=[[320,640,"light","nl"],[360,740,"light","nl"],[390,844,"light","nl"],[390,844,"dark","nl"],[430,932,"light","en"],[450,900,"light","nl"],[481,900,"light","nl"],[481,900,"light","en"],[559,900,"light","en"],[560,900,"light","nl"],
+    const gevallen=[[320,640,"light","nl"],[360,740,"light","nl"],[390,844,"light","nl"],[390,844,"dark","nl"],[402,874,"dark","en"],[430,932,"light","en"],[450,900,"light","nl"],[481,900,"light","nl"],[481,900,"light","en"],[559,900,"light","en"],[560,900,"light","nl"],
       [768,1024,"light","nl"],[1024,768,"light","nl"],[1366,768,"dark","nl"],[1440,900,"light","nl"],[1536,864,"light","nl"],[1600,900,"light","nl"],[1904,1080,"light","nl"],[1920,900,"light","nl"],[1920,1080,"light","nl"],[1920,1080,"dark","en"],
       /* aanraakscherm op desktopbreedte en een laag breed venster */
       [1024,768,"light","nl",true],[1920,1080,"light","nl",true],[1920,640,"light","nl"]];
@@ -277,6 +280,7 @@ async function loopGroepen(page,label,eis){
           if(w>=360&&w<=900)assert(m.hero.ptop<=380,`${label}: temperatuur pas op ${Math.round(m.hero.ptop)}px`);
           if(w<360)assert(m.hero.ptop<=560,`${label}: temperatuur pas op ${Math.round(m.hero.ptop)}px`);
           if(DESKTOP_HERO[w]&&!touch)assert(Math.abs(m.hero.ptop-DESKTOP_HERO[w])<=1,`${label}: temperatuur verschoven (${Math.round(m.hero.ptop)} tegen ${DESKTOP_HERO[w]}px)`);
+          assert(m.menuTekstZicht,`${label}: Menu niet zichtbaar rechts van het icoon of afgeknipt`);
           assert(/Menu/.test(m.knopTekst),`${label}: knop heet niet Menu`);
           /* Het icoon blijft staan, ook na de Engelse taallaag (die lege elementen in vertaalde blokken weglaat). */
           assert(m.icoon&&m.icoon.w>=14&&m.icoon.h>=10,`${label}: menu-icoon ontbreekt of is onzichtbaar (${JSON.stringify(m.icoon)})`);
@@ -341,7 +345,9 @@ async function loopGroepen(page,label,eis){
           await page.click("#wiw-menu > summary");await sleep(100);
           const begin=await t();await page.click("#thema .wiw-theme-moon");const d=await t();
           assert((await page.evaluate(meet)).open,`${label}: kiezen van Donker sluit het menu`);
+          assert((await page.evaluate(meet)).menuTekstZicht,`${label}: Menu niet zichtbaar in Donker`);
           await page.click("#thema-auto");const a=await t();
+          assert((await page.evaluate(meet)).menuTekstZicht,`${label}: Menu niet zichtbaar in Auto`);
           assert(d==="donker"&&a===begin,`${label}: weergavekeuze werkt niet meer (${begin}→${d}→${a})`);
           /* Voorkeur blijft na herladen */
           await page.click("#thema .wiw-theme-moon");await page.reload({waitUntil:"domcontentloaded"});await page.waitForSelector("#wiw-menu");await sleep(400);

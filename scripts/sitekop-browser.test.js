@@ -41,13 +41,16 @@ function meet(){
   const r=e=>{if(!e||!e.getClientRects().length)return null;const b=e.getBoundingClientRect();return {l:b.left,t:b.top,r:b.right,b:b.bottom,w:b.width,h:b.height};};
   const zie=e=>!!e&&typeof e.checkVisibility==="function"?e.checkVisibility():!!(e&&e.getClientRects().length);
   const kop=document.getElementById("wiw-sitekop"),menu=document.getElementById("wiw-menu"),knop=menu&&menu.querySelector(":scope > summary");
+  const tekst=knop&&knop.querySelector(".wiw-menu-tekst"),icoon=knop&&knop.querySelector(".wiw-menu-icoon"),tb=r(tekst),ib=r(icoon),kb=r(knop),ts=tekst&&getComputedStyle(tekst);
+  const letters=(()=>{if(!tekst)return null;const t=document.createRange();t.selectNodeContents(tekst);return t.getBoundingClientRect();})();
+  const menuTekstZicht=!!(zie(tekst)&&tb&&ib&&kb&&tb.w>1&&tb.h>1&&tb.l>=ib.r-1&&tb.r<=kb.r+1&&tb.t>=kb.t-1&&tb.b<=kb.b+1&&ts.clip==="auto"&&ts.clipPath==="none"&&tekst.scrollWidth<=tekst.clientWidth+1&&letters.left>=ib.r-1&&letters.right<=kb.r+1&&letters.top>=kb.t-1&&letters.bottom<=kb.b+1);
   const logo=kop&&kop.querySelector(".wiw-sk-logo"),merk=kop&&kop.querySelector(".wiw-sk-merk");
   const weergave=kop&&kop.querySelector(".wiw-sk-weergave"),knoppen=weergave?[...weergave.querySelectorAll("button")]:[];
   const terug=[...document.querySelectorAll("a")].find(a=>/Terug naar het weer|Back to the weather|Alle Nationale Parken|All National Parks/.test(a.textContent));
   const kaart=document.querySelector("main.kaart,.kaart.breed,main.wrap");
   return {
     koppen:document.querySelectorAll("#wiw-sitekop").length,kopTop:kop?kop.getBoundingClientRect().top:null,
-    knop:r(knop),logo:r(logo),stip:!!(logo&&logo.querySelector("circle")),merk:merk?merk.textContent.trim():"",
+    menuTekstZicht,knop:r(knop),logo:r(logo),stip:!!(logo&&logo.querySelector("circle")),merk:merk?merk.textContent.trim():"",
     menuLinks:knop&&merk?r(knop).l<r(merk).l:false,
     weergaveZichtbaar:zie(weergave),open:!!(menu&&menu.open),
     knoppen:knoppen.map(k=>({t:k.textContent.trim(),z:zie(k),...(r(k)||{})})),
@@ -83,6 +86,7 @@ function meet(){
         assert.equal(m.koppen,1,label+": niet precies één sitekop");
         assert(m.kopTop!==null&&m.kopTop<40,label+": kop staat niet bovenaan ("+m.kopTop+")");
         assert(m.knop&&m.knop.h>=44&&m.knop.w>=44,label+": menuknop kleiner dan 44px "+JSON.stringify(m.knop));
+        assert(m.menuTekstZicht,label+": Menu niet zichtbaar rechts van het icoon of afgeknipt");
         assert(m.logo&&m.logo.w>=20&&m.stip,label+": logo (zonneboog met stip) niet zichtbaar");
         assert.equal(m.merk,"watishetweer.nl",label+": merknaam niet letterlijk");
         assert(m.menuLinks,label+": menu staat niet links van het logo");
@@ -116,6 +120,7 @@ function meet(){
         /* Escape sluit het menu en zet de focus terug op de knop. */
         await page.keyboard.press("Escape");await page.waitForTimeout(100);
         m=await page.evaluate(meet);
+        assert(m.menuTekstZicht,label+": Menu niet zichtbaar na themawissels");
         assert(!m.open&&m.actief,label+": Escape sluit het menu niet of zet de focus niet terug");
         assert.deepEqual(fouten,[],label+": runtimefouten "+fouten.join(" | "));
         n++;
