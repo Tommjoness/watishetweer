@@ -337,9 +337,22 @@ ${urenTabel(n.uren)}`;
     } catch (e) { return null; }
   }
   function actueleDpr() { return Math.round(Math.min(3, Math.max(1, window.devicePixelRatio || 1)) * 100) / 100; }
+  function heroMaat() {
+    const w = window.innerWidth || 1440;
+    return w <= 360 ? 160 : w <= 699 ? 184 : w <= 999 ? 220 : 260;
+  }
+  function faseMaat() {
+    const w = window.innerWidth || 1440;
+    return w <= 599 ? 36 : w <= 959 ? 40 : 44;
+  }
   function volgDpr(fn) {
-    let media = null, vorig = actueleDpr();
-    const controleer = () => { const nu = actueleDpr(); if (nu !== vorig) { vorig = nu; fn(); } };
+    let media = null, vorig = actueleDpr(), vorigHero = heroMaat(), vorigFase = faseMaat();
+    const controleer = () => {
+      const nu = actueleDpr(), nh = heroMaat(), nf = faseMaat();
+      if (nu !== vorig || nh !== vorigHero || nf !== vorigFase) {
+        vorig = nu; vorigHero = nh; vorigFase = nf; fn();
+      }
+    };
     function bijWissel() { koppel(); controleer(); }
     function koppel() {
       if (media) {
@@ -355,14 +368,18 @@ ${urenTabel(n.uren)}`;
     }
     koppel();
     window.addEventListener("resize", () => { koppel(); controleer(); });
+    if (typeof MutationObserver === "function") {
+      new MutationObserver(() => fn()).observe(document.documentElement, { attributes: true, attributeFilter: ["data-thema"] });
+    }
   }
   function maanPagina() {
     const eigen = eigenPlaats(), r = eigen || { ...cfg.referentie, tz: TZ, nl: true };
     const m = K.maanOverzicht(Date.now(), r.lat, r.lon, r.tz);
     /* Ongewijzigde uitkomst (de pagina wordt iedere minuut opnieuw berekend) raakt de DOM en de maanfoto niet;
-       bij een echte DPR- of zoomwissel schaalt de canvas-backing-store mee zonder extra netwerkaanvraag. */
+       bij een echte DPR-/zoom-, breakpoint- of thema-wissel schaalt de canvas-backing-store mee zonder extra netwerkaanvraag. */
     const momenten = K.maanTijdenOpVolgorde(m);
-    const handtekening = JSON.stringify([r.naam, r.tz, r.nl, m.datum, m.naam, Math.round(m.ill * 100), momenten.map(e => [e.type, e.tijd]), Math.round(m.rand), m.draai, m.fasen.map(f => f.datum + f.tijd), actueleDpr()]);
+    const hMaat = heroMaat(), fMaat = faseMaat(), thema = document.documentElement.getAttribute("data-thema") || "";
+    const handtekening = JSON.stringify([r.naam, r.tz, r.nl, m.datum, m.naam, Math.round(m.ill * 100), momenten.map(e => [e.type, e.tijd]), Math.round(m.rand), m.draai, m.fasen.map(f => f.datum + f.tijd), actueleDpr(), hMaat, fMaat, thema]);
     if (handtekening === st.html.maan) return;
     st.html.maan = handtekening;
     const set = (id, tekst) => { const el = document.getElementById(id); if (el) el.textContent = tekst; };
@@ -371,10 +388,14 @@ ${urenTabel(n.uren)}`;
        waarden blijven gelijk; een ontbrekende opkomst of ondergang wordt expliciet genoemd.
        Harde spatie vóór "·": op mobiel begint een regel nooit met de punt (zoals bij Witte kerst). */
     set("nz-maan-wanneer", "Vandaag, " + datumTekst(m.datum) + ", in " + r.naam);
-    const tijden = momenten.map(e => (e.type === "op" ? "Maanopkomst " : "Maanondergang ") + e.tijd);
-    if (!m.op && m.onder) tijden.push("geen maanopkomst vandaag");
-    if (m.op && !m.onder) tijden.push("geen maanondergang vandaag");
-    set("nz-maan-tijden", tijden.length ? tijden.join("\u00a0· ") : "De maan komt vandaag niet op en gaat niet onder.");
+    const tijdenDelen = momenten.map(e => `<span>${e.type === "op" ? "Maanopkomst" : "Maanondergang"} <span class="tijd-waarde">${esc(e.tijd)}</span></span>`);
+    if (!m.op && m.onder) tijdenDelen.push('<span class="tijd-afwezig">geen maanopkomst vandaag</span>');
+    if (m.op && !m.onder) tijdenDelen.push('<span class="tijd-afwezig">geen maanondergang vandaag</span>');
+    const tijdenEl = document.getElementById("nz-maan-tijden");
+    if (tijdenEl) {
+      if (tijdenDelen.length) tijdenEl.innerHTML = tijdenDelen.join('<span class="tijd-sep" aria-hidden="true">\u00a0· </span>');
+      else tijdenEl.textContent = "De maan komt vandaag niet op en gaat niet onder.";
+    }
     set("nz-maan-plaats", r.naam);
     set("nz-maan-standplaats", r.naam);
     set("nz-maan-tijdzone", r.nl ? "Nederlandse tijd" : "plaatselijke tijd van " + r.naam);
@@ -382,13 +403,13 @@ ${urenTabel(n.uren)}`;
     if (elders) elders.hidden = !r.nl;
     const lijst = document.getElementById("nz-maan-fasen");
     if (lijst) {
-      lijst.innerHTML = m.fasen.map(f => `<li><span class="nz-maan-beeld"></span><span><b>${esc(hoofdletter(f.naam))}</b> ${esc(datumTekst(f.datum))}, ${esc(f.tijd)}</span></li>`).join("");
+      lijst.innerHTML = m.fasen.map(f => `<li><span class="nz-maan-beeld"></span><div class="nz-fase-tekst"><b class="nz-fase-naam">${esc(hoofdletter(f.naam))}</b><div class="nz-fase-moment">${esc(datumTekst(f.datum))}<span class="nz-fase-komma">, </span><span class="nz-fase-tijd">${esc(f.tijd)}</span></div></div></li>`).join("");
       /* De fase-icoontjes: licht recht aan de westkant (wassend) of oostkant
          (afnemend), in dezelfde stand als de grote maan. */
-      lijst.querySelectorAll(".nz-maan-beeld").forEach((el, i) => { const f = FASE_STAND[m.fasen[i].naam]; maanBeeld(el, f.ill, f.fase < 0.5 ? 270 : 90, m.draai, 26, "f" + i); });
+      lijst.querySelectorAll(".nz-maan-beeld").forEach((el, i) => { const f = FASE_STAND[m.fasen[i].naam]; maanBeeld(el, f.ill, f.fase < 0.5 ? 270 : 90, m.draai, fMaat, "f" + i); });
     }
     const schijf = document.getElementById("nz-maan-schijf");
-    if (schijf) maanBeeld(schijf, m.ill, m.rand, m.draai, 120, "nu");
+    if (schijf) maanBeeld(schijf, m.ill, m.rand, m.draai, hMaat, "nu");
   }
 
   /* De maan als foto (NASA, volle maan) met de echte belichting erover: per
@@ -418,6 +439,7 @@ ${urenTabel(n.uren)}`;
     canvas.setAttribute("data-draai", draai);
     el.replaceChildren(canvas);
     laadFoto().then(img => {
+      if (!canvas.isConnected) return;
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = "high";
       /* De foto staat met het noorden boven; ondersteboven draait de hele maan. */
@@ -431,7 +453,7 @@ ${urenTabel(n.uren)}`;
          kleine fase-icoontjes iets lichter, zodat de schijf geen zwarte vlek wordt. */
       const inkt = (getComputedStyle(el).color.match(/\d+(\.\d+)?/g) || [0, 0, 0]).slice(0, 3).map(Number);
       const lichtThema = (0.2126 * inkt[0] + 0.7152 * inkt[1] + 0.0722 * inkt[2]) / 255 < 0.5;
-      const aarde = (lichtThema ? 0.2 : maat < 40 ? 0.24 : 0.07) + 0.1 * (1 - ill) * (1 - ill), r = n / 2, rk = 1 / r;
+      const aarde = (lichtThema ? 0.2 : maat < 50 ? 0.24 : 0.07) + 0.1 * (1 - ill) * (1 - ill), r = n / 2, rk = 1 / r;
       for (let py = 0; py < n; py++) for (let px = 0; px < n; px++) {
         const x = (px + 0.5 - r) / r, y = (py + 0.5 - r) / r, rr = x * x + y * y, i = (py * n + px) * 4;
         if (rr >= 1 + rk) { d[i + 3] = 0; continue; }
@@ -473,11 +495,11 @@ ${urenTabel(n.uren)}`;
     return `<svg class="nz-maan-svg" viewBox="0 0 100 100" width="${maat}" height="${maat}" aria-hidden="true" focusable="false"><defs>`
       + `<radialGradient id="${id}-dag" cx="50%" cy="42%" r="62%"><stop offset="0" stop-color="#fbf8ee"/><stop offset=".7" stop-color="#ece5d2"/><stop offset="1" stop-color="#d3cab3"/></radialGradient>`
       + `<radialGradient id="${id}-nacht" cx="50%" cy="45%" r="60%"><stop offset="0" stop-color="#3a4541"/><stop offset="1" stop-color="#262e2b"/></radialGradient>`
-      + `<filter id="${id}-zacht" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="${maat < 40 ? 0.4 : 1.1}"/></filter>`
-      + `<filter id="${id}-vaag" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="${maat < 40 ? 1.2 : 2.2}"/></filter>`
+      + `<filter id="${id}-zacht" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="${maat < 50 ? 0.5 : 1.1}"/></filter>`
+      + `<filter id="${id}-vaag" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="${maat < 50 ? 1.2 : 2.2}"/></filter>`
       + `<clipPath id="${id}-schijf"><circle cx="${c}" cy="${c}" r="${r}"/></clipPath></defs>`
       + `<g clip-path="url(#${id}-schijf)"><circle cx="${c}" cy="${c}" r="${r}" fill="url(#${id}-nacht)"/><g fill="#1b211f" opacity=".3" filter="url(#${id}-vaag)">${zeeen}</g>${licht}</g>`
-      + `<circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="rgba(127,127,127,.35)" stroke-width="${maat < 40 ? 1.6 : 0.6}"/></svg>`;
+      + `<circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="rgba(127,127,127,.35)" stroke-width="${maat < 50 ? 1.4 : 0.6}"/></svg>`;
   }
 
   if (cfg.soort === "park") park();

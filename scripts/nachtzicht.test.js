@@ -153,6 +153,13 @@ assert(maan.includes("De maanopkomst en maanondergang worden bij het openen bere
 assert(maan.includes("<noscript>")&&maan.includes("momentopname van 2026-10-06 12:00 UTC")&&maan.includes("Voor De Bilt op 2026-10-06:"),"zonder JS staat een gedateerde momentopname");
 assert(maan.includes("De volgende hoofdfasen volgens deze momentopname (Nederlandse tijd):")&&/<noscript>[\s\S]*?<ul><li>/.test(maan),"zonder JS bevat de pagina ook komende fasen");
 assert.equal((maan.match(/<noscript>/g)||[]).length,2,"geen dubbele no-JS-blokken");
+/* M1 / UX-15 v2: gegevens vóór de grote maan (links/gestapeld eerst), vier fasen eronder, beoogde maanformaten en afbakening tot /maan/. */
+assert(maan.includes('<body class="nz-maan-body">')&&!html.includes('<body class="nz-maan-body">')&&!overzicht.includes('<body class="nz-maan-body">'),"nz-maan-body geldt uitsluitend op /maan/");
+assert(maan.includes('class="nz-maan nz-maan-hero"')&&maan.indexOf('class="nz-maan-gegevens"')>0&&maan.indexOf('class="nz-maan-gegevens"')<maan.indexOf('class="nz-maan-visueel"'),"M1: actuele gegevens staan vóór de maan (links op desktop, eerst gestapeld op mobiel)");
+assert(maan.includes('class="nz-fasen-sectie"')&&maan.indexOf('class="nz-maan nz-maan-hero"')<maan.indexOf('class="nz-fasen-sectie"'),"M1: vier komende fasen staan onder de hero");
+for(const maat of ["width:260px;height:260px","width:220px;height:220px","width:184px;height:184px","width:160px;height:160px","width:44px;height:44px","width:40px;height:40px","width:36px;height:36px"]){
+  assert(maan.includes(maat),`M1: beoogde maanmaat ${maat} ontbreekt in CSS`);
+}
 const maanVertaald=vertalerPark.vertaal("Hoe staat de maan vandaag? Hierboven staan de actuele maanfase, het verlichtingspercentage en de berekende op- en ondergang. Maanlicht kan zwakke sterren en de Melkweg moeilijker zichtbaar maken; voor sterrenkijken zijn ook bewolking en lichtvervuiling belangrijk.");
 assert(maanVertaald&&maanVertaald.startsWith("What is the Moon like today?"),"nieuwe inleiding volledig Engels");
 assert.equal(vertalerPark.vertaal("De maanopkomst en maanondergang worden bij het openen berekend."),"Moonrise and moonset times are calculated when the page opens.");

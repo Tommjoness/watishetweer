@@ -122,8 +122,9 @@ const EXTRA_STIJL = `
 #nz-maan-fasen{margin:10px 0 0;padding:0;list-style:none;color:var(--ink-70)}#nz-maan-fasen li{display:flex;gap:12px;align-items:center;padding:6px 0}#nz-maan-fasen .nz-maan-svg{flex:none}.nz-maan-beeld{flex:none;display:block;width:26px;height:26px}canvas.nz-maan-svg{display:block}#nz-maan-fasen b{color:var(--ink);font-weight:500}
 @media(max-width:600px){#nz-nachten thead{display:none}#nz-nachten tr{display:grid;grid-template-columns:auto 1fr;column-gap:12px;padding:9px 0;border-bottom:1px solid var(--rule)}#nz-nachten th,#nz-nachten td{border:0;padding:0}#nz-nachten td.nz-zin{grid-column:1/-1;margin-top:3px}.nz-tabel table{font-size:14px}.nz-cijfer{font-size:38px}.nz-tijden span:nth-child(even){visibility:hidden}}
 
-/* Afzonderlijke, gedempte maanpresentatie; Nachtzicht en parken ongewijzigd. */
-main.nz-maan-pagina{max-width:1140px;padding:36px clamp(20px,4vw,48px) 48px}
+/* Afzonderlijke, gedempte maanpresentatie (M1 / UX-15 v2); Nachtzicht en parken ongewijzigd. */
+body.nz-maan-body{padding:0 0 40px}
+main.nz-maan-pagina{max-width:1140px;margin:0 auto;padding:12px clamp(20px,4vw,48px) 44px;font-size:1rem;line-height:1.65}
 .nz-maan-bovenbalk{display:flex;align-items:center;flex-wrap:wrap;gap:12px 24px;padding:0 0 20px;margin:0 0 22px;border-bottom:1px solid var(--rule)}
 .nz-maan-merk{font-size:16px;font-weight:700;color:var(--ink);text-decoration:none;white-space:nowrap}
 .nz-maan-bovenbalk nav{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-right:auto}
@@ -132,29 +133,78 @@ main.nz-maan-pagina{max-width:1140px;padding:36px clamp(20px,4vw,48px) 48px}
 .nz-maan-thema button{min-width:54px;min-height:42px;font:500 14px/1.2 var(--sans);padding:9px;color:var(--ink-70);background:transparent;border:0;border-radius:3px;cursor:pointer}
 .nz-maan-thema button[aria-pressed="true"]{background:var(--sheet);color:var(--ink);box-shadow:inset 0 0 0 1px var(--rule);font-weight:700}
 .nz-maan-thema button:focus-visible,.nz-maan-bovenbalk a:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
-.nz-maan-pagina>h1{font-size:clamp(38px,4vw,60px);line-height:1.08}
-.nz-maan-pagina .nz-maan-inleiding{font-size:18px;line-height:1.65;max-width:56rem}
-.nz-maan-pagina .nz-maan-raster{margin-top:28px;padding-top:28px;gap:24px}
-.nz-maan-pagina .nz-maan .groot{font-size:clamp(24px,2.6vw,32px);line-height:1.25}
-.nz-maan-pagina #nz-maan-tijden{font-size:16px;line-height:1.55;color:var(--ink-70)}
-/* M1: het antwoord eerst, met datum en plaats; de inleiding staat eronder. */
-.nz-maan-pagina .nz-maan-wanneer{margin:0 0 6px;font-size:15px;line-height:1.4;color:var(--ink-70)}
-.nz-maan-pagina .nz-maan-raster+.nz-maan-inleiding{margin-top:28px}
-.nz-maan-pagina #nz-maan-fasen li{min-height:52px;border-bottom:1px solid var(--rule);padding:9px 0;font-size:16px;line-height:1.5}
-.nz-maan-pagina .nz-maan-tijdregel{font-size:15px;line-height:1.6;max-width:60rem;margin-top:24px}
-.nz-maan-pagina .nz-maan-uitleg{margin-top:18px;max-width:60rem;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:6px 0}
-.nz-maan-pagina .nz-maan-uitleg summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:15px;font-weight:600}
-.nz-maan-pagina .nz-maan-uitleg p{font-size:15px;line-height:1.6}
-@media(max-width:760px){main.nz-maan-pagina{padding:24px 20px 36px}.nz-maan-bovenbalk{gap:8px 12px}.nz-maan-bovenbalk nav{order:3;flex-basis:100%}.nz-maan-thema{margin-left:auto}.nz-maan-pagina .nz-maan-raster{display:block}.nz-maan-pagina .nz-maan-raster>div+div{margin-top:24px}.nz-maan-pagina .nz-maan-inleiding{font-size:16px}}
-@media(max-width:380px){.nz-maan-merk{font-size:14px}.nz-maan-thema button{min-width:43px;padding:7px}.nz-maan-pagina .nz-maan{gap:12px}}
+.nz-maan-pagina .taal-keuze-rij{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 12px;margin:2px 0 8px}
+.nz-maan-pagina .nz-terug{margin:0;font-size:.9375rem;line-height:1.4;color:var(--ink-70)}
+.nz-maan-pagina .nz-terug a{display:inline-flex;align-items:center;min-height:44px;text-underline-offset:3px}
+.nz-maan-pagina .nz-terug a:hover{color:var(--ink)}
+.nz-maan-pagina>h1{font-size:2.25rem;line-height:1.08;letter-spacing:-.015em;margin:0 0 clamp(22px,3vw,30px);overflow-wrap:break-word}
+/* M1 / UX-15 Hero: actuele maangegevens links, grotere realistische maan rechts; op mobiel gestapeld met gegevens eerst. */
+.nz-maan-pagina .nz-maan-raster{display:block;margin:0;padding:0;border-top:0}
+.nz-maan-pagina .nz-maan-hero{display:grid;grid-template-columns:minmax(0,1.15fr) auto;gap:24px clamp(28px,5vw,72px);align-items:center;border-top:1px solid var(--rule);padding:clamp(26px,3.8vw,44px) 0 clamp(28px,4vw,46px);margin:0}
+.nz-maan-pagina .nz-maan-gegevens{min-width:0}
+.nz-maan-pagina .nz-maan-hero p{max-width:none}
+.nz-maan-pagina .nz-maan-wanneer{margin:0 0 10px;font-size:.96875rem;line-height:1.45;color:var(--ink-70);overflow-wrap:break-word}
+.nz-maan-pagina .nz-maan .groot{margin:0 0 18px;font-size:1.75rem;line-height:1.16;letter-spacing:-.015em;color:var(--ink);overflow-wrap:break-word;hyphens:auto}
+.nz-maan-pagina #nz-maan-tijden{margin:0;font-size:1.03125rem;line-height:1.55;color:var(--ink-70);font-variant-numeric:tabular-nums;overflow-wrap:break-word}
+.nz-maan-pagina #nz-maan-tijden .tijd-waarde{color:var(--ink);font-weight:500}
+.nz-maan-pagina #nz-maan-tijden .tijd-sep{color:var(--muted);margin:0 4px;user-select:none}
+.nz-maan-pagina #nz-maan-tijden .tijd-afwezig{color:var(--ink-70)}
+.nz-maan-pagina .nz-maan-visueel{display:flex;align-items:center;justify-content:center;justify-self:end;padding:4px clamp(0px,1.5vw,18px) 4px 0}
+.nz-maan-pagina #nz-maan-schijf{display:block;flex:none;width:260px;height:260px;max-width:100%;aspect-ratio:1/1;line-height:0}
+.nz-maan-pagina #nz-maan-schijf .nz-maan-svg{display:block;width:100%!important;height:100%!important}
+/* M1 / UX-15 Komende vier fasen: horizontaal onder de hero (4 kolommen desktop, 2x2 tablet, 1 kolom mobiel). */
+.nz-maan-pagina .nz-fasen-sectie{border-top:1px solid var(--rule);padding-top:clamp(24px,3vw,32px)}
+.nz-maan-pagina .nz-fasen-sectie>h2{margin:0 0 18px;max-width:none;font:600 1.125rem/1.3 var(--sans);color:var(--ink);overflow-wrap:break-word}
+.nz-maan-pagina #nz-maan-fasen{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.nz-maan-pagina #nz-maan-fasen li{display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:20px;min-width:0;min-height:0;border-right:1px solid var(--rule);border-bottom:0;font-size:1rem;line-height:1.45}
+.nz-maan-pagina #nz-maan-fasen li:first-child{padding-left:0}
+.nz-maan-pagina #nz-maan-fasen li:last-child{border-right:0;padding-right:0}
+.nz-maan-pagina .nz-maan-beeld{flex:none;display:block;width:44px;height:44px;line-height:0}
+.nz-maan-pagina .nz-maan-beeld .nz-maan-svg{display:block;width:100%!important;height:100%!important}
+.nz-maan-pagina .nz-fase-tekst{display:flex;flex-direction:column;gap:3px;min-width:0;max-width:100%}
+.nz-maan-pagina .nz-fase-naam{color:var(--ink);font-weight:600;font-size:1rem;line-height:1.3;overflow-wrap:break-word;hyphens:auto}
+.nz-maan-pagina .nz-fase-moment{color:var(--ink-70);font-size:.9375rem;line-height:1.45;font-variant-numeric:tabular-nums;overflow-wrap:break-word;hyphens:auto}
+.nz-maan-pagina .nz-fase-komma{font-size:0;line-height:0}
+.nz-maan-pagina .nz-fase-tijd{display:block;color:var(--ink);font-weight:500;margin-top:1px}
+/* Toelichting, uitklapbare uitleg en Sterren kijken in rem voor echte 200%-tekstvergroting. */
+.nz-maan-pagina .nz-maan-inleiding{margin:clamp(28px,3.8vw,38px) 0 0;font-size:1.0625rem;line-height:1.65;color:var(--ink-70);max-width:min(48rem,100%);overflow-wrap:break-word}
+.nz-maan-pagina .nz-maan-tijdregel{margin:20px 0 0;font-size:.9375rem;line-height:1.6;color:var(--ink-70);max-width:min(48rem,100%);overflow-wrap:break-word}
+.nz-maan-pagina .nz-maan-uitleg{margin:22px 0 0;max-width:min(48rem,100%);border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:0}
+.nz-maan-pagina .nz-maan-uitleg summary{list-style:none;cursor:pointer;min-height:48px;padding:10px 0;display:flex;align-items:center;justify-content:space-between;gap:12px;font:600 .9375rem/1.35 var(--sans);color:var(--ink);overflow-wrap:break-word}
+.nz-maan-pagina .nz-maan-uitleg summary::-webkit-details-marker{display:none}
+.nz-maan-pagina .nz-maan-uitleg summary::marker{content:""}
+.nz-maan-pagina .nz-maan-uitleg summary::after{content:"";flex:none;width:7px;height:7px;margin-right:4px;border-right:1.5px solid var(--ink-70);border-bottom:1.5px solid var(--ink-70);transform:translateY(-2px) rotate(45deg);transition:transform .15s ease}
+.nz-maan-pagina .nz-maan-uitleg[open] summary::after{transform:translateY(2px) rotate(-135deg)}
+@media(prefers-reduced-motion:reduce){.nz-maan-pagina .nz-maan-uitleg summary::after{transition:none}}
+.nz-maan-pagina .nz-maan-uitleg p{margin:0 0 16px;max-width:none;font-size:.9375rem;line-height:1.65;color:var(--ink-70);overflow-wrap:break-word}
+.nz-maan-pagina .nz-sterren-sectie{margin-top:30px;max-width:min(48rem,100%)}
+.nz-maan-pagina .nz-sterren-sectie h2{margin:0 0 8px;max-width:none;font:600 1.125rem/1.3 var(--sans);color:var(--ink);overflow-wrap:break-word}
+.nz-maan-pagina .nz-sterren-sectie p{margin:0;max-width:none;font-size:1rem;line-height:1.65;color:var(--ink-70);overflow-wrap:break-word}
+.nz-maan-pagina .nz-sterren-sectie a{text-underline-offset:3px}
+.nz-maan-pagina .nz-sterren-sectie a:hover{color:var(--ink)}
+@media(min-width:900px){.nz-maan-pagina>h1{font-size:2.75rem}.nz-maan-pagina .nz-maan .groot{font-size:2.1875rem}}
+@media(min-width:1100px){main.nz-maan-pagina{font-size:1.0625rem}.nz-maan-pagina .nz-maan-wanneer{font-size:1.03125rem}.nz-maan-pagina #nz-maan-tijden{font-size:1.09375rem}.nz-maan-pagina .nz-fasen-sectie>h2,.nz-maan-pagina .nz-sterren-sectie h2{font-size:1.1875rem}.nz-maan-pagina .nz-fase-naam{font-size:1.0625rem}.nz-maan-pagina .nz-fase-moment{font-size:.96875rem}.nz-maan-pagina .nz-maan-inleiding{font-size:1.125rem}.nz-maan-pagina .nz-maan-tijdregel,.nz-maan-pagina .nz-maan-uitleg summary,.nz-maan-pagina .nz-maan-uitleg p{font-size:1rem}.nz-maan-pagina .nz-sterren-sectie p{font-size:1.0625rem}footer.nz-maan-footer a{font-size:.9375rem}}
+@media(min-width:1200px){.nz-maan-pagina>h1{font-size:3.375rem}.nz-maan-pagina .nz-maan .groot{font-size:2.625rem}}
+@media(min-width:1350px){.nz-maan-pagina>h1{font-size:3.5rem}}
+@media(max-width:999px){.nz-maan-pagina .nz-maan-hero{grid-template-columns:minmax(0,1fr) auto;gap:20px 32px}.nz-maan-pagina .nz-maan-visueel{padding-right:0}.nz-maan-pagina #nz-maan-schijf{width:220px;height:220px}}
+@media(max-width:959px){.nz-maan-pagina #nz-maan-fasen{grid-template-columns:repeat(2,minmax(0,1fr))}.nz-maan-pagina #nz-maan-fasen li{flex-direction:row;align-items:center;gap:14px;padding:16px 18px;border-right:0;border-bottom:1px solid var(--rule)}.nz-maan-pagina #nz-maan-fasen li:nth-child(odd){padding-left:0;border-right:1px solid var(--rule)}.nz-maan-pagina #nz-maan-fasen li:nth-child(even){padding-right:0}.nz-maan-pagina #nz-maan-fasen li:nth-last-child(-n+2){border-bottom:0}.nz-maan-pagina .nz-maan-beeld{width:40px;height:40px}}
+@media(max-width:699px){.nz-maan-pagina .nz-maan-hero{grid-template-columns:minmax(0,1fr);gap:22px;padding:20px 0 26px}.nz-maan-pagina .nz-maan .groot{margin-bottom:12px}.nz-maan-pagina .nz-maan-visueel{justify-self:center;padding:4px 0 0}.nz-maan-pagina #nz-maan-schijf{width:184px;height:184px}}
+@media(max-width:599px){main.nz-maan-pagina{padding:10px 16px 32px}.nz-maan-pagina #nz-maan-fasen{grid-template-columns:minmax(0,1fr)}.nz-maan-pagina #nz-maan-fasen li,.nz-maan-pagina #nz-maan-fasen li:nth-child(odd),.nz-maan-pagina #nz-maan-fasen li:nth-child(even),.nz-maan-pagina #nz-maan-fasen li:first-child,.nz-maan-pagina #nz-maan-fasen li:last-child{flex-direction:row;align-items:center;gap:14px;padding:13px 0;border-right:0;border-bottom:1px solid var(--rule)}.nz-maan-pagina #nz-maan-fasen li:last-child{border-bottom:0}.nz-maan-pagina .nz-maan-beeld{width:36px;height:36px}.nz-maan-pagina .nz-fase-komma{font-size:inherit;line-height:inherit}.nz-maan-pagina .nz-fase-tijd{display:inline;margin-top:0}}
+/* F-01: smalle schermen tonen elk tijdstip op een eigen regel (flexkolom). De vertaallaag laat bij ?taal=en een losse harde spatie als tekstnode staan; in een
+   flexkolom zou die een eigen lege regel vormen. Alleen wanneer het blok tijdsregels (spans) bevat krijgt de container lettergrootte 0, zodat die losse tekstnode
+   geen hoogte heeft; de tijdsregels erven hun gewone lettergrootte terug. Een blok met alleen tekst (de poolzin "De maan komt vandaag niet op…" of de laadtekst)
+   blijft ongewijzigd. Zonder :has()-ondersteuning blijft het eerdere gedrag bestaan. */
+@media(max-width:380px){.nz-maan-merk{font-size:14px}.nz-maan-thema button{min-width:43px;padding:7px}.nz-maan-pagina #nz-maan-tijden{display:flex;flex-direction:column;align-items:flex-start;gap:2px}.nz-maan-pagina #nz-maan-tijden .tijd-sep{display:none}.nz-maan-pagina #nz-maan-tijden:has(>span){gap:0;font-size:0;line-height:0}.nz-maan-pagina #nz-maan-tijden:has(>span)>span:not(.tijd-sep){font-size:1.03125rem;line-height:1.55}.nz-maan-pagina #nz-maan-tijden:has(>span)>span:not(.tijd-sep)+.tijd-sep+span{margin-top:2px}}
+@media(max-width:360px){.nz-maan-pagina>h1{font-size:2rem}.nz-maan-pagina .nz-maan .groot{font-size:1.625rem}.nz-maan-pagina #nz-maan-schijf{width:160px;height:160px}}
 
 /* Landmarks staan buiten de hoofdinhoud, maar behouden dezelfde contentbreedte. */
 header.nz-maan-bovenbalk{max-width:1140px;margin:0 auto 18px;padding:18px clamp(20px,4vw,48px);background:var(--sheet);border:1px solid var(--rule)}
-footer.nz-maan-footer{max-width:1140px;margin:16px auto 0;padding:12px clamp(20px,4vw,48px);border-top:1px solid var(--rule)}
-.nz-maan-footer nav{display:flex;gap:8px 24px;align-items:center;flex-wrap:wrap}
-.nz-maan-footer a{display:inline-flex;align-items:center;min-height:44px;font-size:14px;color:var(--ink-70)}
+footer.nz-maan-footer{max-width:1140px;margin:12px auto 0;padding:14px clamp(20px,4vw,48px) 0;border-top:1px solid var(--rule)}
+.nz-maan-footer nav{display:flex;gap:4px 24px;align-items:center;flex-wrap:wrap}
+.nz-maan-footer a{display:inline-flex;align-items:center;min-height:44px;font-size:.875rem;color:var(--ink-70);text-underline-offset:3px}
+.nz-maan-footer a:hover{color:var(--ink)}
 .nz-maan-footer a:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
-@media(max-width:760px){header.nz-maan-bovenbalk{padding:14px 20px;margin-bottom:14px}footer.nz-maan-footer{padding:12px 20px}}
+@media(max-width:599px){header.nz-maan-bovenbalk{padding:14px 16px;margin-bottom:14px}footer.nz-maan-footer{padding:12px 16px 0}}
 `;
 
 function kop({ titel, beschrijving, canonical, extra = "", breed = false, paginaClass = "" }) {
@@ -192,7 +242,7 @@ function kop({ titel, beschrijving, canonical, extra = "", breed = false, pagina
 ${THEMA_SCRIPT}
 ${STIJL.replace("</style>", EXTRA_STIJL + "</style>")}
 ${extra}</head>
-<body>${maanHeader}<main class="kaart${breed ? " breed" : ""}${paginaClass ? " " + esc(paginaClass) : ""}">
+<body${paginaClass === "nz-maan-pagina" ? ' class="nz-maan-body"' : ""}>${maanHeader}<main class="kaart${breed ? " breed" : ""}${paginaClass ? " " + esc(paginaClass) : ""}">
 `;
 }
 function staart(config, kern) {
@@ -280,23 +330,25 @@ function maanPagina(kern, nuMs) {
   return kop({ titel, beschrijving, canonical, breed: true, paginaClass: "nz-maan-pagina" }) + `<p class="nz-terug"><a href="/">← Terug naar het weer</a></p>
 <h1>De maan vandaag</h1>
 <div class="nz-maan-raster">
-<div class="nz-maan" aria-live="polite"><span id="nz-maan-schijf"></span><div>
+<div class="nz-maan nz-maan-hero"><div class="nz-maan-gegevens" aria-live="polite">
 <p class="nz-maan-wanneer" id="nz-maan-wanneer">Berekend voor <span translate="no">${esc(MAAN_REFERENTIE.naam)}</span></p>
-<p class="groot" id="nz-maan-naam">${esc(naam)}</p>
-<p id="nz-maan-tijden">De maanopkomst en maanondergang worden bij het openen berekend.</p>
+<p class="groot nz-maan-naam" id="nz-maan-naam">${esc(naam)}</p>
+<p class="nz-maan-tijden" id="nz-maan-tijden">De maanopkomst en maanondergang worden bij het openen berekend.</p>
 <noscript><p class="klein">Zonder JavaScript is dit een momentopname van ${esc(berekendOp)}. Voor De Bilt op ${esc(m.datum)}: ${esc(tijdenMoment)}. De stand en tijden worden niet automatisch bijgewerkt.</p></noscript>
-</div></div>
-<div>
+</div><div class="nz-maan-visueel"><span id="nz-maan-schijf"></span></div></div>
+<section class="nz-fasen-sectie">
 <h2>De komende fasen</h2>
 <ul id="nz-maan-fasen"></ul>
 <noscript><p class="klein">De volgende hoofdfasen volgens deze momentopname (Nederlandse tijd):</p><ul>${fasenMoment}</ul></noscript>
-</div>
+</section>
 </div>
 <p class="nz-maan-inleiding">Hoe staat de maan vandaag? Hierboven staan de actuele maanfase, het verlichtingspercentage en de berekende op- en ondergang. Maanlicht kan zwakke sterren en de Melkweg moeilijker zichtbaar maken; voor sterrenkijken zijn ook bewolking en lichtvervuiling belangrijk.</p>
 <p class="nz-maan-tijdregel">Berekende tijden in <span id="nz-maan-tijdzone">Nederlandse tijd</span>. Op- en ondergang gelden voor <span id="nz-maan-plaats" translate="no">${esc(MAAN_REFERENTIE.naam)}</span><span id="nz-maan-elders">; de tijden kunnen per plaats en datum verschillen</span>. Kies je in de app een plaats, dan gelden ze voor die plaats.</p>
 <details class="nz-maan-uitleg"><summary>Over de berekening en de afbeelding</summary><p>De momenten van de fasen zijn berekend volgens Meeus (Astronomical Algorithms). Het percentage en de fasen gelden overal op aarde. De maan staat getekend zoals je hem vanuit <span id="nz-maan-standplaats" translate="no">${esc(MAAN_REFERENTIE.naam)}</span> ziet: nu, of anders op het eerstvolgende moment dat hij in het donker boven de horizon staat. Op het zuidelijk halfrond staat hij ondersteboven en rond de evenaar ligt een sikkel op zijn kant. Maanfoto: NASA's Scientific Visualization Studio.</p></details>
+<section class="nz-sterren-sectie">
 <h2>Sterren kijken</h2>
 <p>Waar het donker is en hoe de komende nachten worden, staat op <a href="${BASIS}">Sterren kijken in Nederland</a>.</p>
+</section>
 ` + MAAN_THEME_SCRIPT + staart({ soort: "maan", tz: TIJDZONE, referentie: MAAN_REFERENTIE }, kern);
 }
 
