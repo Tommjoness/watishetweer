@@ -42,7 +42,8 @@ function meet(){
   const zie=e=>!!e&&typeof e.checkVisibility==="function"?e.checkVisibility():!!(e&&e.getClientRects().length);
   const kop=document.getElementById("wiw-sitekop"),menu=document.getElementById("wiw-menu"),knop=menu&&menu.querySelector(":scope > summary");
   const tekst=knop&&knop.querySelector(".wiw-menu-tekst"),icoon=knop&&knop.querySelector(".wiw-menu-icoon"),tb=r(tekst),ib=r(icoon),kb=r(knop),ts=tekst&&getComputedStyle(tekst);
-  const menuTekstZicht=!!(zie(tekst)&&tb&&ib&&kb&&tb.w>1&&tb.h>1&&tb.l>=ib.r-1&&tb.r<=kb.r+1&&tb.t>=kb.t-1&&tb.b<=kb.b+1&&ts.clip==="auto"&&ts.clipPath==="none"&&tekst.scrollWidth<=tekst.clientWidth+1&&tekst.scrollHeight<=tekst.clientHeight+1);
+  const letters=(()=>{if(!tekst)return null;const t=document.createRange();t.selectNodeContents(tekst);return t.getBoundingClientRect();})();
+  const menuTekstZicht=!!(zie(tekst)&&tb&&ib&&kb&&tb.w>1&&tb.h>1&&tb.l>=ib.r-1&&tb.r<=kb.r+1&&tb.t>=kb.t-1&&tb.b<=kb.b+1&&ts.clip==="auto"&&ts.clipPath==="none"&&tekst.scrollWidth<=tekst.clientWidth+1&&letters.left>=ib.r-1&&letters.right<=kb.r+1&&letters.top>=kb.t-1&&letters.bottom<=kb.b+1);
   const logo=kop&&kop.querySelector(".wiw-sk-logo"),merk=kop&&kop.querySelector(".wiw-sk-merk");
   const weergave=kop&&kop.querySelector(".wiw-sk-weergave"),knoppen=weergave?[...weergave.querySelectorAll("button")]:[];
   const terug=[...document.querySelectorAll("a")].find(a=>/Terug naar het weer|Back to the weather|Alle Nationale Parken|All National Parks/.test(a.textContent));

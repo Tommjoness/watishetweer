@@ -119,7 +119,8 @@ const meet=()=>{
     return {kop:k?k.textContent.trim():"",label:id&&document.getElementById(id)===k,open:g.open,n:u?u.querySelectorAll("a").length:0,kopZicht:zie(k),kopFs:k?parseFloat(getComputedStyle(k).fontSize):0,kopKnip:k?k.scrollWidth>k.clientWidth+1:true,
       pijl:k?getComputedStyle(k,"::before").transform:"",linksZicht:u?[...u.querySelectorAll("a")].filter(zie).length:0,...(zie(k)?vak(k):{})};}):[];
   const tekst=knop&&knop.querySelector(".wiw-menu-tekst"),icoon=knop&&knop.querySelector(".wiw-menu-icoon"),tb=r(tekst),ib=r(icoon),kb=r(knop),ts=tekst&&getComputedStyle(tekst);
-  const menuTekstZicht=!!(zie(tekst)&&tb&&ib&&kb&&tb.width>1&&tb.height>1&&tb.left>=ib.right-1&&tb.right<=kb.right+1&&tb.top>=kb.top-1&&tb.bottom<=kb.bottom+1&&ts.clip==="auto"&&ts.clipPath==="none"&&tekst.scrollWidth<=tekst.clientWidth+1&&tekst.scrollHeight<=tekst.clientHeight+1);
+  const letters=(()=>{if(!tekst)return null;const t=document.createRange();t.selectNodeContents(tekst);return t.getBoundingClientRect();})();
+  const menuTekstZicht=!!(zie(tekst)&&tb&&ib&&kb&&tb.width>1&&tb.height>1&&tb.left>=ib.right-1&&tb.right<=kb.right+1&&tb.top>=kb.top-1&&tb.bottom<=kb.bottom+1&&ts.clip==="auto"&&ts.clipPath==="none"&&tekst.scrollWidth<=tekst.clientWidth+1&&letters.left>=ib.right-1&&letters.right<=kb.right+1&&letters.top>=kb.top-1&&letters.bottom<=kb.bottom+1);
   const voet=document.querySelector("footer"),sheet=document.querySelector(".sheet");
   const merk=balk&&balk.querySelector(":scope > .wiw-weer-merk"),railKop=paneel&&paneel.querySelector(".wiw-rail-kop"),eersteGroep=paneel?paneel.querySelector(".wiw-menu-groep"):null;
   return {aantalMenus:document.querySelectorAll("#wiw-menu,.wiw-menu").length,merk:zie(merk)?r(merk):null,merkTekst:merk?merk.textContent.trim():"",snelNacht:document.querySelectorAll(".wiw-snel-nachtzicht").length,
