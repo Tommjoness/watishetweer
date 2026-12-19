@@ -130,7 +130,7 @@ assert(overzicht.includes("De parken zijn gegroepeerd op geschatte lichtvervuili
 for (const p of parken) assert(overzicht.includes(`href="${BASIS}${p.slug}/"`), `overzicht linkt niet naar ${p.slug}`);
 const maan = maanPagina(kern, Date.UTC(2026, 9, 6, 12));
 assert(maan.includes(`<link rel="canonical" href="https://watishetweer.nl${MAAN}">`) && maan.includes('id="nz-maan-fasen"'), "maanpagina");
-assert(maan.includes("Hoe staat de maan vandaag? Hierboven staan de actuele maanfase"),"zoekintentie in de inleiding");
+assert(maan.includes("Hoe staat de maan vandaag? Hierboven zie je de actuele maanfase, hoeveel procent van de maan verlicht is"),"zoekintentie in de inleiding");
 /* M1 (eigenaar 24 november): het antwoord eerst, daarna de inleiding; één plaats, berekende tijden. */
 assert(maan.indexOf("<h1>De maan vandaag</h1>")<maan.indexOf('class="nz-maan-raster"')&&maan.indexOf('class="nz-maan-raster"')<maan.indexOf('class="nz-maan-inleiding"'),"maanpagina: antwoord (fase, tijden) staat direct onder de titel, de inleiding eronder");
 assert(maan.includes('<p class="nz-maan-wanneer" id="nz-maan-wanneer">Berekend voor <span translate="no">De Bilt</span></p>'),"maanpagina: plaatsregel boven het antwoord");
@@ -160,8 +160,8 @@ assert(maan.includes('class="nz-fasen-sectie"')&&maan.indexOf('class="nz-maan nz
 for(const maat of ["width:260px;height:260px","width:220px;height:220px","width:184px;height:184px","width:160px;height:160px","width:44px;height:44px","width:40px;height:40px","width:36px;height:36px"]){
   assert(maan.includes(maat),`M1: beoogde maanmaat ${maat} ontbreekt in CSS`);
 }
-const maanVertaald=vertalerPark.vertaal("Hoe staat de maan vandaag? Hierboven staan de actuele maanfase, het verlichtingspercentage en de berekende op- en ondergang. Maanlicht kan zwakke sterren en de Melkweg moeilijker zichtbaar maken; voor sterrenkijken zijn ook bewolking en lichtvervuiling belangrijk.");
-assert(maanVertaald&&maanVertaald.startsWith("What is the Moon like today?"),"nieuwe inleiding volledig Engels");
+const maanVertaald=vertalerPark.vertaal("Hoe staat de maan vandaag? Hierboven zie je de actuele maanfase, hoeveel procent van de maan verlicht is en de berekende op- en ondergang. Maanlicht kan zwakke sterren en de Melkweg moeilijker zichtbaar maken; voor sterrenkijken zijn ook bewolking en lichtvervuiling belangrijk.");
+assert.equal(maanVertaald,"What is the Moon like today? Above are the current moon phase, percentage illuminated, and calculated moonrise and moonset times. Moonlight can make faint stars and the Milky Way harder to see; cloud cover and light pollution also matter for stargazing.","nieuwe inleiding volledig Engels");
 assert.equal(vertalerPark.vertaal("De maanopkomst en maanondergang worden bij het openen berekend."),"Moonrise and moonset times are calculated when the page opens.");
 assert.equal(vertalerPark.vertaal("; de tijden kunnen per plaats en datum verschillen"),"; times may differ by location and date");
 assert.equal(vertalerPark.vertaal("Berekend voor De Bilt"),"Calculated for De Bilt");

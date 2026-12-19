@@ -939,7 +939,7 @@
     /* Verdiepingspagina's /maan/, /nachtzicht/ en de parkpagina's (audit 15 oktober). */
     "De maan vandaag": "The moon today",
     "De maan vandaag: fase, opkomst en ondergang | watishetweer.nl": "The moon today: phase, moonrise and moonset | watishetweer.nl",
-    "Hoe staat de maan vandaag? Hierboven staan de actuele maanfase, het verlichtingspercentage en de berekende op- en ondergang. Maanlicht kan zwakke sterren en de Melkweg moeilijker zichtbaar maken; voor sterrenkijken zijn ook bewolking en lichtvervuiling belangrijk.":
+    "Hoe staat de maan vandaag? Hierboven zie je de actuele maanfase, hoeveel procent van de maan verlicht is en de berekende op- en ondergang. Maanlicht kan zwakke sterren en de Melkweg moeilijker zichtbaar maken; voor sterrenkijken zijn ook bewolking en lichtvervuiling belangrijk.":
       "What is the Moon like today? Above are the current moon phase, percentage illuminated, and calculated moonrise and moonset times. Moonlight can make faint stars and the Milky Way harder to see; cloud cover and light pollution also matter for stargazing.",
     "De maan komt vandaag niet op en gaat niet onder.": "The moon does not rise or set today.",
     "De op- en ondergangstijden worden geladen.": "Loading moonrise and moonset times.",
