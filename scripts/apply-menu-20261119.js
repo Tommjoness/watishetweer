@@ -98,11 +98,6 @@ const CSS=`
   html body .wiw-bovenbalk .wiw-weergave-boven{flex:1 1 0%;min-width:0}
   html body .wiw-bovenbalk #thema.wiw-theme-control.wiw-theme-segmented-20260915{flex:1 1 auto!important}
 }
-@media(max-width:559px){
-  /* Tot 559px alleen het icoon, zodat Licht/Auto/Donker zijn breedte houdt (vanaf 431px minstens 86px per vakje, indeling-browser.test.js); "Menu" blijft de naam van de knop. */
-  .wiw-menu-tekst{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
-  .wiw-menu>summary{padding:0}
-}
 @media(max-width:345px){
   /* 320px: de keuze heeft met woorden minstens 242px nodig; menu op een eigen rij (eigenaar 19 november). */
   html body .wiw-bovenbalk .wiw-weergave-boven{flex:1 1 100%}
