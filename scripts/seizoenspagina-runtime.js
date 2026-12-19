@@ -385,7 +385,7 @@ function minMaxKop(kolommen){
   return el("thead",{},el("tr",{},[...kolommen.map(k=>el("th",{scope:"col"},k)),el("td",{class:"tbalkkop","aria-hidden":"true"}),el("th",{scope:"col"},"Min / max")]));
 }
 function minMaxCellen(w,bereik){
-  const balk=tempBalk(w,bereik),cijfers=el("td",{class:"temp"},w?`${graden(w.tmin)} / ${graden(w.tmax)}`:"–");
+  const balk=tempBalk(w,bereik),cijfers=el("td",{class:"temp",translate:"no"},w?`${graden(w.tmin)} / ${graden(w.tmax)}`:"–");
   if(balk)cijfers.append(balk.cloneNode(true));
   return [el("td",{class:"tbalkcel","aria-hidden":"true"},balk||[]),cijfers];
 }
@@ -478,7 +478,7 @@ function toonVakantie(doel,t,resultaten,cfg,bronZin){
    boven de aftelling; de tabellen blijven in #seizoen-verwachting. Zonder die plek verandert niets. */
 function uitkomstPlek(){return typeof document!=="undefined"?document.getElementById("seizoen-uitkomst"):null;}
 function leegUitkomst(){const u=uitkomstPlek();if(u)u.replaceChildren();}
-function introTekst(t,cfg){return t.fase==="verwachting"&&cfg.teksten&&cfg.teksten.introVenster?cfg.teksten.introVenster:cfg.intro;}
+function introTekst(t,cfg){return t.fase==="verwachting"&&cfg.teksten&&typeof cfg.teksten.introVenster==="string"?cfg.teksten.introVenster:cfg.intro;}
 function toon(doel,t,resultaten,cfg,bronZin){
   if(cfg.soort==="vakantie")return toonVakantie(doel,t,resultaten,cfg,bronZin);
   doel.replaceChildren();
@@ -666,7 +666,7 @@ async function start(opt){
      data-nl onthoudt de laatst geschreven Nederlandse tekst, zodat een vertaalde zin niet nodeloos
      wordt overschreven. */
   const intro=document.getElementById("seizoen-intro");
-  if(intro&&cfg.intro&&cfg.teksten&&cfg.teksten.introVenster){const tekst=introTekst(t,cfg);if(intro.dataset.nl!==tekst){intro.textContent=tekst;intro.dataset.nl=tekst;}}
+  if(intro&&cfg.intro&&cfg.teksten&&typeof cfg.teksten.introVenster==="string"){const tekst=introTekst(t,cfg);intro.hidden=!tekst;if(intro.dataset.nl!==tekst){intro.textContent=tekst;intro.dataset.nl=tekst;}}
   const doel=document.getElementById("seizoen-verwachting");
   if(!doel)return;
   if(t.fase!=="verwachting"){lopend++;doel.replaceChildren();leegUitkomst();doel.removeAttribute("aria-busy");delete doel.dataset.focus;return;}

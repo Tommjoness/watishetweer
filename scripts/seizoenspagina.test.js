@@ -155,7 +155,14 @@ assert.equal((html.match(/id="seizoen-melding"/g)||[]).length,1,"exact één ber
 assert(html.includes('<section class="seizoen-status wk-antwoord" aria-labelledby="seizoen-kop" aria-live="polite">'),"dynamische status blijft een live regio voor schermlezers");
 const antwoord=html.slice(html.indexOf('class="seizoen-status wk-antwoord"'),html.indexOf("</section>",html.indexOf('class="seizoen-status wk-antwoord"')));
 assert(antwoord.includes('<span class="wk-label" id="seizoen-label">Nog te vroeg</span><p id="seizoen-melding">'),"kort label en melding staan samen in de live regio");
-assert(html.indexOf('class="seizoen-status wk-antwoord"')<html.indexOf('class="wk-tijdlijn"')&&html.indexOf('class="wk-tijdlijn"')<html.indexOf('class="wk-lead"'),"volgorde: antwoord, tijdlijn, inleiding");
+/* Eén DOM-volgorde in elke fase, onafhankelijk van taal of thema. */
+for(const datum of ["2026-12-18","2026-12-19","2026-12-20","2026-12-27"]){
+  const bron=pagina(kerst,datum);
+  const ankers=['id="seizoen-kop"','id="seizoen-melding"','id="seizoen-uitkomst"','id="seizoen-aftellen"','id="seizoen-intro"','id="seizoen-verwachting"','class="wk-tijdlijn"','class="wk-guide"','class="wk-related"','class="wk-weather"'];
+  const posities=ankers.map(a=>bron.indexOf(a));
+  assert(posities.every((p,i)=>p>=0&&(!i||p>posities[i-1])),datum+": volgorde kop, antwoord, aftelling, inleiding, verwachting, tijdlijn, uitleg en links");
+  assert.equal((bron.match(/id="seizoen-intro"/g)||[]).length,1,datum+": precies één faseafhankelijke inleiding");
+}
 assert(html.indexOf('<h1 id="seizoen-kop">')<html.indexOf('class="seizoen-status wk-antwoord"')&&!html.slice(html.indexOf('<h1 id="seizoen-kop">'),html.indexOf('class="seizoen-status wk-antwoord"')).includes("<p"),"het antwoord staat direct onder de paginakop");
 assert.deepEqual(kerst.uitleg.witteKersten,[1906,1938,1940,1950,1964,1981,2009,2010],"tijdlijn volgt de KNMI-lijst");
 for(const j of kerst.uitleg.witteKersten)assert(kerst.uitleg.vragen[1].antwoord.includes(String(j)),"tijdlijnjaar "+j+" staat ook in de KNMI-uitleg");
@@ -171,14 +178,14 @@ assert(html.includes('<div id="seizoen-uitkomst"></div>')&&html.indexOf('id="sei
 assert(html.includes('<p class="wk-lead" id="seizoen-intro" data-nl="'+kerst.intro+'">'+kerst.intro+'</p>'),"vóór het venster de gewone inleiding");
 {
   const venster=pagina(kerst,"2026-12-19");
-  assert(venster.includes('<p class="wk-lead" id="seizoen-intro" data-nl="'+kerst.teksten.introVenster+'">'+kerst.teksten.introVenster+'</p>'),"binnen het venster een inleiding zonder 'zolang buiten de verwachting'");
+    assert(venster.includes('<p class="wk-lead" id="seizoen-intro" data-nl="" hidden></p>'),"binnen het venster geen dubbele inleiding of lege ruimte");
   assert(!/Zolang de kerstdagen buiten/.test(venster.split('id="seizoen-config"')[0].replace(/<meta[^>]*>/g,"")),"binnen het venster nergens meer 'zolang buiten de verwachting' in beeld");
   assert(/"intro":"Krijgen we een witte kerst\? Zolang/.test(venster),"runtime krijgt de gewone inleiding mee voor na kerst");
   assert.equal(R.introTekst({fase:"ver"},kerst),kerst.intro);
-  assert.equal(R.introTekst({fase:"verwachting"},kerst),kerst.teksten.introVenster);
+    assert.equal(R.introTekst({fase:"verwachting"},kerst),"");
   assert.equal(R.introTekst({fase:"verwachting"},SEIZOENSPAGINAS.find(c=>c.slug==="oud-en-nieuw")),SEIZOENSPAGINAS.find(c=>c.slug==="oud-en-nieuw").intro,"andere pagina's houden hun inleiding");
   assert(!/"intro":/.test(pagina(SEIZOENSPAGINAS.find(c=>c.slug==="oud-en-nieuw"),"2026-12-28")),"andere pagina's krijgen geen extra runtime-inleiding");
-  assert.equal(vertalerKerst0().vertaal(kerst.teksten.introVenster),"Will we have a white Christmas? Below is the forecast snow cover from Groningen to Maastricht, for each Christmas day once it falls within the 7-day forecast.");
+    assert(!venster.includes("Hieronder staat het verwachte sneeuwdek"),"verwijderde tekst komt niet meer voor in de HTML");
 }
 assert(!html.includes("De Bilt en zes andere plaatsen")&&html.includes("tonen we het verwachte sneeuwdek van Groningen tot Maastricht."),"intro noemt de spreiding van Groningen tot Maastricht");
 {
@@ -195,7 +202,7 @@ assert(!html.includes('Het weer, helder verteld')&&!html.includes('Zelfstandige 
 assert(!html.includes('class="note-dot"')&&!html.includes('class="wk-dot"'),"geen als nul leesbaar statuspictogram");
 
 assert(html.includes("Verwachting vanaf zaterdag 19 december\u00a0· tweede kerstdag volgt op zondag 20 december</p>"),"kort antwoord met beide datums");
-assert.equal(vertalerKerst0().vertaal("Verwachting vanaf zaterdag 19 december\u00a0· tweede kerstdag volgt op zondag 20 december"),"Forecast from Saturday 19 December\u00a0· Boxing Day follows on Sunday 20 December","kort antwoord ook in het Engels");
+assert.equal(vertalerKerst0().vertaal("Verwachting vanaf zaterdag 19 december\u00a0· tweede kerstdag volgt op zondag 20 december"),"Forecast from Saturday 19 December\u00a0· Boxing Day forecast follows on Sunday 20 December","kort antwoord ook in het Engels");
 assert(html.includes("Krijgen we een witte kerst in 2026? Vanaf 19 december het verwachte sneeuwdek van Groningen tot Maastricht"),"description beantwoordt de zoekvraag en noemt de startdatum");
 assert(html.includes("gesloten sneeuwdek")&&html.includes("https://www.knmi.nl/"),"definitie met KNMI-bron");
 assert(html.includes("Krijgen we een witte kerst? Zolang de kerstdagen buiten de 7-daagse verwachting vallen"),"intro geeft een direct antwoord op de zoekvraag");
