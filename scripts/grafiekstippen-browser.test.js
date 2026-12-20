@@ -421,6 +421,15 @@ async function piekNuProeven(browser,root){
             if(!nu?.getClientRects().length||!stijl||stijl.maskImage!=="none"||stijl.strokeDasharray!=="none"){
               fouten.push(i);continue;
             }
+            /* UX-19: de selectielijn eindigt exact in het centrum van de gekozen stip,
+               zowel bij een piek als bij een dal en op ieder geldig uur. */
+            const stip=scrub.querySelector(":scope > circle");
+            const bijna=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<0.01;
+            const y1=Number(kruis.getAttribute("y1")),y2=Number(kruis.getAttribute("y2"));
+            const x1=Number(kruis.getAttribute("x1")),x2=Number(kruis.getAttribute("x2"));
+            if(!stip||!bijna(x1,g.x(i))||!bijna(x2,g.x(i))||!bijna(y1,g.pt)||!bijna(y2,g.y(v))||!bijna(x2,Number(stip.getAttribute("cx")))||!bijna(y2,Number(stip.getAttribute("cy"))))fouten.push({uur:i,reden:"selectielijn eindigt niet in stip",x1,x2,y1,y2});
+            const tempLabels=[...svg.querySelectorAll("text")].filter(t=>!t.closest("#scrub")&&t.getAttribute("display")!=="none"&&t.getClientRects().length&&/^-?\d+°$/.test(t.textContent.trim()));
+            for(const t of tempLabels){const vak=t.getBBox();if(x1>vak.x&&x1<vak.x+vak.width&&Math.min(y1,y2)<vak.y+vak.height&&Math.max(y1,y2)>vak.y)fouten.push({uur:i,reden:"selectielijn door temperatuurtekst",tekst:t.textContent.trim()});}
             const b=nu.getBBox(),x=Number(kruis.getAttribute("x1"));
             if(x>=b.x&&x<=b.x+b.width&&Number(kruis.getAttribute("y1"))<b.y+b.height&&Number(kruis.getAttribute("y2"))>b.y)fouten.push(i);
             if((x<rustvak.x-3||x>rustvak.x+rustvak.width+3)&&plek()!==begin)fouten.push(i);
@@ -431,7 +440,7 @@ async function piekNuProeven(browser,root){
           if(plek()!==begin)fouten.push("rustpositie");
           return fouten;
         });
-        assert.deepEqual(selectieFouten,[],label+": het nu-label wijkt alleen uit voor de doorlopende selectielijn en keert terug");
+        assert.deepEqual(selectieFouten,[],label+": het nu-label wijkt alleen uit voor de selectielijn en keert terug");
         /* Desktop: het nu-label houdt rechts van de rode lijn een vrije plek. */
         if(w>=1100){
           const nu=await page.evaluate(()=>{const svg=document.getElementById("chart"),t=[...svg.querySelectorAll("text")].filter(e=>!e.closest("#scrub")&&e.getAttribute("display")!=="none"&&e.getClientRects().length);
@@ -504,5 +513,5 @@ async function piekNuProeven(browser,root){
   const piekProeven=await piekNuProeven(browser,root);
   console.log("NULABEL piekNu OK: "+piekProeven.join(", "));
   }finally{await browser.close();server.close();}
-  console.log("Grafiekstippen OK op 390, 820, 1366 en 1920px voor twee reeksen; het nu-label ontwijkt de doorlopende selectielijn en staat op desktop rechts van de nu-lijn.");
+  console.log("Grafiekstippen OK op 390, 820, 1366 en 1920px voor twee reeksen; het nu-label ontwijkt de selectielijn en staat op desktop rechts van de nu-lijn.");
 })().catch(e=>{console.error(e);server.close();process.exit(1);});

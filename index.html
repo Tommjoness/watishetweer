@@ -2693,7 +2693,7 @@ function scrubKoppel(){
       +rij("bewolking",(heel(G.C&&G.C[i])?G.C[i]:"–")+"%");
     const sepY=by+(G.M?19:28)+extra;
     g.innerHTML=
-      `<line x1="${X}" y1="${G.pt}" x2="${X}" y2="${G.pt+G.ih}" stroke="${INK}" stroke-width="1"/>
+      `<line x1="${X}" y1="${G.pt}" x2="${X}" y2="${Y}" stroke="${INK}" stroke-width="1"/>
        <circle cx="${X}" cy="${Y}" r="3.4" fill="${SHEET}" stroke="${INK}" stroke-width="1.4"/>
        <rect class="tip-doos" x="${bx}" y="${by}" width="${bw}" height="${bh-4}" fill="${SHEET}" stroke="${INK}" stroke-width="1"/>
        ${kop}<line class="tip-doos" x1="${bx}" y1="${sepY}" x2="${bx+bw}" y2="${sepY}" stroke="${RULE}"/>${body}`;
