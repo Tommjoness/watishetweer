@@ -157,6 +157,7 @@ function meet(){
         assert(z.kopZicht&&z.kop===(taal==="en"?"Quick links":"Snel naar"),label+": kop van de zijbalk ontbreekt of is niet vertaald ('"+z.kop+"')");
         assert(z.groepen.length===4&&z.groepen.every(Boolean),label+": niet alle vier groepen open");
         assert.equal(z.links,15,label+": niet alle 15 bestemmingen zichtbaar");
+        assert(Math.abs(z.paneel.t-10)<=1,label+": lage zijbalk staat niet bovenaan");
         assert(z.paneel.l>=8&&z.paneel.b<=900+1,label+": zijbalk valt buiten het venster "+JSON.stringify(z.paneel));
         assert.deepEqual(z.overlap,[],label+": zijbalk ligt over de kop of de inhoud");
         assert(z.merk&&z.merk.l>=z.paneel.r,label+": logo staat onder de zijbalk");
@@ -180,6 +181,10 @@ function meet(){
         await page.setViewportSize({width:breedte,height:900});await page.waitForTimeout(300);
         z=await zijbalk();
         assert(z.rail&&z.open&&z.groepen.every(Boolean),label+": zijbalk niet terug na vergroten");
+        await page.setViewportSize({width:breedte,height:1200});await page.waitForTimeout(300);
+        z=await zijbalk();
+        assert(Math.abs(z.paneel.t-(1200-z.paneel.h)/2)<=1&&z.paneel.t>=16-1&&z.paneel.b<=1184+1,label+": hoge zijbalk niet gecentreerd");
+        assert.deepEqual(z.overlap,[],label+": gecentreerde zijbalk overlapt inhoud");
         assert.deepEqual(fouten,[],label+": runtimefouten "+fouten.join(" | "));
         n++;
       }finally{await context.close();}

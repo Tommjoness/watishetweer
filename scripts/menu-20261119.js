@@ -31,13 +31,14 @@ function init(){
   function plaats(){
     gepland=false;
     if(!paneel)return;
-    if(!rail()){paneel.style.left="";paneel.style.transform="";return;}
+    if(!rail()){paneel.style.left="";paneel.style.top="";paneel.style.transform="";return;}
     var sheet=doc.querySelector(".sheet");if(!sheet)return;
     var s=sheet.getBoundingClientRect();
     /* Vast tegen de linkerrand, op dezelfde plek als de zijbalk op de subpagina's (eigenaar 25 november);
-       de bovenmaat komt uit de stylesheet (16px, bij een lage pagina 10px). */
+       centreer het menu bij voldoende hoogte, houd het bij lage schermen bovenaan. */
     paneel.style.left=RAIL_LINKS+"px";
-    var boven=parseFloat(root.getComputedStyle(paneel).top);if(!(boven>=0))boven=RAIL_BOVEN;
+    var boven=root.innerHeight<=960?10:Math.max(RAIL_BOVEN,(root.innerHeight-paneel.offsetHeight)/2);
+    paneel.style.top=boven+"px";
     var over=boven+paneel.offsetHeight+RAIL_ONDER-s.bottom;
     paneel.style.transform=over>0?"translateY("+(-Math.ceil(over))+"px)":"";
   }
@@ -77,6 +78,7 @@ function init(){
   });
   root.addEventListener("scroll",plan,{passive:true});
   root.addEventListener("resize",plan,{passive:true});
+  if(paneel&&typeof root.ResizeObserver==="function")new root.ResizeObserver(plan).observe(paneel);
   if(mq){if(typeof mq.addEventListener==="function")mq.addEventListener("change",zetModus);else if(typeof mq.addListener==="function")mq.addListener(zetModus);}
   zetModus();
 }

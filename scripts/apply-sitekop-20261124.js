@@ -144,7 +144,7 @@ html[data-thema="donker"]:not(.wiw-sk-rail) .wiw-sitekop .wiw-menu[open]::after{
 .wiw-rail-kop{display:none}
 html.wiw-sk-rail body:not(#wiw-sk){padding-left:max(0px,min(292px,calc(1768px - 100vw)))!important}
 html.wiw-sk-rail .wiw-sitekop .wiw-menu>summary{display:none}
-html.wiw-sk-rail .wiw-sitekop .wiw-menu-paneel{position:fixed;top:16px;left:16px;width:276px;max-width:none;max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);padding:8px;border:0;background:transparent;box-shadow:none}
+html.wiw-sk-rail .wiw-sitekop .wiw-menu-paneel{position:fixed;top:50%;transform:translateY(-50%);left:16px;width:276px;max-width:none;max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);padding:8px;border:0;background:transparent;box-shadow:none}
 html.wiw-sk-rail .wiw-rail-kop{display:block;margin:4px 0 6px;font:500 22px/1.2 var(--display,"Newsreader",Georgia,serif);color:var(--ink,#152019)}
 html.wiw-sk-rail .wiw-sitekop .wiw-menu-groep+.wiw-menu-groep{border-top:0;margin-top:10px}
 html.wiw-sk-rail .wiw-sitekop .wiw-menu-kop{min-height:42px;cursor:default;font-size:13px}
@@ -155,7 +155,7 @@ html.wiw-sk-rail .wiw-sitekop .wiw-menu-paneel a:hover{color:var(--ink,#152019)}
 /* De weergavekeuze vult de zijbalk, ook waar een pagina (Weer per plaats) een eigen breedte voor #thema heeft. */
 html.wiw-sk-rail .wiw-sitekop #thema{box-sizing:border-box;width:auto!important;min-width:0!important;max-width:100%!important}
 /* Lage laptopschermen (1440×900, 1536×864): compacter, zodat de weergavekeuze zonder scrollen in beeld staat. */
-@media(max-height:960px){html.wiw-sk-rail .wiw-sitekop .wiw-menu-paneel{top:10px;max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px)}html.wiw-sk-rail .wiw-rail-kop{margin:0 0 2px;font-size:20px}html.wiw-sk-rail .wiw-sitekop .wiw-menu-kop{min-height:34px}html.wiw-sk-rail .wiw-sitekop .wiw-menu-groep+.wiw-menu-groep{margin-top:4px}html.wiw-sk-rail .wiw-sitekop .wiw-menu-paneel ul{padding-bottom:4px}html.wiw-sk-rail .wiw-sitekop .wiw-menu-paneel a{min-height:32px}html.wiw-sk-rail .wiw-sk-weergave{padding-top:8px}}
+@media(max-height:960px){html.wiw-sk-rail .wiw-sitekop .wiw-menu-paneel{top:10px;transform:none;max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px)}html.wiw-sk-rail .wiw-rail-kop{margin:0 0 2px;font-size:20px}html.wiw-sk-rail .wiw-sitekop .wiw-menu-kop{min-height:34px}html.wiw-sk-rail .wiw-sitekop .wiw-menu-groep+.wiw-menu-groep{margin-top:4px}html.wiw-sk-rail .wiw-sitekop .wiw-menu-paneel ul{padding-bottom:4px}html.wiw-sk-rail .wiw-sitekop .wiw-menu-paneel a{min-height:32px}html.wiw-sk-rail .wiw-sk-weergave{padding-top:8px}}
 @media print{.wiw-sitekop{display:none}}
 `;
 

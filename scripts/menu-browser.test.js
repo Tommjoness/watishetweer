@@ -218,7 +218,7 @@ async function loopGroepen(page,label,eis){
           /* Zijbalk "Snel naar" (K2): alle groepen open, links zichtbaar, weergavekeuze eronder. */
           assert(m.rail&&m.open&&m.paneelZicht&&!m.knop,`${label}: zijbalk niet zichtbaar of menuknop nog zichtbaar`);
           assert.equal(m.railKop,taal==="en"?"Quick links":"Snel naar",`${label}: kop van de zijbalk ontbreekt of is niet vertaald`);
-          assert(Math.abs(m.paneel.left-16)<=1&&Math.abs(m.paneel.top-(h<=960?10:16))<=1&&m.paneel.right<=m.sheet.left-7.5,`${label}: zijbalk valt niet in de linkermarge (${Math.round(m.paneel.left)}–${Math.round(m.paneel.right)}, vel vanaf ${Math.round(m.sheet.left)})`);
+          assert(Math.abs(m.paneel.left-16)<=1&&Math.abs(m.paneel.top-(h<=960?10:Math.max(16,(h-m.paneel.height)/2)))<=1&&m.paneel.right<=m.sheet.left-7.5,`${label}: zijbalk valt niet in de linkermarge (${Math.round(m.paneel.left)}–${Math.round(m.paneel.right)}, vel vanaf ${Math.round(m.sheet.left)})`);
           assert.equal(m.navLabel,"Menu",`${label}: navigatie heeft geen naam`);
           assert(m.groepen.every(g=>g.kopZicht&&g.kopFs>=12&&!g.kopKnip&&g.h>=minDoel-0.5&&g.linksZicht===g.n),`${label}: groepstitels of links in de zijbalk niet zichtbaar, te klein of afgeknipt: ${JSON.stringify(m.groepen.map(g=>[g.kop,g.kopZicht,g.kopFs,Math.round(g.h||0),g.linksZicht,g.n]))}`);
           assert.equal(m.links.filter(l=>l.zicht).length,15,`${label}: niet alle 15 bestemmingen zichtbaar in de zijbalk`);
@@ -260,8 +260,8 @@ async function loopGroepen(page,label,eis){
           /* Sinds K2 staan alle groepen open: in een laag venster (1920×640) is de zijbalk hoger dan de ruimte boven het
              einde van het vel. Dan schuift hij (bestaand gedrag) met het vel mee omhoog en sluit hij precies aan op het einde
              van het vel; past hij wel, dan blijft hij helemaal in beeld. */
-          /* Bovenmaat van de zijbalk: 16px, bij een lage pagina (≤960px) 10px, zoals op de subpagina's (eigenaar 25 november). */
-          const past=(h<=960?10:16)+o2.paneel.height+16<=o2.sheet.bottom+1;
+          /* Centraal bij voldoende hoogte, bovenaan bij lage schermen; eindgrens van het vel blijft leidend. */
+          const past=(h<=960?10:Math.max(16,(h-o2.paneel.height)/2))+o2.paneel.height+16<=o2.sheet.bottom+1;
           assert(o2.paneel.bottom<=o2.sheet.bottom-15&&(past?o2.paneel.top>=-1:Math.abs(o2.paneel.bottom-(o2.sheet.bottom-16))<=2),`${label}: zijbalk na dichtklikken onderaan verkeerd geplaatst (${Math.round(o2.paneel.top)}–${Math.round(o2.paneel.bottom)}, vel tot ${Math.round(o2.sheet.bottom)}, ${past?"past":"past niet, hoort aan te sluiten"})`);
           /* Wisselen van venstergrootte: zijbalk -> uitklapmenu (alles dicht, één groep tegelijk) -> zijbalk (alles open) */
           await page.setViewportSize({width:1366,height:768});await sleep(300);
