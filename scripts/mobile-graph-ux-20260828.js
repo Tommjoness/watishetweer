@@ -1824,10 +1824,20 @@ function bewaakGrafiekLabels(){
       const box=vakken.get(el);if(!box||!rechthoekenBotsen(box,lijnVak,1))continue;
       const tijd=tijdBij.get(el),tbox=tijd&&vakken.get(tijd),groep=tbox?[el,tijd]:[el];
       const punt=puntVan(el);
-      const zet=kiesVrijeVerschuiving((dx,dy)=>groep.every(t=>{
+      const vrij=(dx,dy)=>groep.every(t=>{
         const nb=verschoven(vakken.get(t),dx,dy);
         return !rechthoekenBotsen(nb,lijnVak,1)&&!botst(t,nb,groep)&&(!punt||t!==el||afstandVakTotPunt(nb,punt.x,punt.y)<=14)&&(!nuTekst||!vakken.get(nuTekst)||!rechthoekenBotsen(nb,vakken.get(nuTekst),1));
-      }),bewakingsKandidaten(box,punt));
+      });
+      const kandidaten=bewakingsKandidaten(box,punt);
+      let zet=kiesVrijeVerschuiving(vrij,kandidaten);
+      /* Ook de andere kant van de stip proberen als de reguliere verschuivingen
+         die niet bereiken. De afstandsgrens en alle botsingschecks blijven gelijk. */
+      if(!zet&&punt){
+        const dxs=[...new Set(kandidaten.map(k=>k[0]))];
+        const dys=[4,6,8,10,12].flatMap(d=>[punt.y+d-box.y,punt.y-d-box.y-box.height]);
+        const extra=dxs.flatMap(dx=>dys.map(dy=>[dx,Math.round(dy*10)/10])).sort((a,b)=>a[0]*a[0]+a[1]*a[1]-b[0]*b[0]-b[1]*b[1]);
+        zet=kiesVrijeVerschuiving(vrij,extra);
+      }
       if(!zet)continue; // De regressietest bewaakt ook situaties zonder vrije plek.
       for(const t of groep){const x=t.getAttribute("x"),y=t.getAttribute("y"),nx=String(Number(x)+zet[0]),ny=String(Number(y)+zet[1]),box=vakken.get(t);
         verplaatst.set(t,{x,y,nx,ny,box});t.setAttribute("x",nx);t.setAttribute("y",ny);vakken.set(t,verschoven(box,...zet));}
