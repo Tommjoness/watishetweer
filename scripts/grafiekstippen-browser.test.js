@@ -413,6 +413,8 @@ async function piekNuProeven(browser,root){
           scrub.style.display="none";
           await Promise.resolve();
           const begin=plek(),rustvak=nu.getBBox();
+            const labels=()=>[...svg.querySelectorAll("text")].filter(t=>!t.closest("#scrub")&&t.getAttribute("display")!=="none"&&t.getClientRects().length&&/^-?\d+°$/.test(t.textContent.trim()));
+            const rustLabels=new Map(labels().map(t=>[t,[t.getAttribute("x"),t.getAttribute("y")].join(",")]));
           for(const [i,v] of g.T.entries()){
             if(!Number.isFinite(v))continue;
             hit.dispatchEvent(new PointerEvent("pointermove",{clientX:r.left+g.x(i)*schaal,clientY:r.top+g.pt*schaal,pointerType:"mouse"}));
@@ -438,9 +440,10 @@ async function piekNuProeven(browser,root){
           scrub.style.display="none";
           await Promise.resolve();
           if(plek()!==begin)fouten.push("rustpositie");
+            for(const [t,pos] of rustLabels)if(!t.isConnected||!labels().includes(t)||[t.getAttribute("x"),t.getAttribute("y")].join(",")!==pos)fouten.push({reden:"temperatuurlabel niet hersteld",tekst:t.textContent.trim()});
           return fouten;
         });
-        assert.deepEqual(selectieFouten,[],label+": het nu-label wijkt alleen uit voor de selectielijn en keert terug");
+        assert.deepEqual(selectieFouten,[],label+": selectielijn en labels: "+JSON.stringify(selectieFouten));
         /* Desktop: het nu-label houdt rechts van de rode lijn een vrije plek. */
         if(w>=1100){
           const nu=await page.evaluate(()=>{const svg=document.getElementById("chart"),t=[...svg.querySelectorAll("text")].filter(e=>!e.closest("#scrub")&&e.getAttribute("display")!=="none"&&e.getClientRects().length);
