@@ -122,7 +122,8 @@ server.listen(0, async () => {
       const cfg = SEIZOENSPAGINAS.find(p => p.slug === "voorjaarsvakantie");
       const context = await browser.newContext({ viewport: { width: taal === "nl" ? 390 : 1366, height: 900 } });
       try {
-        await context.route("https://api.open-meteo.com/**", route => route.fulfill({json:antwoord(cfg,"2027-02-17")}));
+        let aanvragen=0;
+        await context.route("https://api.open-meteo.com/**", route => {aanvragen++;return route.fulfill({json:antwoord(cfg,"2027-02-17")});});
         const plaatsTab = await context.newPage();
         await plaatsTab.goto(base + "/locatie-fixture");
         const plaats = p => plaatsTab.evaluate(value => {
@@ -161,6 +162,60 @@ server.listen(0, async () => {
         await controleer(["noord","midden","zuid"],[17,18,19,20,21,22,23],landelijk);
         await plaats(null);
         await controleer(["noord","midden","zuid"],[17,18,19,20,21,22,23],landelijk);
+        /* UX-03: handmatig overschrijven, zonder wijziging van de weerplaats. */
+        const kies = async (keuze) => {
+          const knop=page.locator(`#seizoen-regiokeuze button[data-regiokeuze="${keuze}"]`);
+          await knop.click();
+          assert.equal(await knop.getAttribute("aria-pressed"),"true");
+          assert.equal(await page.locator('#seizoen-regiokeuze button[aria-pressed="true"]').count(),1);
+          assert.equal(await page.evaluate(()=>sessionStorage.getItem("weerbriefing.vakantieregio.sessie")),keuze);
+        };
+        const noord={lat:52.351,lon:5.265,land:"NL",label:"Almere"};
+        await plaats(noord);
+        await controleer(["noord"],[20,21,22,23],meld("Schoolvakantie voor je gekozen plaats in regio noord.","School holiday for your selected location in the northern region."));
+        await kies("zuid");
+        await controleer(["zuid"],[17,18,19,20,21],meld("Schoolvakantie voor regio zuid.","School holiday for the southern region."));
+        assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem("weerbriefing.plaats"))),noord,"handkeuze verandert weerplaats niet");
+        await plaats({lat:52.331,lon:5.543,land:"NL",label:"Zeewolde"});
+        await controleer(["zuid"],[17,18,19,20,21],meld("Schoolvakantie voor regio zuid.","School holiday for the southern region."));
+        await kies("alle");
+        await controleer(["noord","midden","zuid"],[17,18,19,20,21,22,23],landelijk);
+        await kies("auto");
+        await controleer(["midden"],[20,21,22,23],meld("Schoolvakantie voor je gekozen plaats in regio midden.","School holiday for your selected location in the central region."));
+        const voorGelijkeRegio=aanvragen;
+        await kies("midden");
+        await controleer(["midden"],[20,21,22,23],meld("Schoolvakantie voor regio midden.","School holiday for the central region."));
+        assert.equal(aanvragen,voorGelijkeRegio,"gelijke effectieve regio veroorzaakt geen nieuwe aanvraag");
+        await page.reload();
+        await controleer(["midden"],[20,21,22,23],meld("Schoolvakantie voor regio midden.","School holiday for the central region."));
+        assert.equal(await page.locator('#seizoen-regiokeuze button[data-regiokeuze="midden"]').getAttribute("aria-pressed"),"true");
+        await kies("alle");
+        await kies("zuid");
+        await kies("noord");
+        await controleer(["noord"],[20,21,22,23],meld("Schoolvakantie voor regio noord.","School holiday for the northern region."));
+        /* Regiokeuze blijft dezelfde tab volgen, ook bij identieke vakantiedatums. */
+        for(const slug of ["herfstvakantie","kerstvakantie","meivakantie","zomervakantie","voorjaarsvakantie"]){
+          await page.goto(base+"/"+slug+"/");
+          await page.waitForFunction(()=>document.querySelector('#seizoen-regiokeuze button[data-regiokeuze="noord"]')?.getAttribute("aria-pressed")==="true");
+          await page.waitForFunction(tekst=>document.getElementById("seizoen-regio").textContent===tekst,meld("Schoolvakantie voor regio noord.","School holiday for the northern region."));
+          if(taal==="en")await page.waitForFunction(()=>document.documentElement.lang==="en-GB");
+          assert.deepEqual(await page.locator("#seizoen-regiokeuze button").allTextContents(),taal==="nl"?["Automatisch","Alle regio's","Noord","Midden","Zuid"]:["Automatic","All regions","North","Central","South"]);
+          for(const breedte of [320,390,768,1366]){
+            await page.setViewportSize({width:breedte,height:900});
+            const maat=await page.locator("#seizoen-regiokeuze").evaluate(g=>[...g.querySelectorAll(".seizoen-regiokeuze-rij")].map(r=>[...r.children].map(b=>{const x=b.getBoundingClientRect();return {w:x.width,h:x.height,t:x.top,l:x.left,r:x.right};})));
+            assert.deepEqual(maat.map(r=>r.length),[2,3]);
+            for(const rij of maat){assert(rij.every(b=>Math.abs(b.w-rij[0].w)<1&&Math.abs(b.t-rij[0].t)<1&&b.h>=44),slug+": even brede en hoge knoppen per rij");}
+            assert(Math.abs(maat[0][0].l-maat[1][0].l)<1&&Math.abs(maat[0][1].r-maat[1][2].r)<1,slug+": gelijke buitenranden");
+            assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),slug+": geen overloop");
+          }
+        }
+        await page.locator('#seizoen-regiokeuze button[data-regiokeuze="alle"]').focus();
+        await page.keyboard.press("Space");
+        await controleer(["noord","midden","zuid"],[17,18,19,20,21,22,23],landelijk);
+        await page.evaluate(()=>sessionStorage.setItem("weerbriefing.vakantieregio.sessie","ongeldig"));
+        await page.reload();
+        await controleer(["midden"],[20,21,22,23],meld("Schoolvakantie voor je gekozen plaats in regio midden.","School holiday for your selected location in the central region."));
+        assert.equal(await page.locator('#seizoen-regiokeuze button[data-regiokeuze="auto"]').getAttribute("aria-pressed"),"true");
         assert.deepEqual(fouten, [], taal + ": regiowissels zonder scriptfouten");
         const bron = await page.evaluate(() => { const p = document.getElementById("seizoen-regio-bron"); return p && { tekst: p.textContent.replace(/\s+/g, " ").trim(), links: [...p.querySelectorAll("a")].map(a => [a.textContent, a.getAttribute("href")]) }; });
         assert.equal(bron && bron.tekst, meld("Schoolvakantieregio bij je plaats: gemeentegrenzen uit BRK Bestuurlijke Gebieden (Kadaster, CC BY 4.0) en de Wijk- en buurtkaart (CBS en Kadaster), bewerkt door watishetweer.nl.", "School holiday region for your location: municipal boundaries from BRK Bestuurlijke Gebieden (Kadaster, CC BY 4.0) and the Wijk- en buurtkaart (CBS and Kadaster), adapted by watishetweer.nl."), taal + ": bronvermelding regiokaart");

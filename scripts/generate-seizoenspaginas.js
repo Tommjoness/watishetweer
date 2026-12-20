@@ -63,6 +63,7 @@ const STIJL=`<style>
 :root{--paper:#f4f5f3;--sheet:#fff;--ink:#12211c;--ink-70:#41514b;--muted:#65716c;--rule:#dce1de;--serif:"Bodoni Moda",Georgia,serif;--sans:"Instrument Sans",system-ui,-apple-system,sans-serif}
 html[data-thema="donker"]{--paper:#0a0a0a;--sheet:#141414;--ink:#ededed;--ink-70:#b8b8b8;--muted:#999;--rule:#2a2a2a}
 *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 var(--sans);padding:32px 20px}.kaart{max-width:760px;margin:auto;background:var(--sheet);border:1px solid var(--rule);padding:32px}h1{font:400 36px/1.15 var(--serif);margin:0 0 18px}h2{font-size:17px;margin:30px 0 8px}p{margin:10px 0;color:var(--ink-70)}a{color:inherit}.seizoen-aftel-kop{margin:0 0 6px;font-size:21px;line-height:1.25;font-weight:600}h2{font-size:18px;line-height:1.3}main .seizoen-dag h3{font-size:18px;line-height:1.35;font-weight:600}main .seizoen-dag thead th{font-size:14px;line-height:1.4}.seizoen-later{font-size:14px;color:var(--muted)}.seizoen-aftellen.tekst{font:inherit;color:var(--ink-70);margin:0 0 6px}.seizoen-fout-blok .seizoen-fout{margin-bottom:0}.seizoen-opnieuw{display:block;margin-top:8px;min-height:44px;padding:8px 16px;font:inherit;color:var(--ink);background:transparent;border:1px solid var(--ink);cursor:pointer}.klein{color:var(--muted);font-size:15px;line-height:1.5}
+.seizoen-regiokeuze{max-width:440px;margin:20px auto 0;color:var(--ink)}.seizoen-regiokeuze[hidden]{display:none}.seizoen-regiokeuze-label{font-size:15px;font-weight:500;line-height:1.4;margin:0 0 8px;color:var(--ink)}.seizoen-regiokeuze-rij{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.seizoen-regiokeuze-rij+ .seizoen-regiokeuze-rij{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:6px}.seizoen-regiokeuze button{min-width:0;min-height:44px;padding:8px 4px;font:500 14px/1.3 var(--sans);color:var(--ink);background:transparent;border:1px solid var(--rule);border-radius:4px;cursor:pointer;overflow-wrap:anywhere}.seizoen-regiokeuze button[aria-pressed="true"]{background:var(--ink);color:var(--sheet);border-color:var(--ink)}.seizoen-regiokeuze button:not([aria-pressed="true"]):hover{border-color:var(--ink)}.seizoen-regiokeuze button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .seizoen-status{margin:22px 0 0;padding:18px 0 4px;border-top:1px solid var(--rule)}
 .seizoen-aftellen{font:400 24px/1.25 var(--serif);color:var(--ink);margin:0 0 6px}
 .seizoen-aftellen.groot{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 14px}
@@ -239,7 +240,11 @@ ${witteKerst?WK.STIJL:""}
 ${witteKerst?"<main>":""}
 <p${witteKerst?' class="wk-return"':""}><a href="/">← Terug naar het weer</a></p>
 <h1 id="seizoen-kop">${esc(cfg.naam)} ${t.jaar}</h1>
-${witteKerst?"":`<p>${esc(cfg.intro)}</p>\n`}<section class="seizoen-status${witteKerst?" wk-antwoord":""}" aria-labelledby="seizoen-kop" aria-live="polite">
+${witteKerst?"":`<p>${esc(cfg.intro)}</p>\n`}${vakantie?`<div class="seizoen-regiokeuze" id="seizoen-regiokeuze" role="group" aria-labelledby="seizoen-regiokeuze-label" hidden>
+<p class="seizoen-regiokeuze-label" id="seizoen-regiokeuze-label">Vakantieregio</p>
+<div class="seizoen-regiokeuze-rij"><button type="button" data-regiokeuze="auto" aria-pressed="true">Automatisch</button><button type="button" data-regiokeuze="alle" aria-pressed="false">Alle regio's</button></div>
+<div class="seizoen-regiokeuze-rij"><button type="button" data-regiokeuze="noord" aria-pressed="false">Noord</button><button type="button" data-regiokeuze="midden" aria-pressed="false">Midden</button><button type="button" data-regiokeuze="zuid" aria-pressed="false">Zuid</button></div>
+</div>\n`:""}<section class="seizoen-status${witteKerst?" wk-antwoord":""}" aria-labelledby="seizoen-kop" aria-live="polite">
 ${cfg.soort==="vakantie"?`<p class="klein" id="seizoen-regio">Landelijk overzicht van alle schoolvakantieregio's.</p>`:""}
 ${labelHtml}<p class="seizoen-aftellen" id="seizoen-aftellen" hidden></p>
 ${witteKerst?"":meldingHtml}
