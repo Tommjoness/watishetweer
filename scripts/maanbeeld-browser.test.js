@@ -265,6 +265,34 @@ server.listen(0, async () => {
     }
     console.log("Maanpagina UX: vier breedtes, M1-layout/formaten, themakeuze, systeem-Auto, disclosure, overflow en foutvrij geslaagd.");
 
+    /* De toelichting volgt beide randen van het fasenoverzicht, ook op brede schermen. */
+    for (const width of [320, 390, 768, 1366, 1920]) for (const taal of ["nl", "en"]) {
+      const ctx = await browser.newContext({viewport:{width,height:900},colorScheme:"light",serviceWorkers:"block",locale:taal==="en"?"en-GB":"nl-NL"});
+      try {
+        const page = await ctx.newPage();
+        await page.goto(`http://127.0.0.1:${port}/maan/?taal=${taal}`, {waitUntil:"load"});
+        await page.waitForFunction(lang=>document.documentElement.lang===lang,taal==="en"?"en-GB":"nl");
+        await page.waitForFunction(()=>document.querySelectorAll("#nz-maan-fasen li").length===4);
+        await page.evaluate(()=>document.fonts.ready);
+        for (const theme of ["light", "dark"]) {
+          await page.emulateMedia({colorScheme:theme});
+          await page.waitForFunction(dark=>(document.documentElement.getAttribute("data-thema")==="donker")===dark,theme==="dark");
+          const label = `${width}px ${taal} ${theme}`;
+          const m = await page.evaluate(()=>{
+            const raster = document.querySelector("#nz-maan-fasen").getBoundingClientRect();
+            const selectors = [".nz-maan-inleiding", ".nz-maan-tijdregel", ".nz-maan-uitleg", ".nz-sterren-sectie", ".nz-sterren-sectie p"];
+            return {overflow:document.documentElement.scrollWidth-innerWidth, edges:selectors.map(selector=>{
+              const r=document.querySelector(selector).getBoundingClientRect();
+              return {selector,left:r.left-raster.left,right:r.right-raster.right};
+            })};
+          });
+          assert(m.overflow<=1,`${label}: geen horizontale overflow (${m.overflow}px)`);
+          for (const e of m.edges) assert(Math.abs(e.left)<=1&&Math.abs(e.right)<=1,`${label}: ${e.selector} uitlijning ${e.left}/${e.right}px`);
+        }
+      } finally { await ctx.close(); }
+    }
+    console.log("Maanpagina uitlijning: 20 combinaties van breedte, taal en thema geslaagd.");
+
     const url = `http://127.0.0.1:${port}/maan/`;
     const overgang = await browser.newPage();
     try {

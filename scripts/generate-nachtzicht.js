@@ -167,9 +167,9 @@ main.nz-maan-pagina{max-width:1140px;margin:0 auto;padding:12px clamp(20px,4vw,4
 .nz-maan-pagina .nz-fase-komma{font-size:0;line-height:0}
 .nz-maan-pagina .nz-fase-tijd{display:block;color:var(--ink);font-weight:500;margin-top:1px}
 /* Toelichting, uitklapbare uitleg en Sterren kijken in rem voor echte 200%-tekstvergroting. */
-.nz-maan-pagina .nz-maan-inleiding{margin:clamp(28px,3.8vw,38px) 0 0;font-size:1.0625rem;line-height:1.65;color:var(--ink-70);max-width:min(48rem,100%);overflow-wrap:break-word}
-.nz-maan-pagina .nz-maan-tijdregel{margin:20px 0 0;font-size:.9375rem;line-height:1.6;color:var(--ink-70);max-width:min(48rem,100%);overflow-wrap:break-word}
-.nz-maan-pagina .nz-maan-uitleg{margin:22px 0 0;max-width:min(48rem,100%);border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:0}
+.nz-maan-pagina .nz-maan-inleiding{margin:clamp(28px,3.8vw,38px) 0 0;font-size:1.0625rem;line-height:1.65;color:var(--ink-70);max-width:100%;overflow-wrap:break-word}
+.nz-maan-pagina .nz-maan-tijdregel{margin:20px 0 0;font-size:.9375rem;line-height:1.6;color:var(--ink-70);max-width:100%;overflow-wrap:break-word}
+.nz-maan-pagina .nz-maan-uitleg{margin:22px 0 0;max-width:100%;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:0}
 .nz-maan-pagina .nz-maan-uitleg summary{list-style:none;cursor:pointer;min-height:48px;padding:10px 0;display:flex;align-items:center;justify-content:space-between;gap:12px;font:600 .9375rem/1.35 var(--sans);color:var(--ink);overflow-wrap:break-word}
 .nz-maan-pagina .nz-maan-uitleg summary::-webkit-details-marker{display:none}
 .nz-maan-pagina .nz-maan-uitleg summary::marker{content:""}
@@ -177,7 +177,7 @@ main.nz-maan-pagina{max-width:1140px;margin:0 auto;padding:12px clamp(20px,4vw,4
 .nz-maan-pagina .nz-maan-uitleg[open] summary::after{transform:translateY(2px) rotate(-135deg)}
 @media(prefers-reduced-motion:reduce){.nz-maan-pagina .nz-maan-uitleg summary::after{transition:none}}
 .nz-maan-pagina .nz-maan-uitleg p{margin:0 0 16px;max-width:none;font-size:.9375rem;line-height:1.65;color:var(--ink-70);overflow-wrap:break-word}
-.nz-maan-pagina .nz-sterren-sectie{margin-top:30px;max-width:min(48rem,100%)}
+.nz-maan-pagina .nz-sterren-sectie{margin-top:30px;max-width:100%}
 .nz-maan-pagina .nz-sterren-sectie h2{margin:0 0 8px;max-width:none;font:600 1.125rem/1.3 var(--sans);color:var(--ink);overflow-wrap:break-word}
 .nz-maan-pagina .nz-sterren-sectie p{margin:0;max-width:none;font-size:1rem;line-height:1.65;color:var(--ink-70);overflow-wrap:break-word}
 .nz-maan-pagina .nz-sterren-sectie a{text-underline-offset:3px}
