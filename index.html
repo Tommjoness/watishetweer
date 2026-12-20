@@ -3508,7 +3508,7 @@ q.addEventListener("input",()=>{
       const d=await j("https://geocoding-api.open-meteo.com/v1/search?name="+encodeURIComponent(v)+"&count=6&language=nl&format=json");
       if(generatie!==zoekGeneratie)return;
       const resultaten=uniekeZoekResultaten(Array.isArray(d.results)?d.results:[]);
-      if(!resultaten.length){zoekMeldingToon("Niets gevonden");return;}
+      if(!resultaten.length){zoekMeldingToon("Niets gevonden. Controleer de spelling of probeer een plaats in de buurt.");return;}
       const details=zoekResultaatDetails(resultaten);
       res.innerHTML=resultaten.map((r,i)=>{
         const {type,detail}=details[i],inhoud=(type?`<span class="zoekresultaat-type">${type}</span>`:"")+(type&&detail?", ":"")+esc(detail);

@@ -129,10 +129,12 @@ async function controleer(browserType,naam){
     const nieuw=await page.evaluate(()=>({opties:[...document.querySelectorAll("#res [role='option']")].map(x=>x.dataset.nm),status:document.getElementById("zoekstatus").textContent,expanded:document.getElementById("q").getAttribute("aria-expanded")}));
     assert.deepEqual(nieuw,{opties:["Colombo"],status:"1 plaats gevonden.",expanded:"true"},naam+": nieuwe zoekresultaten/status zijn niet coherent: "+JSON.stringify(nieuw));
 
-    await invoer.fill("Bestaat beslist niet");
-    await page.waitForSelector("#zoekmelding.on");
-    const leeg=await page.evaluate(()=>({melding:document.getElementById("zoekmelding").textContent,rol:document.getElementById("zoekmelding").getAttribute("role"),opties:document.querySelectorAll("#res [role='option']").length,resOpen:document.getElementById("res").classList.contains("on"),expanded:document.getElementById("q").getAttribute("aria-expanded")}));
-    assert.deepEqual(leeg,{melding:"Niets gevonden",rol:"status",opties:0,resOpen:false,expanded:"false"},naam+": lege zoekstate gebruikt geen afzonderlijke statussemantiek");
+    for(const onbekend of ["Almree","Bestaat beslist niet"]){
+      await invoer.fill(onbekend);
+      await page.waitForFunction(()=>{const el=document.getElementById("zoekmelding");return el.classList.contains("on")&&el.textContent.startsWith("Niets gevonden.");});
+      const leeg=await page.evaluate(()=>({melding:document.getElementById("zoekmelding").textContent,rol:document.getElementById("zoekmelding").getAttribute("role"),opties:document.querySelectorAll("#res [role='option']").length,resOpen:document.getElementById("res").classList.contains("on"),expanded:document.getElementById("q").getAttribute("aria-expanded")}));
+      assert.deepEqual(leeg,{melding:"Niets gevonden. Controleer de spelling of probeer een plaats in de buurt.",rol:"status",opties:0,resOpen:false,expanded:"false"},naam+": lege zoekstate gebruikt geen afzonderlijke statussemantiek");
+    }
 
     await page.setViewportSize({width:320,height:844});
     const smal=await page.evaluate(()=>{

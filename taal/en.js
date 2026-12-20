@@ -231,7 +231,7 @@
     "Zoek een plaats": "Search for a place",
     "Plaatsen zoeken…": "Search places…",
     "Zoekresultaten": "Search results",
-    "Niets gevonden": "Nothing found",
+    "Niets gevonden. Controleer de spelling of probeer een plaats in de buurt.": "Nothing found. Check the spelling or try a nearby place.",
     /* Soort locatie in een zoekresultaat, alleen bij gelijke naam en regio (Singapore stad/land). */
     "hoofdstad": "capital", "land": "country", "eiland": "island", "luchthaven": "airport", "regio": "region", "plaats": "place",
     "Mijn locatie": "My location",
