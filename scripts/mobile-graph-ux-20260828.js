@@ -1508,6 +1508,7 @@ function grafiekTekstVak(el,meetLabel=false){
    Gebruik bij iedere selectie hetzelfde vertrekpunt, zodat het label terugkeert
    zodra de oorspronkelijke plek weer vrij is. */
 let nuSelectieObserver;
+let herstelTemperatuurSelectie=()=>{};
 /* Een tijdelijke uitwijkplek is nooit de rustpositie: staat het label nog precies waar deze functie het zelf
    neerzette, dan is de bewaarde rustpositie de oorsprong. Heeft iets anders het label verplaatst (nieuwe
    plaatsing, andere geometrie of een nieuw element), dan is de huidige plek de nieuwe oorsprong. */
@@ -1518,10 +1519,19 @@ function nuRustOorsprong(nu){
   const bewaard=rust.every(v=>v!==null)&&geplaatst.every(v=>v!==null)&&huidig.every((v,i)=>v===geplaatst[i]);
   return (bewaard?rust:huidig).map(Number);
 }
-function plaatsNuBijSelectie(svg,nu,box,geometrie,botst){
+function plaatsNuBijSelectie(svg,nu,box,geometrie,botst,herstel,verplaats){
   nuSelectieObserver?.disconnect();
   const scrub=svg.querySelector("#scrub");
-  if(!scrub||!nu||!box)return;
+  if(!scrub)return;
+  if(!nu||!box){
+    const plaats=()=>{
+      herstel();
+      const lijn=zichtbaarInGrafiek(scrub,svg)?scrub.querySelector(":scope > line"):null;
+      if(lijn){const [x,y1,y2]=["x1","y1","y2"].map(a=>Number(lijn.getAttribute(a)));verplaats({x:x-.5,y:Math.min(y1,y2),width:1,height:Math.abs(y2-y1)},lijn);}
+    };
+    nuSelectieObserver=new MutationObserver(plaats);
+    nuSelectieObserver.observe(scrub,{childList:true,attributes:true,attributeFilter:["style"]});plaats();return;
+  }
   const oorsprong=nuRustOorsprong(nu);
   oorsprong.forEach((v,i)=>nu.setAttribute("data-now-rust-"+["x","y"][i],String(v)));
   /* De gemeten tekstbox hoort bij de plek waar het label nu getekend staat; alle kandidaten, kolommen en
@@ -1546,6 +1556,7 @@ function plaatsNuBijSelectie(svg,nu,box,geometrie,botst){
     const sleutel=`${x},${y1},${y2}`;
     if(sleutel===laatsteLijn)return;
     laatsteLijn=sleutel;
+    herstel();
     const lijnVak={x:x-0.5,y:Math.min(y1,y2),width:1,height:Math.abs(y2-y1)};
     let plek=basis;
     if(plek&&rechthoekenBotsen(vakOp(...plek),lijnVak)){
@@ -1561,7 +1572,7 @@ function plaatsNuBijSelectie(svg,nu,box,geometrie,botst){
         plek=kiesVrijeVerschuiving(vrij,langsPlot.flatMap(dy=>kolommen.map(dx=>[dx,dy])));
       }
     }
-    if(!plek){nu.setAttribute("display","none");nu.setAttribute("data-now-select-verborgen","1");return;}
+    if(!plek){nu.setAttribute("display","none");nu.setAttribute("data-now-select-verborgen","1");verplaats(lijnVak,lijn);return;}
     nu.removeAttribute("display");
     nu.removeAttribute("data-now-select-verborgen");
     for(const [i,a] of ["x","y"].entries()){
@@ -1569,6 +1580,7 @@ function plaatsNuBijSelectie(svg,nu,box,geometrie,botst){
       if(nu.getAttribute(a)!==v)nu.setAttribute(a,v);
       nu.setAttribute("data-now-geplaatst-"+a,v);
     }
+    verplaats(lijnVak,lijn);
   };
   waarnemer=new MutationObserver(plaats);
   nuSelectieObserver=waarnemer;
@@ -1633,6 +1645,7 @@ function stippenAlleenBovenTijd(){
 }
 
 function bewaakGrafiekLabels(){
+  herstelTemperatuurSelectie();
   const svg=document.getElementById("chart"),g=typeof S!=="undefined"&&S.geo;
   if(!svg||!g)return;
   const vb=svg.viewBox&&svg.viewBox.baseVal,W=vb&&vb.width,H=vb&&vb.height;
@@ -1788,13 +1801,79 @@ function bewaakGrafiekLabels(){
       vakken.set(t,verschoven(vakken.get(t),keuzeXY[0],keuzeXY[1]));
     });
   });
-  if(nuTekst&&nuLijnen.length){
-    /* Gebruik het effectieve font en de eindposities van de andere labels. */
-    teksten.forEach(el=>vakken.set(el,el.isConnected&&zichtbaarInGrafiek(el,svg)?grafiekTekstVak(el,el===nuTekst):null));
-    plaatsNuBijSelectie(svg,nuTekst,vakken.get(nuTekst),
-      {H,stip:nuStip,rood:nuLijnen[0].x+0.75},
-      vak=>botst(nuTekst,vak,[nuTekst]));
-  }
+  /* UX-19: meet de definitieve labels eenmaal per render. Alleen labels die
+     de selectielijn raken wijken uit; bij een ander uur of loslaten terug. */
+  teksten.forEach(el=>vakken.set(el,el.isConnected&&zichtbaarInGrafiek(el,svg)?grafiekTekstVak(el,el===nuTekst||isWaarde(el)):null));
+  const verplaatst=new Map();
+    let onderbrokenLijn=null;
+  const herstel=()=>{
+    if(onderbrokenLijn){onderbrokenLijn.removeAttribute("stroke-dasharray");onderbrokenLijn=null;}
+    for(const [el,{x,y,nx,ny,box}] of verplaatst){
+      if(el.isConnected&&el.getAttribute("x")===nx&&el.getAttribute("y")===ny){el.setAttribute("x",x);el.setAttribute("y",y);}
+      vakken.set(el,box);
+    }
+    verplaatst.clear();
+  };
+  herstelTemperatuurSelectie=herstel;
+  const nuBegin=nuTekst?vakken.get(nuTekst):null,nuBeginXY=nuTekst?["x","y"].map(a=>Number(nuTekst.getAttribute(a))):null;
+  const verplaats=(lijnVak,lijn)=>{
+    if(!Object.values(lijnVak).every(Number.isFinite)||!lijnVak.height)return;
+    if(nuTekst&&nuBegin&&nuBeginXY.every(Number.isFinite)){
+      const x=Number(nuTekst.getAttribute("x")),y=Number(nuTekst.getAttribute("y"));
+      vakken.set(nuTekst,zichtbaarInGrafiek(nuTekst,svg)?verschoven(nuBegin,x-nuBeginXY[0],y-nuBeginXY[1]):null);
+    }
+    const gaten=[];
+      for(const el of beweegbaar.filter(isWaarde)){
+      const box=vakken.get(el);if(!box||!rechthoekenBotsen(box,lijnVak,1))continue;
+      const tijd=tijdBij.get(el),tbox=tijd&&vakken.get(tijd),groep=tbox?[el,tijd]:[el];
+      const punt=puntVan(el);
+      const vrij=(dx,dy)=>groep.every(t=>{
+        const nb=verschoven(vakken.get(t),dx,dy);
+        return !rechthoekenBotsen(nb,lijnVak,1)&&!botst(t,nb,groep)&&(!punt||t!==el||afstandVakTotPunt(nb,punt.x,punt.y)<=14)&&(!nuTekst||!vakken.get(nuTekst)||!rechthoekenBotsen(nb,vakken.get(nuTekst),1));
+      });
+      const kandidaten=bewakingsKandidaten(box,punt);
+      let zet=kiesVrijeVerschuiving(vrij,kandidaten);
+      /* Ook de andere kant van de stip proberen als de reguliere verschuivingen
+         die niet bereiken. De afstandsgrens en alle botsingschecks blijven gelijk. */
+      if(!zet&&punt){
+        const dxs=[...new Set(kandidaten.map(k=>k[0]))];
+        const dys=[4,6,8,10,12].flatMap(d=>[punt.y+d-box.y,punt.y-d-box.y-box.height]);
+        const extra=dxs.flatMap(dx=>dys.map(dy=>[dx,Math.round(dy*10)/10])).sort((a,b)=>a[0]*a[0]+a[1]*a[1]-b[0]*b[0]-b[1]*b[1]);
+        zet=kiesVrijeVerschuiving(vrij,extra);
+      }
+      /* Bij de smalle grafiekrand kan alleen een tussenliggende positie vrij zijn.
+         Doorzoek uitsluitend de bestaande 14-eenhedenzone rond het eigen punt. */
+      if(!zet&&punt){
+        const bereik=(lo,hi)=>Array.from({length:Math.max(0,Math.floor(hi)-Math.ceil(lo)+1)},(_,i)=>Math.ceil(lo)+i);
+        const xs=bereik(punt.x-14-box.x-box.width,punt.x+14-box.x);
+        const ys=bereik(punt.y-14-box.y-box.height,punt.y+14-box.y);
+        const precies=xs.flatMap(dx=>ys.map(dy=>[dx,dy])).filter(([dx,dy])=>afstandVakTotPunt(verschoven(box,dx,dy),punt.x,punt.y)<=14).sort((a,b)=>a[0]*a[0]+a[1]*a[1]-b[0]*b[0]-b[1]*b[1]);
+        zet=kiesVrijeVerschuiving(vrij,precies);
+      }
+      if(!zet){
+          /* Hergebruik het definitieve, per render gemeten labelvak; geen layoutread bij selectie. */
+          const b=box,x=lijnVak.x+.5,y=lijnVak.y,h=lijnVak.height;
+          if(x>=b.x-1&&x<=b.x+b.width+1){
+            const a=Math.max(0,b.y-y-1.5),z=Math.min(h,b.y+b.height-y+1.5);
+            if(z>a)gaten.push([a,z]);
+          }
+          continue;
+        }
+      for(const t of groep){const x=t.getAttribute("x"),y=t.getAttribute("y"),nx=String(Number(x)+zet[0]),ny=String(Number(y)+zet[1]),box=vakken.get(t);
+        verplaatst.set(t,{x,y,nx,ny,box});t.setAttribute("x",nx);t.setAttribute("y",ny);vakken.set(t,verschoven(box,...zet));}
+    }
+    if(lijn&&gaten.length){
+        /* Alleen onderbreken ter hoogte van onvermijdelijke tekst. */
+        const h=lijnVak.height,omgekeerd=Number(lijn.getAttribute("y1"))>Number(lijn.getAttribute("y2"));
+        const delen=(omgekeerd?gaten.map(([a,b])=>[h-b,h-a]):gaten).sort((a,b)=>a[0]-b[0]);
+        const samen=[];for(const [a,b] of delen){const laatst=samen.at(-1);if(laatst&&a<=laatst[1])laatst[1]=Math.max(laatst[1],b);else samen.push([a,b]);}
+        const patroon=[];let einde=0;for(const [a,b] of samen){patroon.push(a-einde,b-a);einde=b;}patroon.push(h-einde,0);
+        lijn.setAttribute("stroke-dasharray",patroon.join(" "));onderbrokenLijn=lijn;
+    }
+  };
+  plaatsNuBijSelectie(svg,nuLijnen.length?nuTekst:null,vakken.get(nuTekst),
+    {H,stip:nuStip,rood:nuLijnen.length?nuLijnen[0].x+0.75:0},
+    vak=>botst(nuTekst,vak,[nuTekst]),herstel,verplaats);
 }
 
 let uurAsToken=0;

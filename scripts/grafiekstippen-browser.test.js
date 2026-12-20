@@ -38,8 +38,8 @@ const REEKSEN={
     morgen:{0:14.3,1:14.0,2:13.8,3:13.6,4:13.5,5:13.4,6:13.4,7:13.2,8:13.6,9:14.4,10:15.5,11:16.6,12:17.5,13:18.2}}
 };
 let REEKS=REEKSEN.plateau;
-function fixture(){
-  const VANDAAG=REEKS.vandaag,MORGEN=REEKS.morgen;
+function fixture(reeks=REEKS){
+  const VANDAAG=reeks.vandaag,MORGEN=reeks.morgen;
   const d=bouw({temp:(u,dag)=>dag===0&&u in VANDAAG?VANDAAG[u]:dag===1&&u in MORGEN?MORGEN[u]:18,som:0});
   d.latitude=52.09;d.longitude=5.12;d.daily.sunshine_duration=d.daily.time.map(()=>21600);
   d.current.temperature_2m=18.4;
@@ -133,7 +133,7 @@ function meet(){
    plannen na het tekenen nog rondes), in het Nederlands én Engels en op smalle schermen.
    De rondes lopen op een stilgezette klok, zodat ze deterministisch tijdens de selectie vallen. */
 const KLOK_NU=new Date("2026-07-22T12:39:00Z");
-async function openKlok(browser,root,w,h,taal){
+async function openKlok(browser,root,w,h,taal,reeks=REEKS){
   const context=await browser.newContext({viewport:{width:w,height:h},locale:taal==="en"?"en-GB":"nl-NL",timezoneId:"Europe/Amsterdam",serviceWorkers:"block",isMobile:w<700,hasTouch:w<700});
   const page=await context.newPage(),fouten=[];
   page.on("pageerror",e=>fouten.push(String(e)));
@@ -142,7 +142,7 @@ async function openKlok(browser,root,w,h,taal){
   await page.clock.pauseAt(new Date(KLOK_NU.getTime()+1000));
   await page.route("**/*",async r=>{
     const u=new URL(r.request().url());
-    if(u.hostname==="api.open-meteo.com"||u.pathname==="/api/forecast")return r.fulfill({json:fixture()});
+    if(u.hostname==="api.open-meteo.com"||u.pathname==="/api/forecast")return r.fulfill({json:fixture(reeks)});
     if(u.hostname==="air-quality-api.open-meteo.com")return r.fulfill({json:{current:{european_aqi:22},hourly:{time:["2026-07-22T10:00"],grass_pollen:[0],birch_pollen:[0],alder_pollen:[0],mugwort_pollen:[0],ragweed_pollen:[0]}}});
     if(u.pathname==="/api/waarschuwingen")return r.fulfill({json:{bron:"test",dekking:true,land:"NL",lijst:[]}});
     if(u.pathname==="/api/neerslag")return r.fulfill({json:{nowcast:null,actueel:null,bron:"test"}});
@@ -172,19 +172,28 @@ const laatLos=page=>page.evaluate(()=>document.querySelector("#chart #hit").disp
 const gelijk=(a,b)=>a&&b&&Math.abs(a.x-b.x)<0.01&&Math.abs(a.y-b.y)<0.01&&a.dy===b.dy&&a.weg===b.weg;
 async function herplaatsingProeven(browser,root){
   const rapport=[];
+  /* Afzonderlijke reeks: bij een afkoeling raakt de verkorte lijn het rustvak van Nu werkelijk. */
+  const botsingReeks={...REEKSEN.dalTussenAstijden,vandaag:{...REEKSEN.dalTussenAstijden.vandaag,14:18.4,15:17.2,16:14.5,17:14.5,18:15.5}};
+  const openBotsing=(...args)=>openKlok(...args,botsingReeks);
+  const kiesBotsing=async(page,uur,label)=>{
+    const vak=await page.evaluate(()=>{const nu=[...document.querySelectorAll("#chart text")].find(el=>/^(?:nu|now)\s/.test(el.textContent.trim()));const b=nu.getBBox();return {x:b.x,y:b.y,w:b.width,h:b.height};});
+    await kies(page,uur);
+    const lijn=await page.evaluate(()=>{const l=document.querySelector("#chart #scrub > line");return l&&["x1","y1","x2","y2"].map(k=>Number(l.getAttribute(k)));});
+    assert(lijn&&lijn.every(Number.isFinite)&&lijn[0]===lijn[2]&&lijn[0]>vak.x&&lijn[0]<vak.x+vak.w&&Math.min(lijn[1],lijn[3])<vak.y+vak.h&&Math.max(lijn[1],lijn[3])>vak.y,label+": fixture moet een echte lijnbotsing veroorzaken "+JSON.stringify({vak,lijn}));
+  };
   for(const taal of ["nl","en"])for(const [w,h] of [[320,700],[390,844]]){
     const label=taal+" "+w+"px";
     /* Controle: dezelfde pagina zonder selectie, na alle geplande rondes. */
-    const ctl=await openKlok(browser,root,w,h,taal);
+    const ctl=await openBotsing(browser,root,w,h,taal);
     await ctl.page.clock.runFor(3000);
     const rust=await nuPlek(ctl.page);
     await ctl.context.close();
     assert(rust&&!rust.weg,label+": de controlepagina heeft geen zichtbaar nu-label");
 
     /* 1 en 2: herplaatsing tijdens een actieve selectie, meerdere opeenvolgende rondes, daarna loslaten. */
-    const t=await openKlok(browser,root,w,h,taal);
+    const t=await openBotsing(browser,root,w,h,taal);
     try{
-      await kies(t.page,2);
+      await kiesBotsing(t.page,2,label);
       const uitgeweken=await nuPlek(t.page);
       assert(uitgeweken&&!uitgeweken.weg&&!gelijk(uitgeweken,rust),label+": het nu-label wijkt niet uit voor de selectielijn bij uur 2 (proef zegt niets)");
       const ronden=[];
@@ -198,7 +207,7 @@ async function herplaatsingProeven(browser,root){
       assert(gelijk(await nuPlek(t.page),rust),label+": de rustpositie verschuift na opeenvolgende selecties");
 
       /* 4: herplaatsing terwijl het label tijdelijk verborgen is (de toestand die plaatsNuBijSelectie zelf zet). */
-      await kies(t.page,2);
+      await kiesBotsing(t.page,2,label);
       await t.page.evaluate(()=>{const nu=[...document.querySelectorAll("#chart text")].find(el=>/^(?:nu|now)\s/.test(el.textContent.trim()));nu.setAttribute("display","none");nu.setAttribute("data-now-select-verborgen","1");});
       await t.page.clock.runFor(600);
       await laatLos(t.page);await t.page.clock.runFor(100);
@@ -212,11 +221,11 @@ async function herplaatsingProeven(browser,root){
      niet op een verouderde rustpositie. Controle: dezelfde breedte direct geladen. */
   for(const taal of ["nl","en"]){
     const label=taal+" 390 naar 360px";
-    const ctl=await openKlok(browser,root,360,800,taal);await ctl.page.clock.runFor(3000);
+    const ctl=await openBotsing(browser,root,360,800,taal);await ctl.page.clock.runFor(3000);
     const rust=await nuPlek(ctl.page);await ctl.context.close();
-    const t=await openKlok(browser,root,390,844,taal);
+    const t=await openBotsing(browser,root,390,844,taal);
     try{
-      await kies(t.page,2);await t.page.clock.runFor(600);
+      await kiesBotsing(t.page,2,label);await t.page.clock.runFor(600);
       await t.page.setViewportSize({width:360,height:800});
       await t.page.clock.runFor(3000);
       await t.page.waitForFunction(()=>!!document.querySelector("#chart #hit"));
@@ -413,14 +422,36 @@ async function piekNuProeven(browser,root){
           scrub.style.display="none";
           await Promise.resolve();
           const begin=plek(),rustvak=nu.getBBox();
+            const labels=()=>[...svg.querySelectorAll("text")].filter(t=>!t.closest("#scrub")&&t.getAttribute("display")!=="none"&&t.getClientRects().length&&/^-?\d+°$/.test(t.textContent.trim()));
+            const rustLabels=new Map(labels().map(t=>[t,[t.getAttribute("x"),t.getAttribute("y")].join(",")]));
           for(const [i,v] of g.T.entries()){
             if(!Number.isFinite(v))continue;
             hit.dispatchEvent(new PointerEvent("pointermove",{clientX:r.left+g.x(i)*schaal,clientY:r.top+g.pt*schaal,pointerType:"mouse"}));
             await Promise.resolve();
             const kruis=svg.querySelector("#scrub > line"),stijl=kruis&&getComputedStyle(kruis);
-            if(!nu?.getClientRects().length||!stijl||stijl.maskImage!=="none"||stijl.strokeDasharray!=="none"){
+            if(!nu?.getClientRects().length||!stijl||stijl.maskImage!=="none"){
               fouten.push(i);continue;
             }
+            /* UX-19: de selectielijn eindigt exact in het centrum van de gekozen stip,
+               zowel bij een piek als bij een dal en op ieder geldig uur. */
+            const stip=scrub.querySelector(":scope > circle");
+            const bijna=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<0.01;
+            const y1=Number(kruis.getAttribute("y1")),y2=Number(kruis.getAttribute("y2"));
+            const x1=Number(kruis.getAttribute("x1")),x2=Number(kruis.getAttribute("x2"));
+            if(!stip||!bijna(x1,g.x(i))||!bijna(x2,g.x(i))||!bijna(y1,g.pt)||!bijna(y2,g.y(v))||!bijna(x2,Number(stip.getAttribute("cx")))||!bijna(y2,Number(stip.getAttribute("cy"))))fouten.push({uur:i,reden:"selectielijn eindigt niet in stip",x1,x2,y1,y2});
+            const tempLabels=[...svg.querySelectorAll("text")].filter(t=>!t.closest("#scrub")&&t.getAttribute("display")!=="none"&&t.getClientRects().length&&/^-?\d+°$/.test(t.textContent.trim()));
+            const lengte=Math.abs(y2-y1),boven=Math.min(y1,y2),gaten=[];
+                  const delen=stijl.strokeDasharray==="none"?[]:stijl.strokeDasharray.split(/[, ]+/).filter(Boolean).map(parseFloat);
+                  for(const t of tempLabels){const vak=t.getBBox(),rand=(Number(t.getAttribute("stroke-width"))||0)/2;
+                  /* Onafhankelijke browsergeometrie inclusief de zichtbare tekstcontour. */
+                  if(x1>=vak.x-rand-1&&x1<=vak.x+vak.width+rand+1){const a=Math.max(0,vak.y-rand-boven-1.5),b=Math.min(lengte,vak.y+vak.height+rand-boven+1.5);if(b>a)gaten.push(y2>=y1?[a,b]:[lengte-b,lengte-a]);}
+                    if(!delen.length&&x1>vak.x&&x1<vak.x+vak.width&&boven<vak.y+vak.height&&boven+lengte>vak.y)fouten.push({uur:i,reden:"selectielijn door temperatuurtekst",tekst:t.textContent.trim()});}
+                  const sam=[];for(const [a,b] of gaten.sort((a,b)=>a[0]-b[0])){const l=sam.at(-1);if(l&&a<=l[1])l[1]=Math.max(l[1],b);else sam.push([a,b]);}
+                  if(delen.length){
+                    const verwacht=[];let pos=0;for(const [a,b] of sam){verwacht.push(a-pos,b-a);pos=b;}verwacht.push(lengte-pos,0);
+                    if(!sam.length||delen.length!==verwacht.length||delen.some((d,j)=>!Number.isFinite(d)||Math.abs(d-verwacht[j])>.05))fouten.push({uur:i,reden:"onderbreking buiten label",delen,verwacht});
+                  }
+                  for(const t of rustLabels.keys())if(!t.isConnected||!tempLabels.includes(t))fouten.push({uur:i,reden:"temperatuurlabel verdwenen",tekst:t.textContent.trim()});
             const b=nu.getBBox(),x=Number(kruis.getAttribute("x1"));
             if(x>=b.x&&x<=b.x+b.width&&Number(kruis.getAttribute("y1"))<b.y+b.height&&Number(kruis.getAttribute("y2"))>b.y)fouten.push(i);
             if((x<rustvak.x-3||x>rustvak.x+rustvak.width+3)&&plek()!==begin)fouten.push(i);
@@ -429,9 +460,11 @@ async function piekNuProeven(browser,root){
           scrub.style.display="none";
           await Promise.resolve();
           if(plek()!==begin)fouten.push("rustpositie");
+                  if(svg.querySelector("#scrub > line[stroke-dasharray]"))fouten.push("onderbreking niet opgeruimd");
+            for(const [t,pos] of rustLabels)if(!t.isConnected||!labels().includes(t)||[t.getAttribute("x"),t.getAttribute("y")].join(",")!==pos)fouten.push({reden:"temperatuurlabel niet hersteld",tekst:t.textContent.trim()});
           return fouten;
         });
-        assert.deepEqual(selectieFouten,[],label+": het nu-label wijkt alleen uit voor de doorlopende selectielijn en keert terug");
+        assert.deepEqual(selectieFouten,[],label+": selectielijn en labels: "+JSON.stringify(selectieFouten));
         /* Desktop: het nu-label houdt rechts van de rode lijn een vrije plek. */
         if(w>=1100){
           const nu=await page.evaluate(()=>{const svg=document.getElementById("chart"),t=[...svg.querySelectorAll("text")].filter(e=>!e.closest("#scrub")&&e.getAttribute("display")!=="none"&&e.getClientRects().length);
@@ -504,5 +537,5 @@ async function piekNuProeven(browser,root){
   const piekProeven=await piekNuProeven(browser,root);
   console.log("NULABEL piekNu OK: "+piekProeven.join(", "));
   }finally{await browser.close();server.close();}
-  console.log("Grafiekstippen OK op 390, 820, 1366 en 1920px voor twee reeksen; het nu-label ontwijkt de doorlopende selectielijn en staat op desktop rechts van de nu-lijn.");
+  console.log("Grafiekstippen OK op 390, 820, 1366 en 1920px voor twee reeksen; het nu-label ontwijkt de selectielijn en staat op desktop rechts van de nu-lijn.");
 })().catch(e=>{console.error(e);server.close();process.exit(1);});
