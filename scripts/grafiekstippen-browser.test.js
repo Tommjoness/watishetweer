@@ -38,8 +38,8 @@ const REEKSEN={
     morgen:{0:14.3,1:14.0,2:13.8,3:13.6,4:13.5,5:13.4,6:13.4,7:13.2,8:13.6,9:14.4,10:15.5,11:16.6,12:17.5,13:18.2}}
 };
 let REEKS=REEKSEN.plateau;
-function fixture(){
-  const VANDAAG=REEKS.vandaag,MORGEN=REEKS.morgen;
+function fixture(reeks=REEKS){
+  const VANDAAG=reeks.vandaag,MORGEN=reeks.morgen;
   const d=bouw({temp:(u,dag)=>dag===0&&u in VANDAAG?VANDAAG[u]:dag===1&&u in MORGEN?MORGEN[u]:18,som:0});
   d.latitude=52.09;d.longitude=5.12;d.daily.sunshine_duration=d.daily.time.map(()=>21600);
   d.current.temperature_2m=18.4;
@@ -133,7 +133,7 @@ function meet(){
    plannen na het tekenen nog rondes), in het Nederlands én Engels en op smalle schermen.
    De rondes lopen op een stilgezette klok, zodat ze deterministisch tijdens de selectie vallen. */
 const KLOK_NU=new Date("2026-07-22T12:39:00Z");
-async function openKlok(browser,root,w,h,taal){
+async function openKlok(browser,root,w,h,taal,reeks=REEKS){
   const context=await browser.newContext({viewport:{width:w,height:h},locale:taal==="en"?"en-GB":"nl-NL",timezoneId:"Europe/Amsterdam",serviceWorkers:"block",isMobile:w<700,hasTouch:w<700});
   const page=await context.newPage(),fouten=[];
   page.on("pageerror",e=>fouten.push(String(e)));
@@ -142,7 +142,7 @@ async function openKlok(browser,root,w,h,taal){
   await page.clock.pauseAt(new Date(KLOK_NU.getTime()+1000));
   await page.route("**/*",async r=>{
     const u=new URL(r.request().url());
-    if(u.hostname==="api.open-meteo.com"||u.pathname==="/api/forecast")return r.fulfill({json:fixture()});
+    if(u.hostname==="api.open-meteo.com"||u.pathname==="/api/forecast")return r.fulfill({json:fixture(reeks)});
     if(u.hostname==="air-quality-api.open-meteo.com")return r.fulfill({json:{current:{european_aqi:22},hourly:{time:["2026-07-22T10:00"],grass_pollen:[0],birch_pollen:[0],alder_pollen:[0],mugwort_pollen:[0],ragweed_pollen:[0]}}});
     if(u.pathname==="/api/waarschuwingen")return r.fulfill({json:{bron:"test",dekking:true,land:"NL",lijst:[]}});
     if(u.pathname==="/api/neerslag")return r.fulfill({json:{nowcast:null,actueel:null,bron:"test"}});
@@ -172,19 +172,28 @@ const laatLos=page=>page.evaluate(()=>document.querySelector("#chart #hit").disp
 const gelijk=(a,b)=>a&&b&&Math.abs(a.x-b.x)<0.01&&Math.abs(a.y-b.y)<0.01&&a.dy===b.dy&&a.weg===b.weg;
 async function herplaatsingProeven(browser,root){
   const rapport=[];
+  /* Afzonderlijke reeks: bij een afkoeling raakt de verkorte lijn het rustvak van Nu werkelijk. */
+  const botsingReeks={...REEKSEN.dalTussenAstijden,vandaag:{...REEKSEN.dalTussenAstijden.vandaag,14:18.4,15:17.2,16:14.5,17:14.5,18:15.5}};
+  const openBotsing=(...args)=>openKlok(...args,botsingReeks);
+  const kiesBotsing=async(page,uur,label)=>{
+    const vak=await page.evaluate(()=>{const nu=[...document.querySelectorAll("#chart text")].find(el=>/^(?:nu|now)\s/.test(el.textContent.trim()));const b=nu.getBBox();return {x:b.x,y:b.y,w:b.width,h:b.height};});
+    await kies(page,uur);
+    const lijn=await page.evaluate(()=>{const l=document.querySelector("#chart #scrub > line");return l&&["x1","y1","x2","y2"].map(k=>Number(l.getAttribute(k)));});
+    assert(lijn&&lijn.every(Number.isFinite)&&lijn[0]===lijn[2]&&lijn[0]>vak.x&&lijn[0]<vak.x+vak.w&&Math.min(lijn[1],lijn[3])<vak.y+vak.h&&Math.max(lijn[1],lijn[3])>vak.y,label+": fixture moet een echte lijnbotsing veroorzaken "+JSON.stringify({vak,lijn}));
+  };
   for(const taal of ["nl","en"])for(const [w,h] of [[320,700],[390,844]]){
     const label=taal+" "+w+"px";
     /* Controle: dezelfde pagina zonder selectie, na alle geplande rondes. */
-    const ctl=await openKlok(browser,root,w,h,taal);
+    const ctl=await openBotsing(browser,root,w,h,taal);
     await ctl.page.clock.runFor(3000);
     const rust=await nuPlek(ctl.page);
     await ctl.context.close();
     assert(rust&&!rust.weg,label+": de controlepagina heeft geen zichtbaar nu-label");
 
     /* 1 en 2: herplaatsing tijdens een actieve selectie, meerdere opeenvolgende rondes, daarna loslaten. */
-    const t=await openKlok(browser,root,w,h,taal);
+    const t=await openBotsing(browser,root,w,h,taal);
     try{
-      await kies(t.page,2);
+      await kiesBotsing(t.page,2,label);
       const uitgeweken=await nuPlek(t.page);
       assert(uitgeweken&&!uitgeweken.weg&&!gelijk(uitgeweken,rust),label+": het nu-label wijkt niet uit voor de selectielijn bij uur 2 (proef zegt niets)");
       const ronden=[];
@@ -198,7 +207,7 @@ async function herplaatsingProeven(browser,root){
       assert(gelijk(await nuPlek(t.page),rust),label+": de rustpositie verschuift na opeenvolgende selecties");
 
       /* 4: herplaatsing terwijl het label tijdelijk verborgen is (de toestand die plaatsNuBijSelectie zelf zet). */
-      await kies(t.page,2);
+      await kiesBotsing(t.page,2,label);
       await t.page.evaluate(()=>{const nu=[...document.querySelectorAll("#chart text")].find(el=>/^(?:nu|now)\s/.test(el.textContent.trim()));nu.setAttribute("display","none");nu.setAttribute("data-now-select-verborgen","1");});
       await t.page.clock.runFor(600);
       await laatLos(t.page);await t.page.clock.runFor(100);
@@ -212,11 +221,11 @@ async function herplaatsingProeven(browser,root){
      niet op een verouderde rustpositie. Controle: dezelfde breedte direct geladen. */
   for(const taal of ["nl","en"]){
     const label=taal+" 390 naar 360px";
-    const ctl=await openKlok(browser,root,360,800,taal);await ctl.page.clock.runFor(3000);
+    const ctl=await openBotsing(browser,root,360,800,taal);await ctl.page.clock.runFor(3000);
     const rust=await nuPlek(ctl.page);await ctl.context.close();
-    const t=await openKlok(browser,root,390,844,taal);
+    const t=await openBotsing(browser,root,390,844,taal);
     try{
-      await kies(t.page,2);await t.page.clock.runFor(600);
+      await kiesBotsing(t.page,2,label);await t.page.clock.runFor(600);
       await t.page.setViewportSize({width:360,height:800});
       await t.page.clock.runFor(3000);
       await t.page.waitForFunction(()=>!!document.querySelector("#chart #hit"));
