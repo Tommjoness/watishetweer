@@ -13,6 +13,7 @@ const EERSTE_BEZOEK_BRON=`  // D. eerste bezoek: geen automatische gps-prompt. D
 const EERSTE_BEZOEK_PRODUCTIE=`  // D. eerste bezoek: Amsterdam is de neutrale standaardlocatie. Er wordt
   //    geen gps-toestemming gevraagd; zodra iemand zelf een plaats kiest, wordt
   //    die keuze normaal als laatst gebruikte plaats onthouden.
+  standaardPlaats=true;
   q.value="Amsterdam";
   load(52.3676,4.9041,"Amsterdam",false,true,"NL");`;
 

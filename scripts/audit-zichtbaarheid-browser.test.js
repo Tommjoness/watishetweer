@@ -134,6 +134,32 @@ server.listen(0, async () => {
       await ctx.close();
     }
 
+    /* UX-06: Amsterdam is alleen in een lege context een standaardlocatie.
+       De plaatsnaam blijft intact; na een echte zoekkeuze verdwijnt het label. */
+    for(const breedte of [390,1366]){
+      for(const taalkeuze of ["","en"]){
+        taal=taalkeuze;
+        const bezoek=await browser.newContext({viewport:{width:breedte,height:900},hasTouch:breedte<760});
+        try{
+          const pagina=await bezoek.newPage();
+          const fouten=[];
+          pagina.on("pageerror",e=>fouten.push(e.message));
+          await pagina.goto(`http://127.0.0.1:${port}/`,{waitUntil:"load"});
+          const label=taalkeuze==="en"?"Default location":"Standaardlocatie";
+          await pagina.waitForFunction(label=>document.getElementById("plaatsregio")?.textContent.endsWith(label),label,{timeout:15000});
+          assert(await pagina.locator("#plaatsregio").isVisible(),breedte+"px: standaardlabel zichtbaar");
+          assert.equal(await pagina.locator("#place").getAttribute("aria-label"),"Amsterdam");
+          await pagina.locator("#q").fill("Utrecht");
+          const resultaat=pagina.locator("#res [role=option]").first();
+          await resultaat.waitFor({state:"visible"});
+          if(breedte<760)await resultaat.tap();else await resultaat.click();
+          await pagina.waitForFunction(()=>document.getElementById("place")?.getAttribute("aria-label")==="Utrecht");
+          assert(!(await pagina.locator("#plaatsregio").textContent()).includes(label),"label na plaatskeuze verdwenen");
+          assert.deepEqual(fouten,[],"paginafouten: "+fouten.join(" | "));
+        }finally{await bezoek.close();}
+      }
+    }
+
     /* Engels: land in het Engels, regio onvertaald (komt al uit de geocoder), stempel vertaald. */
     taal = "en";
     const { ctx, page, fouten } = await open(browser, port, 390);

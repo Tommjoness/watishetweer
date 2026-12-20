@@ -1111,6 +1111,7 @@ function maan(d){
 
 /* ---------- state ---------- */
 const S={lat:null,lon:null,label:"",land:null,d:null,air:null,i0:0,dag:null,op:0,luchtOp:0,waarschuwingenOp:0,verversMislukt:false,geo:null,bereik:24,actieveWaarschuwingen:[]};
+let standaardPlaats=false;
 const KEY_P="weerbriefing.plaats",KEY_D="weerbriefing.data",KEY_L="weerbriefing.lijst";
 const ls={
   get(k,f){try{const v=localStorage.getItem(k);return v?JSON.parse(v):f;}catch(e){return f;}},
@@ -1184,14 +1185,25 @@ function toonPlaatsRegio(){
     el=document.createElement("p");el.id="plaatsregio";el.setAttribute("translate","no");
     place.insertAdjacentElement("afterend",el);
   }
-  const tekst=S.lat==null?"":plaatsRegioTekst(S.lat,S.lon,S.label,S.land);
+  let tekst=S.lat==null?"":plaatsRegioTekst(S.lat,S.lon,S.label,S.land);
+  if(standaardPlaats&&S.label==="Amsterdam"&&Math.abs(S.lat-52.3676)<0.001&&Math.abs(S.lon-4.9041)<0.001){
+    const label=/^en\b/i.test(document.documentElement.getAttribute("lang")||"")?"Default location":"Standaardlocatie";
+    tekst=[tekst,label].filter(Boolean).join(" · ");
+  }
   if(el.textContent!==tekst)el.textContent=tekst;
+}
+function gekozenPlaats(){
+  if(standaardPlaats){standaardPlaats=false;toonPlaatsRegio();}
 }
 /* Iedere renderlaag die de plaatskop opnieuw schrijft, werkt zo ook de regel
    eronder bij; de klok in de kop wijzigt alleen een kind-element en telt niet mee. */
 (function(){
   const place=document.getElementById("place");
-  if(place&&typeof MutationObserver==="function")new MutationObserver(toonPlaatsRegio).observe(place,{childList:true});
+  if(place&&typeof MutationObserver==="function"){
+    const obs=new MutationObserver(toonPlaatsRegio);
+    obs.observe(place,{childList:true});
+    obs.observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});
+  }
 })();
 /* Het opstartscript (bootstrap) vraagt de volledige verwachting al aan terwijl
    deze app nog wordt geladen, met exact dezelfde adresopbouw (de bouwstap
@@ -3254,6 +3266,7 @@ function chips(){
   c.querySelectorAll(".chipplaats[data-i]").forEach(el=>{
     el.addEventListener("click",()=>{
       const p=ls.get(KEY_L,[])[+el.dataset.i];
+      gekozenPlaats();
       document.getElementById("q").value=p.label;load(p.lat,p.lon,p.label,false,true,p.land||null);
     });
   });
@@ -3493,6 +3506,7 @@ function zoekKies(el){
   if(!el)return;
   zoekVeldEigenInvoer=false;zoekVeldUitgesteld=null;
   ++zoekGeneratie;clearTimeout(timer);zoekPanelenSluit(true);zoekStatus.textContent="";
+  gekozenPlaats();
   onthoudRegio(el.dataset.lat,el.dataset.lon,el.dataset.regio);
   q.value=el.dataset.nm;zoekIndex=-1;gpsGeneratie++;load(el.dataset.lat,el.dataset.lon,el.dataset.nm,false,true,el.dataset.land||null);
 }
@@ -3671,6 +3685,7 @@ async function locatieNu(modus){
         return;
       }
 
+      gekozenPlaats();
       onthoudRegio(la,lo,regio);
       q.value=nm;
       await load(la,lo,nm,false,true,land);

@@ -31,7 +31,7 @@ const SUBPAGINA = `<!doctype html><html lang="nl"><head><meta charset="utf-8"><t
 <script src="/LADER" defer data-taal-lader></script></body></html>`;
 
 async function open(browser, { lader, bundelNaam, bundel }, url, voorbereiding, html = PAGINA, viewport) {
-  const ctx = await browser.newContext(viewport ? { viewport } : {});
+  const ctx = await browser.newContext(viewport ? { viewport, hasTouch: viewport.width < 760 } : {});
   const page = await ctx.newPage();
   const geladen = [], aangevraagd = [];
   await ctx.route("**/*", route => {
@@ -194,6 +194,22 @@ async function open(browser, { lader, bundelNaam, bundel }, url, voorbereiding, 
   assert.equal(await t.page.evaluate(() => window.__contactGekopieerd), "support@watishetweer.nl", "contact: kopieeractie geeft exact het adres door");
   await t.ctx.close();
 
+  /* UX-14: Nederlandse fallback via touch op mobiel en toetsenbord op desktop. */
+  for(const width of [390,1366]){
+    t=await open(browser,b,"/contact/?taal=nl",null,contactHtml,{width,height:844});
+    const p=t.page,knop=p.locator("#kopieer-adres");
+    assert.equal(await p.locator("#contact-adres").getAttribute("href"),"mailto:support@watishetweer.nl");
+    assert.equal(await p.locator(".contact-actions a").getAttribute("href"),"mailto:support@watishetweer.nl");
+    assert.equal(await knop.textContent(),"Kopieer e-mailadres");
+    await p.evaluate(()=>Object.defineProperty(navigator,"clipboard",{configurable:true,value:undefined}));
+    if(width===390)await knop.tap();else await knop.press("Enter");
+    await p.waitForFunction(()=>document.getElementById("kopie-status").textContent==="Kopiëren lukte niet. Selecteer het e-mailadres hierboven om het handmatig te kopiëren.");
+    await p.evaluate(()=>Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async text=>{window.__contactGekopieerd=text;}}}));
+    if(width===390)await knop.tap();else await knop.press("Space");
+    await p.waitForFunction(()=>document.getElementById("kopie-status").textContent==="E-mailadres gekopieerd.");
+    assert.equal(await p.evaluate(()=>window.__contactGekopieerd),"support@watishetweer.nl");
+    await t.ctx.close();
+  }
   await browser.close();
   console.log(`Taallader-browsertest geslaagd: standaard Nederlands zonder bundel, ?taal=en/nl, bewaarde keuze, geblokkeerde opslag en schakelaar ${instellingen.schakelaarZichtbaar ? "zichtbaar" : "verborgen"}.`);
 })().catch(e => { console.error(e); process.exit(1); });
