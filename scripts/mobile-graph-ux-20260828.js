@@ -1838,6 +1838,15 @@ function bewaakGrafiekLabels(){
         const extra=dxs.flatMap(dx=>dys.map(dy=>[dx,Math.round(dy*10)/10])).sort((a,b)=>a[0]*a[0]+a[1]*a[1]-b[0]*b[0]-b[1]*b[1]);
         zet=kiesVrijeVerschuiving(vrij,extra);
       }
+      /* Bij de smalle grafiekrand kan alleen een tussenliggende positie vrij zijn.
+         Doorzoek uitsluitend de bestaande 14-eenhedenzone rond het eigen punt. */
+      if(!zet&&punt){
+        const bereik=(lo,hi)=>Array.from({length:Math.max(0,Math.floor(hi)-Math.ceil(lo)+1)},(_,i)=>Math.ceil(lo)+i);
+        const xs=bereik(punt.x-14-box.x-box.width,punt.x+14-box.x);
+        const ys=bereik(punt.y-14-box.y-box.height,punt.y+14-box.y);
+        const precies=xs.flatMap(dx=>ys.map(dy=>[dx,dy])).filter(([dx,dy])=>afstandVakTotPunt(verschoven(box,dx,dy),punt.x,punt.y)<=14).sort((a,b)=>a[0]*a[0]+a[1]*a[1]-b[0]*b[0]-b[1]*b[1]);
+        zet=kiesVrijeVerschuiving(vrij,precies);
+      }
       if(!zet)continue; // De regressietest bewaakt ook situaties zonder vrije plek.
       for(const t of groep){const x=t.getAttribute("x"),y=t.getAttribute("y"),nx=String(Number(x)+zet[0]),ny=String(Number(y)+zet[1]),box=vakken.get(t);
         verplaatst.set(t,{x,y,nx,ny,box});t.setAttribute("x",nx);t.setAttribute("y",ny);vakken.set(t,verschoven(box,...zet));}
