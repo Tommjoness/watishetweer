@@ -198,6 +198,15 @@ function pasToe(html,rel,vandaag){
   return uit;
 }
 
+/* Cloudflare kopieert de 404 pas na de gewone taalbuild. Gebruik exact de
+   reeds gebouwde lader, ook in de browsertest van het productie-artifact. */
+function pasToe404(html,publicDir,vandaag){
+  const start=fs.readFileSync(path.join(publicDir,"index.html"),"utf8");
+  const tags=[...start.matchAll(/<script src="\/(taal-[0-9a-f]{12}\.js)" defer data-taal-lader><\/script>/g)];
+  if(tags.length!==1||!fs.existsSync(path.join(publicDir,tags[0][1])))throw new Error("404: gebouwde taallader ontbreekt of is niet uniek.");
+  return require("./apply-taal.js").pasHtmlAan(pasToe(html,"404.html",vandaag),tags[0][1]);
+}
+
 function vandaagNl(){return new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Amsterdam",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());}
 
 function main(){
@@ -217,4 +226,4 @@ function main(){
 }
 
 if(require.main===module)main();
-module.exports={OUT,STYLE_ID,KOP_ID,CSS,SCRIPT_BRON,SCRIPT_NAAM,LOGO,kopHtml,pasToe,isSubpagina,vandaagNl,main};
+module.exports={OUT,STYLE_ID,KOP_ID,CSS,SCRIPT_BRON,SCRIPT_NAAM,LOGO,kopHtml,pasToe,pasToe404,isSubpagina,vandaagNl,main};

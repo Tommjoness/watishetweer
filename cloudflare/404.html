@@ -6,15 +6,16 @@
   <meta name="robots" content="noindex,nofollow">
   <title>Pagina niet gevonden | Wat is het weer?</title>
   <style>
-    :root{color-scheme:light dark;font-family:Arial,sans-serif;background:#f5f3ee;color:#171717}
+    :root{color-scheme:light;font-family:Arial,sans-serif;--paper:#f5f3ee;--sheet:#fff;--ink:#171717;--ink-70:#4a4a4a;--rule:#c5c3be;background:var(--paper);color:var(--ink)}
     *{box-sizing:border-box}
-    body{margin:0;background:#f5f3ee;color:#171717}
-    main{width:min(560px,calc(100% - 40px));margin:40px auto 48px;border-top:1px solid #171717;padding-top:28px}
+    body{margin:0;background:var(--paper);color:var(--ink)}
+    main{width:min(560px,calc(100% - 40px));margin:40px auto 48px;border-top:1px solid var(--ink);padding-top:28px}
     .code{font-size:.85rem;letter-spacing:.12em;text-transform:uppercase;opacity:.65}
     h1{font-size:clamp(2rem,7vw,4rem);line-height:1;margin:12px 0 18px;font-weight:600}
     p{font-size:1rem;line-height:1.6;max-width:44ch;margin:0 0 24px}
     a{display:inline-block;color:inherit;text-underline-offset:4px;font-weight:600}
-    @media(prefers-color-scheme:dark){:root,body{background:#111;color:#f5f3ee}main{border-color:#f5f3ee}}
+    :root[data-thema="donker"]{color-scheme:dark;--paper:#111;--sheet:#1c1c1c;--ink:#f5f3ee;--ink-70:#c4c2bd;--rule:#65635e}
+    @media(prefers-color-scheme:dark){:root:not([data-thema="licht"]){color-scheme:dark;--paper:#111;--sheet:#1c1c1c;--ink:#f5f3ee;--ink-70:#c4c2bd;--rule:#65635e}}
   </style>
 </head>
 <body>
