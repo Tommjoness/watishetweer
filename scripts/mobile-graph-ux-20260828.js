@@ -1527,7 +1527,7 @@ function plaatsNuBijSelectie(svg,nu,box,geometrie,botst,herstel,verplaats){
     const plaats=()=>{
       herstel();
       const lijn=zichtbaarInGrafiek(scrub,svg)?scrub.querySelector(":scope > line"):null;
-      if(lijn){const [x,y1,y2]=["x1","y1","y2"].map(a=>Number(lijn.getAttribute(a)));verplaats({x:x-.5,y:Math.min(y1,y2),width:1,height:Math.abs(y2-y1)});}
+      if(lijn){const [x,y1,y2]=["x1","y1","y2"].map(a=>Number(lijn.getAttribute(a)));verplaats({x:x-.5,y:Math.min(y1,y2),width:1,height:Math.abs(y2-y1)},lijn);}
     };
     nuSelectieObserver=new MutationObserver(plaats);
     nuSelectieObserver.observe(scrub,{childList:true,attributes:true,attributeFilter:["style"]});plaats();return;
@@ -1572,7 +1572,7 @@ function plaatsNuBijSelectie(svg,nu,box,geometrie,botst,herstel,verplaats){
         plek=kiesVrijeVerschuiving(vrij,langsPlot.flatMap(dy=>kolommen.map(dx=>[dx,dy])));
       }
     }
-    if(!plek){nu.setAttribute("display","none");nu.setAttribute("data-now-select-verborgen","1");verplaats(lijnVak);return;}
+    if(!plek){nu.setAttribute("display","none");nu.setAttribute("data-now-select-verborgen","1");verplaats(lijnVak,lijn);return;}
     nu.removeAttribute("display");
     nu.removeAttribute("data-now-select-verborgen");
     for(const [i,a] of ["x","y"].entries()){
@@ -1580,7 +1580,7 @@ function plaatsNuBijSelectie(svg,nu,box,geometrie,botst,herstel,verplaats){
       if(nu.getAttribute(a)!==v)nu.setAttribute(a,v);
       nu.setAttribute("data-now-geplaatst-"+a,v);
     }
-    verplaats(lijnVak);
+    verplaats(lijnVak,lijn);
   };
   waarnemer=new MutationObserver(plaats);
   nuSelectieObserver=waarnemer;
@@ -1804,26 +1804,11 @@ function bewaakGrafiekLabels(){
   /* UX-19: meet de definitieve labels eenmaal per render. Alleen labels die
      de selectielijn raken wijken uit; bij een ander uur of loslaten terug. */
   teksten.forEach(el=>vakken.set(el,el.isConnected&&zichtbaarInGrafiek(el,svg)?grafiekTekstVak(el,el===nuTekst||isWaarde(el)):null));
-  const verplaatst=new Map(),koppelingen=[];
-    /* Een segment kan ook verticaal lopen: toets beide assen met een begrensd interval. */
-    const raaktVak=(seg,box,marge=0)=>{
-      if(!box)return false;
-      let lo=0,hi=1;
-      for(const [a,b,min,max] of [[seg[0][0],seg[1][0],box.x-marge,box.x+box.width+marge],[seg[0][1],seg[1][1],box.y-marge,box.y+box.height+marge]]){
-        const d=b-a;if(!d){if(a<min||a>max)return false;continue;}
-        const t=(min-a)/d,u=(max-a)/d;lo=Math.max(lo,Math.min(t,u));hi=Math.min(hi,Math.max(t,u));if(lo>hi)return false;
-      }
-      return true;
-    };
-    const segmentSnijdt=(a,b)=>{
-      const kruis=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);
-      if([0,1].some(i=>Math.max(a[0][i],a[1][i])<Math.min(b[0][i],b[1][i])||Math.max(b[0][i],b[1][i])<Math.min(a[0][i],a[1][i])))return false;
-      return kruis(...a,b[0])*kruis(...a,b[1])<=0&&kruis(...b,a[0])*kruis(...b,a[1])<=0;
-    };
+  const verplaatst=new Map();
+    let onderbrokenLijn=null;
   const herstel=()=>{
-      for(const {lijn,el} of koppelingen){lijn.remove();el.removeAttribute("data-ux19-temp-label");}
-      koppelingen.length=0;
-      for(const [el,{x,y,nx,ny,box}] of verplaatst){
+    if(onderbrokenLijn){onderbrokenLijn.removeAttribute("stroke-dasharray");onderbrokenLijn=null;}
+    for(const [el,{x,y,nx,ny,box}] of verplaatst){
       if(el.isConnected&&el.getAttribute("x")===nx&&el.getAttribute("y")===ny){el.setAttribute("x",x);el.setAttribute("y",y);}
       vakken.set(el,box);
     }
@@ -1831,19 +1816,20 @@ function bewaakGrafiekLabels(){
   };
   herstelTemperatuurSelectie=herstel;
   const nuBegin=nuTekst?vakken.get(nuTekst):null,nuBeginXY=nuTekst?["x","y"].map(a=>Number(nuTekst.getAttribute(a))):null;
-  const verplaats=lijnVak=>{
+  const verplaats=(lijnVak,lijn)=>{
     if(!Object.values(lijnVak).every(Number.isFinite)||!lijnVak.height)return;
     if(nuTekst&&nuBegin&&nuBeginXY.every(Number.isFinite)){
       const x=Number(nuTekst.getAttribute("x")),y=Number(nuTekst.getAttribute("y"));
       vakken.set(nuTekst,zichtbaarInGrafiek(nuTekst,svg)?verschoven(nuBegin,x-nuBeginXY[0],y-nuBeginXY[1]):null);
     }
-    for(const el of beweegbaar.filter(isWaarde)){
+    const gaten=[];
+      for(const el of beweegbaar.filter(isWaarde)){
       const box=vakken.get(el);if(!box||!rechthoekenBotsen(box,lijnVak,1))continue;
       const tijd=tijdBij.get(el),tbox=tijd&&vakken.get(tijd),groep=tbox?[el,tijd]:[el];
       const punt=puntVan(el);
-      const vrij=(dx,dy,limiet=14)=>groep.every(t=>{
-          const nb=verschoven(vakken.get(t),dx,dy);
-          return !rechthoekenBotsen(nb,lijnVak,1)&&!botst(t,nb,groep)&&(!punt||t!==el||afstandVakTotPunt(nb,punt.x,punt.y)<=limiet)&&(!nuTekst||!vakken.get(nuTekst)||!rechthoekenBotsen(nb,vakken.get(nuTekst),1))&&!koppelingen.some(k=>raaktVak(k.seg,nb,1));
+      const vrij=(dx,dy)=>groep.every(t=>{
+        const nb=verschoven(vakken.get(t),dx,dy);
+        return !rechthoekenBotsen(nb,lijnVak,1)&&!botst(t,nb,groep)&&(!punt||t!==el||afstandVakTotPunt(nb,punt.x,punt.y)<=14)&&(!nuTekst||!vakken.get(nuTekst)||!rechthoekenBotsen(nb,vakken.get(nuTekst),1));
       });
       const kandidaten=bewakingsKandidaten(box,punt);
       let zet=kiesVrijeVerschuiving(vrij,kandidaten);
@@ -1864,40 +1850,24 @@ function bewaakGrafiekLabels(){
         const precies=xs.flatMap(dx=>ys.map(dy=>[dx,dy])).filter(([dx,dy])=>afstandVakTotPunt(verschoven(box,dx,dy),punt.x,punt.y)<=14).sort((a,b)=>a[0]*a[0]+a[1]*a[1]-b[0]*b[0]-b[1]*b[1]);
         zet=kiesVrijeVerschuiving(vrij,precies);
       }
-      /* Alleen bij een vastgelopen gewone plaatsing: een tijdelijke, verbonden
-           uitwijkplek. De gewone 14-grens blijft ongewijzigd; tot maximaal 36
-           is een cijfer alleen toegestaan met een botsingsvrije koppeling. */
-        let verbinding=null;
-        if(!zet&&punt){
-          const limiet=36,afstand=k=>afstandVakTotPunt(verschoven(box,...k),punt.x,punt.y);
-          const bereik=(lo,hi)=>Array.from({length:Math.max(0,Math.floor(hi)-Math.ceil(lo)+1)},(_,i)=>Math.ceil(lo)+i);
-          const xs=bereik(punt.x-limiet-box.x-box.width,punt.x+limiet-box.x);
-          const ys=bereik(punt.y-limiet-box.y-box.height,punt.y+limiet-box.y);
-          const opties=xs.flatMap(dx=>ys.map(dy=>[dx,dy])).filter(k=>afstand(k)>14&&afstand(k)<=limiet)
-            .sort((a,b)=>afstand(a)-afstand(b)||a[0]*a[0]+a[1]*a[1]-b[0]*b[0]-b[1]*b[1]);
-          for(const k of opties){
-            if(!vrij(...k,limiet))continue;
-            const nb=verschoven(box,...k),qx=Math.max(nb.x,Math.min(punt.x,nb.x+nb.width)),qy=Math.max(nb.y,Math.min(punt.y,nb.y+nb.height));
-            const d=Math.hypot(qx-punt.x,qy-punt.y),ux=(qx-punt.x)/d,uy=(qy-punt.y)/d;
-            const start=Math.max(2.5,(Number(punt.r)||0)+1),eind=2;
-            const seg=[[punt.x+ux*start,punt.y+uy*start],[qx-ux*eind,qy-uy*eind]];
-            if(raaktVak(seg,lijnVak,.5)||nuLijnen.some(b=>raaktVak(seg,b,.5))||staven.some(b=>raaktVak(seg,b,.5))||iconen.some(b=>raaktVak(seg,b,.5)))continue;
-            if(stipVakken.some(b=>afstandVakTotPunt(b,punt.x,punt.y)>0&&raaktVak(seg,b,.5)))continue;
-            if(lijnen.some(ps=>ps.slice(1).some((b,i)=>segmentSnijdt(seg,[ps[i],b]))))continue;
-            if([...vakken].some(([t,b])=>t!==el&&raaktVak(seg,groep.includes(t)?verschoven(b,...k):b,.75)))continue;
-            if(koppelingen.some(a=>segmentSnijdt(seg,a.seg)))continue;
-            zet=k;verbinding=seg;break;
+      if(!zet){
+          const b=el.getBBox(),x=lijnVak.x+.5,y=lijnVak.y,h=lijnVak.height;
+          if(x>=b.x-1&&x<=b.x+b.width+1){
+            const a=Math.max(0,b.y-y-1.5),z=Math.min(h,b.y+b.height-y+1.5);
+            if(z>a)gaten.push([a,z]);
           }
+          continue;
         }
-        if(!zet)continue; // De regressietest bewaakt ook situaties zonder vrije plek.
       for(const t of groep){const x=t.getAttribute("x"),y=t.getAttribute("y"),nx=String(Number(x)+zet[0]),ny=String(Number(y)+zet[1]),box=vakken.get(t);
         verplaatst.set(t,{x,y,nx,ny,box});t.setAttribute("x",nx);t.setAttribute("y",ny);vakken.set(t,verschoven(box,...zet));}
-        if(verbinding){
-          const lijn=document.createElementNS(SVG_NS,"line"),id=String(koppelingen.length);
-          const [[x1,y1],[x2,y2]]=verbinding;
-          for(const [a,v] of Object.entries({x1,y1,x2,y2,stroke:"var(--ink)","stroke-width":.85,"stroke-opacity":.55,"stroke-dasharray":"2 2","pointer-events":"none","aria-hidden":"true","data-ux19-temp-leader":id}))lijn.setAttribute(a,String(v));
-          el.setAttribute("data-ux19-temp-label",id);el.parentNode.insertBefore(lijn,el);koppelingen.push({lijn,el,seg:verbinding});
-        }
+    }
+    if(lijn&&gaten.length){
+        /* Alleen onderbreken ter hoogte van onvermijdelijke tekst. */
+        const h=lijnVak.height,omgekeerd=Number(lijn.getAttribute("y1"))>Number(lijn.getAttribute("y2"));
+        const delen=(omgekeerd?gaten.map(([a,b])=>[h-b,h-a]):gaten).sort((a,b)=>a[0]-b[0]);
+        const samen=[];for(const [a,b] of delen){const laatst=samen.at(-1);if(laatst&&a<=laatst[1])laatst[1]=Math.max(laatst[1],b);else samen.push([a,b]);}
+        const patroon=[];let einde=0;for(const [a,b] of samen){patroon.push(a-einde,b-a);einde=b;}patroon.push(h-einde,0);
+        lijn.setAttribute("stroke-dasharray",patroon.join(" "));onderbrokenLijn=lijn;
     }
   };
   plaatsNuBijSelectie(svg,nuLijnen.length?nuTekst:null,vakken.get(nuTekst),

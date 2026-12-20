@@ -404,7 +404,7 @@ async function piekNuProeven(browser,root){
         const laagste=Math.min(...m.zichtbaar),hoogste=Math.max(...m.zichtbaar);
         assert.equal(laagste,reeks.laagste,label+": de testreeks moet het dal van "+reeks.laagste+"° in beeld hebben");
         /* Iedere astijd: stip en eigen temperatuur. */
-        const selectieFouten=await page.evaluate(async(vereist)=>{
+        const selectieFouten=await page.evaluate(async()=>{
           const svg=document.getElementById("chart"),hit=svg.querySelector("#hit"),scrub=svg.querySelector("#scrub");
           const nu=[...svg.querySelectorAll("text")].find(el=>/^nu\s/.test(el.textContent.trim()));
           const g=S.geo,r=svg.getBoundingClientRect(),schaal=r.width/g.W;
@@ -420,7 +420,7 @@ async function piekNuProeven(browser,root){
             hit.dispatchEvent(new PointerEvent("pointermove",{clientX:r.left+g.x(i)*schaal,clientY:r.top+g.pt*schaal,pointerType:"mouse"}));
             await Promise.resolve();
             const kruis=svg.querySelector("#scrub > line"),stijl=kruis&&getComputedStyle(kruis);
-            if(!nu?.getClientRects().length||!stijl||stijl.maskImage!=="none"||stijl.strokeDasharray!=="none"){
+            if(!nu?.getClientRects().length||!stijl||stijl.maskImage!=="none"){
               fouten.push(i);continue;
             }
             /* UX-19: de selectielijn eindigt exact in het centrum van de gekozen stip,
@@ -431,24 +431,17 @@ async function piekNuProeven(browser,root){
             const x1=Number(kruis.getAttribute("x1")),x2=Number(kruis.getAttribute("x2"));
             if(!stip||!bijna(x1,g.x(i))||!bijna(x2,g.x(i))||!bijna(y1,g.pt)||!bijna(y2,g.y(v))||!bijna(x2,Number(stip.getAttribute("cx")))||!bijna(y2,Number(stip.getAttribute("cy"))))fouten.push({uur:i,reden:"selectielijn eindigt niet in stip",x1,x2,y1,y2});
             const tempLabels=[...svg.querySelectorAll("text")].filter(t=>!t.closest("#scrub")&&t.getAttribute("display")!=="none"&&t.getClientRects().length&&/^-?\d+°$/.test(t.textContent.trim()));
-            for(const t of tempLabels){const vak=t.getBBox();if(x1>vak.x&&x1<vak.x+vak.width&&Math.min(y1,y2)<vak.y+vak.height&&Math.max(y1,y2)>vak.y)fouten.push({uur:i,reden:"selectielijn door temperatuurtekst",tekst:t.textContent.trim()});}
-            const koppels=[...svg.querySelectorAll("[data-ux19-temp-leader]")];
-          if(vereist.includes(i)&&!koppels.length)fouten.push({uur:i,reden:"uitwijkkoppeling ontbreekt"});
-          for(const t of rustLabels.keys())if(!t.isConnected||!tempLabels.includes(t))fouten.push({uur:i,reden:"temperatuurlabel verdwenen",tekst:t.textContent.trim()});
-          for(const l of koppels){
-            const id=l.getAttribute("data-ux19-temp-leader"),ts=tempLabels.filter(t=>t.getAttribute("data-ux19-temp-label")===id),p=["x1","y1","x2","y2"].map(a=>Number(l.getAttribute(a)));
-            if(ts.length!==1||!p.every(Number.isFinite)||l.getAttribute("aria-hidden")!=="true"||l.getAttribute("pointer-events")!=="none"){fouten.push({uur:i,reden:"ongeldige koppeling"});continue;}
-            const t=ts[0],vak=t.getBBox(),a=["data-mobile-temp-marker-index","data-desktop-temp-marker-index","data-mobile-temp-index"].map(k=>t.getAttribute(k)).find(v=>v!==null),j=Number(a);
-            const dx=Math.max(vak.x-p[2],0,p[2]-vak.x-vak.width),dy=Math.max(vak.y-p[3],0,p[3]-vak.y-vak.height);
-            if(Math.hypot(dx,dy)>6||Math.hypot(p[2]-p[0],p[3]-p[1])>36||a!==undefined&&Number.isFinite(g.T[j])&&Math.hypot(p[0]-g.x(j),p[1]-g.y(g.T[j]))>7)fouten.push({uur:i,reden:"koppeling hoort niet bij het meetpunt",tekst:t.textContent.trim()});
-              const overig=[...svg.querySelectorAll("text")].filter(o=>o!==t&&!o.closest("#scrub")&&o.getAttribute("display")!=="none"&&o.getClientRects().length).map(o=>o.getBBox());
-              const stappen=Math.max(1,Math.ceil(Math.hypot(p[2]-p[0],p[3]-p[1])*4));
-              for(let k=0;k<=stappen;k++){
-                const fx=p[0]+(p[2]-p[0])*k/stappen,fy=p[1]+(p[3]-p[1])*k/stappen;
-                if(overig.some(b=>fx>b.x&&fx<b.x+b.width&&fy>b.y&&fy<b.y+b.height)||Math.abs(fx-x1)<.5&&fy>Math.min(y1,y2)&&fy<Math.max(y1,y2)){fouten.push({uur:i,reden:"koppeling kruist andere tekst of selectielijn"});break;}
-              }
-          }
-          const b=nu.getBBox(),x=Number(kruis.getAttribute("x1"));
+            const lengte=Math.abs(y2-y1),boven=Math.min(y1,y2),gaten=[];
+                  const delen=stijl.strokeDasharray==="none"?[]:stijl.strokeDasharray.split(/[, ]+/).filter(Boolean).map(parseFloat);
+                  for(const t of tempLabels){const vak=t.getBBox();if(x1>=vak.x-1&&x1<=vak.x+vak.width+1){const a=Math.max(0,vak.y-boven-1.5),b=Math.min(lengte,vak.y+vak.height-boven+1.5);if(b>a)gaten.push(y2>=y1?[a,b]:[lengte-b,lengte-a]);}
+                    if(!delen.length&&x1>vak.x&&x1<vak.x+vak.width&&boven<vak.y+vak.height&&boven+lengte>vak.y)fouten.push({uur:i,reden:"selectielijn door temperatuurtekst",tekst:t.textContent.trim()});}
+                  const sam=[];for(const [a,b] of gaten.sort((a,b)=>a[0]-b[0])){const l=sam.at(-1);if(l&&a<=l[1])l[1]=Math.max(l[1],b);else sam.push([a,b]);}
+                  if(delen.length){
+                    const verwacht=[];let pos=0;for(const [a,b] of sam){verwacht.push(a-pos,b-a);pos=b;}verwacht.push(lengte-pos,0);
+                    if(!sam.length||delen.length!==verwacht.length||delen.some((d,j)=>!Number.isFinite(d)||Math.abs(d-verwacht[j])>.05))fouten.push({uur:i,reden:"onderbreking buiten label",delen,verwacht});
+                  }
+                  for(const t of rustLabels.keys())if(!t.isConnected||!tempLabels.includes(t))fouten.push({uur:i,reden:"temperatuurlabel verdwenen",tekst:t.textContent.trim()});
+            const b=nu.getBBox(),x=Number(kruis.getAttribute("x1"));
             if(x>=b.x&&x<=b.x+b.width&&Number(kruis.getAttribute("y1"))<b.y+b.height&&Number(kruis.getAttribute("y2"))>b.y)fouten.push(i);
             if((x<rustvak.x-3||x>rustvak.x+rustvak.width+3)&&plek()!==begin)fouten.push(i);
           }
@@ -456,10 +449,10 @@ async function piekNuProeven(browser,root){
           scrub.style.display="none";
           await Promise.resolve();
           if(plek()!==begin)fouten.push("rustpositie");
+                  if(svg.querySelector("#scrub > line[stroke-dasharray]"))fouten.push("onderbreking niet opgeruimd");
             for(const [t,pos] of rustLabels)if(!t.isConnected||!labels().includes(t)||[t.getAttribute("x"),t.getAttribute("y")].join(",")!==pos)fouten.push({reden:"temperatuurlabel niet hersteld",tekst:t.textContent.trim()});
-          if(svg.querySelector("[data-ux19-temp-leader],[data-ux19-temp-label]"))fouten.push({reden:"tijdelijke koppeling niet opgeruimd"});
           return fouten;
-        },naam==="dalTussenAstijden"&&w===390?[1,2,4]:[]);
+        });
         assert.deepEqual(selectieFouten,[],label+": selectielijn en labels: "+JSON.stringify(selectieFouten));
         /* Desktop: het nu-label houdt rechts van de rode lijn een vrije plek. */
         if(w>=1100){
