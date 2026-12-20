@@ -433,7 +433,9 @@ async function piekNuProeven(browser,root){
             const tempLabels=[...svg.querySelectorAll("text")].filter(t=>!t.closest("#scrub")&&t.getAttribute("display")!=="none"&&t.getClientRects().length&&/^-?\d+°$/.test(t.textContent.trim()));
             const lengte=Math.abs(y2-y1),boven=Math.min(y1,y2),gaten=[];
                   const delen=stijl.strokeDasharray==="none"?[]:stijl.strokeDasharray.split(/[, ]+/).filter(Boolean).map(parseFloat);
-                  for(const t of tempLabels){const vak=t.getBBox();if(x1>=vak.x-1&&x1<=vak.x+vak.width+1){const a=Math.max(0,vak.y-boven-1.5),b=Math.min(lengte,vak.y+vak.height-boven+1.5);if(b>a)gaten.push(y2>=y1?[a,b]:[lengte-b,lengte-a]);}
+                  for(const t of tempLabels){const vak=t.getBBox(),rand=(Number(t.getAttribute("stroke-width"))||0)/2;
+                  /* Onafhankelijke browsergeometrie inclusief de zichtbare tekstcontour. */
+                  if(x1>=vak.x-rand-1&&x1<=vak.x+vak.width+rand+1){const a=Math.max(0,vak.y-rand-boven-1.5),b=Math.min(lengte,vak.y+vak.height+rand-boven+1.5);if(b>a)gaten.push(y2>=y1?[a,b]:[lengte-b,lengte-a]);}
                     if(!delen.length&&x1>vak.x&&x1<vak.x+vak.width&&boven<vak.y+vak.height&&boven+lengte>vak.y)fouten.push({uur:i,reden:"selectielijn door temperatuurtekst",tekst:t.textContent.trim()});}
                   const sam=[];for(const [a,b] of gaten.sort((a,b)=>a[0]-b[0])){const l=sam.at(-1);if(l&&a<=l[1])l[1]=Math.max(l[1],b);else sam.push([a,b]);}
                   if(delen.length){

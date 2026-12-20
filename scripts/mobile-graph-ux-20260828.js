@@ -1851,7 +1851,8 @@ function bewaakGrafiekLabels(){
         zet=kiesVrijeVerschuiving(vrij,precies);
       }
       if(!zet){
-          const b=el.getBBox(),x=lijnVak.x+.5,y=lijnVak.y,h=lijnVak.height;
+          /* Hergebruik het definitieve, per render gemeten labelvak; geen layoutread bij selectie. */
+          const b=box,x=lijnVak.x+.5,y=lijnVak.y,h=lijnVak.height;
           if(x>=b.x-1&&x<=b.x+b.width+1){
             const a=Math.max(0,b.y-y-1.5),z=Math.min(h,b.y+b.height-y+1.5);
             if(z>a)gaten.push([a,z]);
