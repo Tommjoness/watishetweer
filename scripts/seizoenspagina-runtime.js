@@ -12,6 +12,9 @@ const DAGNAMEN=["zondag","maandag","dinsdag","woensdag","donderdag","vrijdag","z
 const DAG_MS=864e5;
 const PLAATS_KEY="weerbriefing.plaats";
 const VAKANTIEREGIOS=[null,"noord","midden","zuid"];
+const VAKANTIEKEUZE_KEY="weerbriefing.vakantieregio.sessie";
+function geldigeVakantiekeuze(keuze){return ["auto","alle","noord","midden","zuid"].includes(keuze)?keuze:"auto";}
+function regioVoorKeuze(keuze,automatisch){return keuze==="alle"?null:VAKANTIEREGIOS.slice(1).includes(keuze)?keuze:automatisch;}
 
 function pad(n){return String(n).padStart(2,"0");}
 function datumISO(jaar,maand,dag){return `${jaar}-${pad(maand)}-${pad(dag)}`;}
@@ -237,9 +240,41 @@ function vakantieregioVoorPlaats(data,plaats){
   }
   return null;
 }
+let vakantiekeuze="auto",vakantiekeuzeGestart=false,vakantiekeuzeOpslag=true;
+function leesVakantiekeuze(){
+  if(!vakantiekeuzeOpslag)return;
+  try{vakantiekeuze=geldigeVakantiekeuze(sessionStorage.getItem(VAKANTIEKEUZE_KEY));}
+  catch(e){vakantiekeuzeOpslag=false;}
+}
 function gekozenVakantieregio(){
+  if(vakantiekeuze!=="auto")return regioVoorKeuze(vakantiekeuze,null);
   try{return vakantieregioVoorPlaats(globalThis.WeatherNowVakantieregioData,JSON.parse(localStorage.getItem(PLAATS_KEY)||"null"));}
   catch(e){return null;}
+}
+function regioContext(regio,keuze){
+  if(!regio)return "Landelijk overzicht van alle schoolvakantieregio's.";
+  return keuze==="auto"?`Schoolvakantie voor je gekozen plaats in regio ${regio}.`:`Schoolvakantie voor regio ${regio}.`;
+}
+function toonVakantiekeuze(t){
+  const groep=document.getElementById("seizoen-regiokeuze");
+  if(groep)for(const knop of groep.querySelectorAll("button[data-regiokeuze]"))knop.setAttribute("aria-pressed",String(knop.dataset.regiokeuze===vakantiekeuze));
+  const context=document.getElementById("seizoen-regio");
+  if(context){const tekst=regioContext(t.regio,vakantiekeuze);if(context.dataset.nl!==tekst){context.textContent=tekst;context.dataset.nl=tekst;}}
+}
+function bindVakantiekeuze(cfg){
+  if(vakantiekeuzeGestart)return;
+  vakantiekeuzeGestart=true;leesVakantiekeuze();
+  const groep=document.getElementById("seizoen-regiokeuze");
+  if(!groep)return;
+  for(const knop of groep.querySelectorAll("button[data-regiokeuze]"))knop.addEventListener("click",()=>{
+    const keuze=geldigeVakantiekeuze(knop.dataset.regiokeuze);
+    if(keuze===vakantiekeuze)return;
+    vakantiekeuze=keuze;
+    try{sessionStorage.setItem(VAKANTIEKEUZE_KEY,keuze);}catch(e){vakantiekeuzeOpslag=false;}
+    const t=huidigeToestand(cfg);
+    if(sleutel(t)!==getoond)start();else toonVakantiekeuze(t);
+  });
+  groep.hidden=false;
 }
 function toestandVakantie(vandaag,cfg,gekozenRegio){
   const jaren=vakantieJaren(cfg);
@@ -592,7 +627,7 @@ function bewaak(cfg){
   };
   setInterval(kijk,60000);
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")kijk();});
-  window.addEventListener("pageshow",e=>{if(e.persisted)kijk();});
+  window.addEventListener("pageshow",e=>{if(e.persisted){if(cfg.soort==="vakantie"){leesVakantiekeuze();toonVakantiekeuze(huidigeToestand(cfg));}kijk();}});
   window.addEventListener("online",kijk);
   if(cfg.soort==="vakantie")window.addEventListener("storage",e=>{if(e.key===PLAATS_KEY||e.key===null)kijk();});
 }
@@ -621,6 +656,7 @@ async function start(opt){
   if(!bron)return;
   const stil=!!(opt&&opt.verversing);
   const cfg=JSON.parse(bron.textContent);
+  if(cfg.soort==="vakantie")bindVakantiekeuze(cfg);
   const t=huidigeToestand(cfg);
   getoond=sleutel(t);
   bewaak(cfg);
@@ -629,8 +665,7 @@ async function start(opt){
   if(kop)kop.textContent=`${cfg.naam} ${t.jaar}`;
   document.title=vul(cfg.titel,{jaar:t.jaar})+" | watishetweer.nl";
   if(cfg.soort==="vakantie"){
-    const context=document.getElementById("seizoen-regio");
-    if(context)context.textContent=t.regio?`Schoolvakantie voor je gekozen plaats in regio ${t.regio}.`:"Landelijk overzicht van alle schoolvakantieregio's.";
+    toonVakantiekeuze(t);
     document.querySelectorAll(".seizoen-perioden").forEach(tabel=>{
       tabel.hidden=Number(tabel.dataset.jaar)!==t.jaar;
       if(tabel.hidden)return;
@@ -702,7 +737,7 @@ async function start(opt){
   }
 }
 
-const api={TEMP_SCHAAL,temperatuurKleur,dagBereik,toestandVakantie,vakantieregioVoorPlaats,periodeTekst,regioKop,vakantieAftellen,vakantieWaarden,vakantieWeerTekst,overwegendDroog,vakantieSamenvatting,datumISO,dagenTussen,plusDagen,datumTekst,nuIn,vandaagIn,vul,eindUur,toestand,aftelTekst,aftelGetal,meldingTekst,labelTekst,introTekst,dagWaarden,heeftSneeuwdek,sneeuwTekst,samenvatting,richting,uurStempel,nachtWaarden,neerslagTekst,windTekst,lijstTekst,nachtSamenvatting,verwachtingUrl,verwerkAntwoord,reserveBronTekst};
+const api={geldigeVakantiekeuze,regioVoorKeuze,regioContext,TEMP_SCHAAL,temperatuurKleur,dagBereik,toestandVakantie,vakantieregioVoorPlaats,periodeTekst,regioKop,vakantieAftellen,vakantieWaarden,vakantieWeerTekst,overwegendDroog,vakantieSamenvatting,datumISO,dagenTussen,plusDagen,datumTekst,nuIn,vandaagIn,vul,eindUur,toestand,aftelTekst,aftelGetal,meldingTekst,labelTekst,introTekst,dagWaarden,heeftSneeuwdek,sneeuwTekst,samenvatting,richting,uurStempel,nachtWaarden,neerslagTekst,windTekst,lijstTekst,nachtSamenvatting,verwachtingUrl,verwerkAntwoord,reserveBronTekst};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;
 else if(typeof document!=="undefined"){
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start);else start();

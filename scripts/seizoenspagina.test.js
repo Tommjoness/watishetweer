@@ -587,3 +587,37 @@ console.log("Seizoenspagina's voorjaars-, mei- en zomervakantie: data, aftellen 
   assert.equal(R.dagBereik(dag,[{dagen:{}}]),null,"zonder waarden geen bereik");
 }
 console.log("Seizoenspagina's temperatuurbalkje: zelfde schaal als de app, één bereik per dag.");
+
+/* UX-03: handmatige vakantieregio staat los van weerplaats en behoudt datumlogica. */
+for(const waarde of [null,undefined,"","fout",42,{}])assert.equal(R.geldigeVakantiekeuze(waarde),"auto");
+for(const keuze of ["auto","alle","noord","midden","zuid"])assert.equal(R.geldigeVakantiekeuze(keuze),keuze);
+for(const auto of [null,"noord","midden","zuid"]){
+  assert.equal(R.regioVoorKeuze("auto",auto),auto);
+  assert.equal(R.regioVoorKeuze("alle",auto),null);
+  for(const regio of ["noord","midden","zuid"])assert.equal(R.regioVoorKeuze(regio,auto),regio);
+}
+assert.equal(R.regioContext("zuid","zuid"),"Schoolvakantie voor regio zuid.");
+assert.equal(R.regioContext("noord","auto"),"Schoolvakantie voor je gekozen plaats in regio noord.");
+assert.equal(R.regioContext(null,"alle"),"Landelijk overzicht van alle schoolvakantieregio's.");
+for(const cfg of SEIZOENSPAGINAS){
+  const html=pagina(cfg,"2026-12-20");
+  const keuzes=[...html.matchAll(/data-regiokeuze="(auto|alle|noord|midden|zuid)"/g)].map(m=>m[1]);
+  assert.deepEqual(keuzes,cfg.soort==="vakantie"?["auto","alle","noord","midden","zuid"]:[],cfg.slug);
+  if(cfg.soort!=="vakantie")continue;
+  for(const regio of ["noord","midden","zuid"]){
+    const t=R.toestandVakantie("2026-12-20",cfg,R.regioVoorKeuze(regio,"noord"));
+    assert(t.perioden.every(p=>p.regio===regio));
+    assert(t.dagen.filter(d=>d.zichtbaar).every(d=>d.over>=0&&d.over<cfg.vensterDagen));
+  }
+}
+{
+  const en=require("../taal/vertaalkern.js").maakVertaler(require("../taal/en.js"));
+  for(const [nl,eng] of [
+    ["Vakantieregio","School holiday region"],["Automatisch","Automatic"],["Alle regio's","All regions"],
+    ["Noord","North"],["Midden","Central"],["Zuid","South"],
+    [R.regioContext("noord","noord"),"School holiday for the northern region."],
+    [R.regioContext("midden","midden"),"School holiday for the central region."],
+    [R.regioContext("zuid","zuid"),"School holiday for the southern region."]
+  ])assert.equal(en.vertaal(nl),eng);
+}
+console.log("UX-03: geldige keuzes, automatische default, handkeuze, regio-context, vijf pagina's, horizon en EN-vertalingen OK.");
