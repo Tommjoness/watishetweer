@@ -206,6 +206,7 @@ server.listen(0, async () => {
             assert.deepEqual(maat.map(r=>r.length),[2,3]);
             for(const rij of maat){assert(rij.every(b=>Math.abs(b.w-rij[0].w)<1&&Math.abs(b.t-rij[0].t)<1&&b.h>=44),slug+": even brede en hoge knoppen per rij");}
             assert(Math.abs(maat[0][0].l-maat[1][0].l)<1&&Math.abs(maat[0][1].r-maat[1][2].r)<1,slug+": gelijke buitenranden");
+            assert(await page.evaluate(l=>Math.abs(l-document.querySelector("h1").getBoundingClientRect().left)<=1,maat[0][0].l),`${slug} ${breedte}px: regiokeuze begint niet op de linkerlijn van de titel`);
             assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),slug+": geen overloop");
           }
         }

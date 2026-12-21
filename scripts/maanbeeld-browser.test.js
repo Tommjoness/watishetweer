@@ -280,7 +280,7 @@ server.listen(0, async () => {
           const label = `${width}px ${taal} ${theme}`;
           const m = await page.evaluate(()=>{
             const raster = document.querySelector("#nz-maan-fasen").getBoundingClientRect();
-            const selectors = [".nz-maan-inleiding", ".nz-maan-tijdregel", ".nz-maan-uitleg", ".nz-sterren-sectie", ".nz-sterren-sectie p"];
+            const selectors = [".nz-maan-inleiding", ".nz-maan-tijdregel", ".nz-maan-uitleg", ".nz-sterren-sectie", ".nz-sterren-sectie p", ".nz-maan-footer", ".nz-maan-footer nav"];
             return {overflow:document.documentElement.scrollWidth-innerWidth, edges:selectors.map(selector=>{
               const r=document.querySelector(selector).getBoundingClientRect();
               return {selector,left:r.left-raster.left,right:r.right-raster.right};

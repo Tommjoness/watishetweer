@@ -197,14 +197,15 @@ main.nz-maan-pagina{max-width:1140px;margin:0 auto;padding:12px clamp(20px,4vw,4
 @media(max-width:380px){.nz-maan-merk{font-size:14px}.nz-maan-thema button{min-width:43px;padding:7px}.nz-maan-pagina #nz-maan-tijden{display:flex;flex-direction:column;align-items:flex-start;gap:2px}.nz-maan-pagina #nz-maan-tijden .tijd-sep{display:none}.nz-maan-pagina #nz-maan-tijden:has(>span){gap:0;font-size:0;line-height:0}.nz-maan-pagina #nz-maan-tijden:has(>span)>span:not(.tijd-sep){font-size:1.03125rem;line-height:1.55}.nz-maan-pagina #nz-maan-tijden:has(>span)>span:not(.tijd-sep)+.tijd-sep+span{margin-top:2px}}
 @media(max-width:360px){.nz-maan-pagina>h1{font-size:2rem}.nz-maan-pagina .nz-maan .groot{font-size:1.625rem}.nz-maan-pagina #nz-maan-schijf{width:160px;height:160px}}
 
-/* Landmarks staan buiten de hoofdinhoud, maar behouden dezelfde contentbreedte. */
+/* Landmarks staan buiten de hoofdinhoud, maar behouden dezelfde contentbreedte: die van .kaart.breed (1080px met
+   clamp(22px,4.5vw,48px) binnenmarge en 1px rand), want die regel wint van main.nz-maan-pagina. */
 header.nz-maan-bovenbalk{max-width:1140px;margin:0 auto 18px;padding:18px clamp(20px,4vw,48px);background:var(--sheet);border:1px solid var(--rule)}
-footer.nz-maan-footer{max-width:1140px;margin:12px auto 0;padding:14px clamp(20px,4vw,48px) 0;border-top:1px solid var(--rule)}
+footer.nz-maan-footer{width:calc(min(100%,1080px) - 2*(clamp(22px,4.5vw,48px) + 1px));margin:12px auto 0;padding:14px 0 0;border-top:1px solid var(--rule)}
 .nz-maan-footer nav{display:flex;gap:4px 24px;align-items:center;flex-wrap:wrap}
 .nz-maan-footer a{display:inline-flex;align-items:center;min-height:44px;font-size:.875rem;color:var(--ink-70);text-underline-offset:3px}
 .nz-maan-footer a:hover{color:var(--ink)}
 .nz-maan-footer a:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
-@media(max-width:599px){header.nz-maan-bovenbalk{padding:14px 16px;margin-bottom:14px}footer.nz-maan-footer{padding:12px 16px 0}}
+@media(max-width:599px){header.nz-maan-bovenbalk{padding:14px 16px;margin-bottom:14px}footer.nz-maan-footer{padding-top:12px}}
 `;
 
 function kop({ titel, beschrijving, canonical, extra = "", breed = false, paginaClass = "" }) {

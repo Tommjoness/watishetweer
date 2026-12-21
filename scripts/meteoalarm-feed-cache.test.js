@@ -88,6 +88,14 @@ function vraag(lat,lon){
   assert.equal(lijst.length,1,"verlopen Atom-item valt weg");
   assert.deepEqual([lijst[0].kleur,lijst[0].type,lijst[0].gebied],["rood","overstroming","Gard"]);
   assert.deepEqual(eldersSamenvatting(lijst,"FR"),{land:"FR",landNaam:"Frankrijk",groepen:[{kleur:"rood",type:"overstroming",gebieden:["Gard"],meer:0}]});
+  /* Nederlandse regio's: de feed is Engels en noemt elk gebied met regiocode én los met een polygoon. Nederlands
+     toont de officiële Nederlandse naam (één keer per gebied), Engels de naam uit de feed. */
+  const nl=(gebied,code)=>`<entry>${code?`<cap:geocode>\n<valueName>EMMA_ID</valueName>\n<value>${code}</value>\n</cap:geocode>`:"<cap:polygon>51,3</cap:polygon>"}<cap:areaDesc>${gebied}</cap:areaDesc><cap:expires>2026-10-01T22:00:00+00:00</cap:expires><title>Yellow Wind Warning issued for The Netherlands - ${gebied}</title></entry>`;
+  const xmlNl="<feed>"+["Flushing|NL801","Hook of Holland|NL802","IJmuiden|NL803","Flushing","Hook of Holland","IJmuiden","Elsewhere|NL999"].map(x=>nl(...x.split("|"))).join("")+"</feed>";
+  const gebieden=taal=>eldersSamenvatting(uitAtom(xmlNl,nu,taal),"NL").groepen[0];
+  assert.deepEqual(gebieden("nl"),{kleur:"geel",type:"wind",gebieden:["Elsewhere","Hoek van Holland","IJmuiden"],meer:1},"Nederlandse gebiedsnamen, onbekende code houdt de feednaam");
+  assert(uitAtom(xmlNl,nu,"nl").some(w=>w.gebied==="Vlissingen")&&!uitAtom(xmlNl,nu,"nl").some(w=>/Flushing|Hook of/.test(w.gebied)));
+  assert.deepEqual(gebieden("en").gebieden,["Elsewhere","Flushing","Hook of Holland"],"Engels behoudt de namen uit de feed");
 }
 
 console.log("MeteoAlarm-landfeedcache: één download per landfeed, per-punttoetsing behouden, storing niet gecachet en cachefout faalt veilig.");

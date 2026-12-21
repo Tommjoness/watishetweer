@@ -49,6 +49,11 @@ function meet(){
       });
     }
   }
+  /* Staat het tweede deel ("kans 49%") op een eigen regel, dan is de scheidingspunt weg: geen regel begint of eindigt met "·". */
+  for(const sub of document.querySelectorAll(".seizoen-vakantie td .sub")){
+    const sep=sub.parentElement.querySelector(".sep"),eerste=document.createRange();eerste.selectNode(sub.parentElement.firstChild);
+    if(sep&&sep.getClientRects().length&&sub.getClientRects()[0].top>=eerste.getBoundingClientRect().bottom-2)uit.probleem.push(`losse punt bij regelafbreking "${sub.parentElement.textContent.trim().slice(0,40)}"`);
+  }
   uit.overloop=document.documentElement.scrollWidth-innerWidth;
   return uit;
 }

@@ -52,6 +52,13 @@ const CSS=`
   html body .tools>#here .here-prefix{display:none!important}
   html body .tools>#here:disabled,html body .tools>#ververs:disabled{color:var(--ink-25)!important}
 }
+@media(min-width:431px) and (max-width:900px){
+  /* De knoppen hebben geen eigen rand en het invoerveld geen onderrand: het kader zit op de hele
+     zoekbalk, zoals op telefoons tot 430px (mobile-screenshot-polish.css). */
+  html body .tools{border:1px solid var(--rule)!important}
+  html body .tools>input[type=text]{border-top:0!important;border-left:0!important}
+  html body .tools>.results{left:-1px;right:-1px}
+}
 @media(min-width:1100px){
   /* Plaatsnaam en h1 delen één linkerlijn; de tijd blijft er compact naast. */
   html body #place{justify-content:flex-start!important;padding-left:0!important;padding-right:0!important}
