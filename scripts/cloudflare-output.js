@@ -19,7 +19,7 @@ for (const naam of ["_headers", "_routes.json", "404.html"]) {
   const SK = require("./apply-sitekop-20261124.js");
   const doel = path.join(publicDir, "404.html");
   if (!fs.existsSync(path.join(publicDir, SK.SCRIPT_NAAM))) throw new Error(`Sitekopscript ontbreekt in public/: ${SK.SCRIPT_NAAM}`);
-  fs.writeFileSync(doel, SK.pasToe(fs.readFileSync(doel, "utf8"), "404.html", SK.vandaagNl()), "utf8");
+  fs.writeFileSync(doel, SK.pasToe404(fs.readFileSync(doel, "utf8"), publicDir, SK.vandaagNl()), "utf8");
 }
 
 for (const naam of ["functions", "cloudflare"]) {

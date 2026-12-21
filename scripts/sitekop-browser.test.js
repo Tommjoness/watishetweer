@@ -19,7 +19,7 @@ const {SCENARIOS}=require("./taal-scenarios.js");
 const SK=require("./apply-sitekop-20261124.js");
 
 const OUT=path.join(__dirname,"..","public");
-const VIER04=SK.pasToe(fs.readFileSync(path.join(__dirname,"..","cloudflare","404.html"),"utf8"),"404.html",SK.vandaagNl());
+const VIER04=SK.pasToe404(fs.readFileSync(path.join(__dirname,"..","cloudflare","404.html"),"utf8"),OUT,SK.vandaagNl());
 const TYPES={".html":"text/html; charset=utf-8",".js":"application/javascript",".css":"text/css",".woff2":"font/woff2",".svg":"image/svg+xml",".json":"application/json",".png":"image/png",".webp":"image/webp",".jpg":"image/jpeg"};
 const server=http.createServer((req,res)=>{
   let p=decodeURIComponent(new URL(req.url,"http://localhost").pathname);
@@ -72,16 +72,23 @@ function meet(){
   const browser=await chromium.launch({headless:true,executablePath:require("./vind-browser.js").vindBrowser()||undefined});
   let n=0;
   try{
-    /* De 404 heeft geen taallaag (de hele pagina is Nederlands): alleen NL. */
-    for(const pad of PAGINAS)for(const taal of (pad==="/bestaat-niet/"?["nl"]:["nl","en"]))for(const breedte of [390,1366]){
+    for(const pad of PAGINAS)for(const taal of ["nl","en"])for(const breedte of [390,1366]){
       const context=await browser.newContext({viewport:{width:breedte,height:900},colorScheme:"light",locale:taal==="en"?"en-GB":"nl-NL",serviceWorkers:"block"});
       const page=await context.newPage();const fouten=[];
       page.on("pageerror",e=>fouten.push(e.message));
       await page.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
       const label=`${pad} ${taal} ${breedte}px`;
       try{
-        await page.goto(root+pad+(taal==="en"?"?taal=en":""),{waitUntil:"load"});
+        const antwoord=await page.goto(root+pad+(taal==="en"?"?taal=en":""),{waitUntil:"load"});
         await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(600);
+        if(pad==="/bestaat-niet/"){
+          assert.equal(antwoord.status(),404,label+": HTTP-status");
+          assert.equal(await page.locator("main h1").textContent(),taal==="en"?"Page not found":"Pagina niet gevonden");
+          assert.equal(await page.title(),taal==="en"?"Page not found | watishetweer.nl":"Pagina niet gevonden | Wat is het weer?");
+          assert.equal(await page.locator("main > p").textContent(),taal==="en"?"This page does not exist or has moved. Return to the weather forecast and search for your location.":"Deze pagina bestaat niet of is verplaatst. Ga terug naar de weersverwachting en zoek daar je plaats.");
+          assert.equal(await page.locator("html").getAttribute("lang"),taal==="en"?"en-GB":"nl");
+          assert.equal(await page.locator("main a[href='/']").textContent(),taal==="en"?"Go to the weather forecast":"Naar Wat is het weer?");
+        }
         let m=await page.evaluate(meet);
         assert.equal(m.koppen,1,label+": niet precies één sitekop");
         assert(m.kopTop!==null&&m.kopTop<40,label+": kop staat niet bovenaan ("+m.kopTop+")");
@@ -108,6 +115,7 @@ function meet(){
         await page.click(".wiw-sk-weergave button:nth-child(3)");await page.waitForTimeout(150);
         assert.equal(await page.evaluate(()=>document.documentElement.getAttribute("data-thema")),"donker",label+": Donker werkt niet");
         assert.equal(await page.evaluate(()=>JSON.parse(sessionStorage.getItem("weerbriefing.thema.sessie"))),"donker",label+": keuze Donker niet bewaard");
+        if(pad==="/bestaat-niet/")assert.equal(await page.evaluate(()=>getComputedStyle(document.body).backgroundColor),"rgb(17, 17, 17)",label+": Donker verandert de achtergrond");
         /* Systeemthema wisselt na een handmatige keuze: geen enkel themascript op de pagina mag Donker overschrijven. */
         await page.emulateMedia({colorScheme:"dark"});await page.waitForTimeout(100);
         await page.emulateMedia({colorScheme:"light"});await page.waitForTimeout(100);
@@ -116,12 +124,29 @@ function meet(){
         /* Licht: "licht" (seizoens- en infopagina's) of geen kenmerk (Weer per plaats, bestaand theme-hub-gedrag); nooit donker. */
         assert(["licht",null].includes(await page.evaluate(()=>document.documentElement.getAttribute("data-thema"))),label+": Licht werkt niet");
         assert.equal(await page.evaluate(()=>JSON.parse(sessionStorage.getItem("weerbriefing.thema.sessie"))),"licht",label+": keuze Licht niet bewaard");
+        if(pad==="/bestaat-niet/"){
+          await page.emulateMedia({colorScheme:"dark"});await page.waitForTimeout(150);
+          assert.equal(await page.evaluate(()=>getComputedStyle(document.body).backgroundColor),"rgb(245, 243, 238)",label+": handmatig Licht blijft licht bij donker systeemthema");
+          await page.emulateMedia({colorScheme:"light"});
+        }
         await page.click(".wiw-sk-weergave button:nth-child(2)");await page.waitForTimeout(150);
+        if(pad==="/bestaat-niet/"){
+          const kleuren=()=>page.evaluate(()=>{const body=getComputedStyle(document.body),kop=getComputedStyle(document.querySelector("main h1")),menu=getComputedStyle(document.querySelector(".wiw-menu-paneel")),link=getComputedStyle(document.querySelector(".wiw-menu-paneel a"));return [body.backgroundColor,kop.color,menu.backgroundColor,link.color];});
+          assert.deepEqual(await kleuren(),["rgb(245, 243, 238)","rgb(23, 23, 23)","rgb(255, 255, 255)","rgb(23, 23, 23)"],label+": Auto licht kleurcontract");
+          await page.emulateMedia({colorScheme:"dark"});await page.waitForTimeout(150);
+          assert.deepEqual(await kleuren(),["rgb(17, 17, 17)","rgb(245, 243, 238)","rgb(28, 28, 28)","rgb(245, 243, 238)"],label+": Auto donker kleurcontract");
+          await page.emulateMedia({colorScheme:"light"});
+        }
         /* Escape sluit het menu en zet de focus terug op de knop. */
         await page.keyboard.press("Escape");await page.waitForTimeout(100);
         m=await page.evaluate(meet);
         assert(m.menuTekstZicht,label+": Menu niet zichtbaar na themawissels");
         assert(!m.open&&m.actief,label+": Escape sluit het menu niet of zet de focus niet terug");
+        if(pad==="/bestaat-niet/"&&taal==="en"){
+          const opnieuw=await page.goto(root+pad,{waitUntil:"load"});
+          assert.equal(opnieuw.status(),404,label+": opgeslagen taal HTTP-status");
+          await page.waitForFunction(()=>document.querySelector("main h1")?.textContent==="Page not found");
+        }
         assert.deepEqual(fouten,[],label+": runtimefouten "+fouten.join(" | "));
         n++;
       }finally{await context.close();}
@@ -130,7 +155,6 @@ function meet(){
        eronder; niets van de kop of de inhoud eronder; uitklapmenu met gedimde achtergrond daaronder; wisselen met de
        venstergrootte. */
     for(const pad of ["/maan/","/witte-kerst/","/weer/","/over/","/nachtzicht/hoge-veluwe/","/bestaat-niet/"])for(const [breedte,taal] of [[1920,"nl"],[2400,"nl"],[1920,"en"]]){
-      if(pad==="/bestaat-niet/"&&taal==="en")continue;
       const context=await browser.newContext({viewport:{width:breedte,height:900},colorScheme:"light",locale:taal==="en"?"en-GB":"nl-NL",serviceWorkers:"block"});
       const page=await context.newPage();const fouten=[];
       page.on("pageerror",e=>fouten.push(e.message));
@@ -157,6 +181,7 @@ function meet(){
         assert(z.kopZicht&&z.kop===(taal==="en"?"Quick links":"Snel naar"),label+": kop van de zijbalk ontbreekt of is niet vertaald ('"+z.kop+"')");
         assert(z.groepen.length===4&&z.groepen.every(Boolean),label+": niet alle vier groepen open");
         assert.equal(z.links,15,label+": niet alle 15 bestemmingen zichtbaar");
+        assert(Math.abs(z.paneel.t-10)<=1,label+": lage zijbalk staat niet bovenaan");
         assert(z.paneel.l>=8&&z.paneel.b<=900+1,label+": zijbalk valt buiten het venster "+JSON.stringify(z.paneel));
         assert.deepEqual(z.overlap,[],label+": zijbalk ligt over de kop of de inhoud");
         assert(z.merk&&z.merk.l>=z.paneel.r,label+": logo staat onder de zijbalk");
@@ -180,6 +205,10 @@ function meet(){
         await page.setViewportSize({width:breedte,height:900});await page.waitForTimeout(300);
         z=await zijbalk();
         assert(z.rail&&z.open&&z.groepen.every(Boolean),label+": zijbalk niet terug na vergroten");
+        await page.setViewportSize({width:breedte,height:1200});await page.waitForTimeout(300);
+        z=await zijbalk();
+        assert(Math.abs(z.paneel.t-(1200-z.paneel.h)/2)<=1&&z.paneel.t>=16-1&&z.paneel.b<=1184+1,label+": hoge zijbalk niet gecentreerd");
+        assert.deepEqual(z.overlap,[],label+": gecentreerde zijbalk overlapt inhoud");
         assert.deepEqual(fouten,[],label+": runtimefouten "+fouten.join(" | "));
         n++;
       }finally{await context.close();}

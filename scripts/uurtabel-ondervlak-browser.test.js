@@ -77,7 +77,11 @@ function meet(){
   const eenRegel=rijen.slice(0,3).every(r=>[...r.querySelectorAll(".wiw-hour-rain,.wiw-hour-wind")].every(c=>{const p=c.querySelector(".wiw-hour-primary"),q=c.querySelector(".wiw-hour-secondary");if(!p||!q)return true;return Math.abs(p.getBoundingClientRect().top-q.getBoundingClientRect().top)<4;}));
   /* Desktop-layoutronde (A+B+C): de uurlijst loopt tot de onderkant van de detailstrook; het ongebruikte vlak wordt daar vanaf gemeten. */
   const strookRect=document.getElementById("tip-strook").getBoundingClientRect();
-  return {rijen:rijen.length,gat:strookRect.bottom-laatste.bottom,hoogsteGewoneRij:Math.max(...gewoneHoogtes),mainW:main.width,aandeel:main.width/(main.width+panel.width),
+  const tijden=rijen.map(r=>r.querySelector("time").getBoundingClientRect().left-r.getBoundingClientRect().left);
+  const lijn=getComputedStyle(sc);
+  const aansluiting=sc.getBoundingClientRect().left-panel.left-document.getElementById("wiw-hour-panel").clientLeft;
+  return {aansluiting,lijn:lijn.borderTopStyle,dikte:lijn.borderTopWidth,minTijd:Math.min(...tijden),maxTijd:Math.max(...tijden),
+    rijen:rijen.length,gat:strookRect.bottom-laatste.bottom,hoogsteGewoneRij:Math.max(...gewoneHoogtes),mainW:main.width,aandeel:main.width/(main.width+panel.width),
     overloop:sc?sc.scrollWidth-sc.clientWidth:-1,thclip:kop?kop.scrollWidth-kop.clientWidth:-1,pagina:Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-innerWidth,eenRegel,
     regen:(rijen[0].querySelector(".wiw-hour-rain")||{textContent:""}).textContent.replace(/\s+/g," ").trim()};
 }
@@ -110,6 +114,8 @@ function meet(){
             assert.ok(m.rijen>=minRijen,`${L}: ${m.rijen} volledige uurrijen (minimaal ${minRijen})`);
             assert.ok(m.gat<=MAX_GAT,`${L}: ${Math.round(m.gat)}px ongebruikt vlak onder de laatste uurrij (maximaal ${MAX_GAT}px; ${m.rijen} rijen)`);
             assert.ok(m.gat>=-1,`${L}: de laatste uurrij valt ${Math.round(-m.gat)}px buiten de detailstrook`);
+            assert.ok(Math.abs(m.aansluiting)<=1&&m.lijn==="solid"&&m.dikte==="1px",L+" aansluiting bovenlijn in px: "+m.aansluiting);
+            assert.ok(m.minTijd>=7&&m.maxTijd-m.minTijd<=1,L+" inspringing tijden in px: "+m.minTijd+"–"+m.maxTijd);
             assert.ok(m.overloop<=1,`${L}: uurtabel loopt ${m.overloop}px buiten haar kolom (${m.regen})`);
             assert.ok(m.thclip<=1,`${L}: kolomkop Temperatuur afgeknipt (${m.thclip}px)`);
             assert.ok(m.pagina<=1,`${L}: ${m.pagina}px horizontale paginascroll`);
