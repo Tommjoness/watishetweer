@@ -3577,7 +3577,9 @@ document.getElementById("ververs").addEventListener("click",async()=>{
   if(S.lat==null) return;
   const b=document.getElementById("ververs"),oud=b.textContent,hadFocus=document.activeElement===b;
   b.disabled=true;b.textContent="Bezig";
-  await load(S.lat,S.lon,S.label,true);
+  /* Hergebruik bij een zichtbare fout dezelfde status en herstelactie. */
+  const fout=document.querySelector("#locatie-laadstatus.fout:not([hidden])");
+  await load(S.lat,S.lon,S.label,!fout);
   b.disabled=false;b.textContent=oud;
   /* Een uitgeschakelde knop verliest de focus; wie met het toetsenbord bedient, krijgt hem terug
      (alleen als de focus nergens anders naartoe is gegaan). */

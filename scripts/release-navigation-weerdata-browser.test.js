@@ -79,7 +79,7 @@ async function open(browser,root,modus){
     if(u.origin!==root)return r.fulfill({status:204,body:""});
     return r.continue();
   });
-  return {context,page,fouten,documenten};
+  return {context,page,fouten,documenten,zetModus:waarde=>{modus=waarde;}};
 }
 
 /* De readiness vóór deze correctie, letterlijk: alleen niet-lege plaats en temperatuur. */
@@ -131,6 +131,33 @@ async function testStoring503(browser,root){
   console.log("B. Open-Meteo onbereikbaar en /api/forecast 503: na 3 begrensde pogingen terecht gefaald met foutpagina-oorzaak en diagnostiek.");
 }
 
+async function testVerversFout(browser,root){
+  for(const taal of ["nl","en"]){
+    const {context,page,fouten,zetModus}=await open(browser,root,"storing");
+    try{
+      await page.goto(root+PAD+"&taal="+taal);
+      await page.locator("#locatie-laadstatus.fout").waitFor();
+      const melding=page.locator("#locatie-laadstatus.fout:visible,#state.wiw-location-state:visible");
+      const retry=page.locator(".locatie-status-retry:visible,.wiw-location-retry:visible");
+      gelijk(await melding.count(),1,taal+" eerste fout");
+      gelijk(await retry.count(),1,taal+" eerste herstelactie");
+      const poging=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/forecast"&&r.status()===503);
+      await page.locator("#ververs").click();
+      await poging;
+      await page.locator("#ververs:enabled").waitFor();
+      gelijk(await melding.count(),1,taal+" na Ververs één melding");
+      gelijk(await retry.count(),1,taal+" na Ververs één herstelactie");
+      zetModus("data");
+      await retry.click();
+      await weatherReady(page,15000);
+      gelijk(await melding.count(),0,taal+" fout gewist");
+      gelijk(await retry.count(),0,taal+" herstelactie gewist");
+      gelijk(fouten,[],taal+" geen scriptfouten");
+    }finally{await context.close();}
+  }
+  console.log("UX-01: 503, Ververs en herstel NL/EN geslaagd.");
+}
+
 async function testPlaceholders(browser,root){
   const {context,page,fouten}=await open(browser,root,"hangt");
   try{
@@ -155,6 +182,7 @@ server.listen(0,"127.0.0.1",async()=>{
   const root="http://127.0.0.1:"+server.address().port;
   const browser=await chromium.launch({headless:true,executablePath:require("./vind-browser.js").vindBrowser()||undefined});
   try{
+    await testVerversFout(browser,root);
     await testNormaal(browser,root);
     await testStoring503(browser,root);
     await testPlaceholders(browser,root);
