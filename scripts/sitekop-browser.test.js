@@ -84,10 +84,10 @@ function meet(){
         if(pad==="/bestaat-niet/"){
           assert.equal(antwoord.status(),404,label+": HTTP-status");
           assert.equal(await page.locator("main h1").textContent(),taal==="en"?"Page not found":"Pagina niet gevonden");
-          assert.equal(await page.title(),taal==="en"?"Page not found | Wat is het weer?":"Pagina niet gevonden | Wat is het weer?");
+          assert.equal(await page.title(),taal==="en"?"Page not found | watishetweer.nl":"Pagina niet gevonden | Wat is het weer?");
           assert.equal(await page.locator("main > p").textContent(),taal==="en"?"This page does not exist or has moved. Return to the weather forecast and search for your location.":"Deze pagina bestaat niet of is verplaatst. Ga terug naar de weersverwachting en zoek daar je plaats.");
           assert.equal(await page.locator("html").getAttribute("lang"),taal==="en"?"en-GB":"nl");
-          assert.equal(await page.locator("main a[href='/']").textContent(),taal==="en"?"Go to Wat is het weer?":"Naar Wat is het weer?");
+          assert.equal(await page.locator("main a[href='/']").textContent(),taal==="en"?"Go to the weather forecast":"Naar Wat is het weer?");
         }
         let m=await page.evaluate(meet);
         assert.equal(m.koppen,1,label+": niet precies één sitekop");
