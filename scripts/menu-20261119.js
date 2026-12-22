@@ -5,8 +5,8 @@
    - Escape sluit het menu en zet de focus terug op de menuknop;
    - een klik buiten het menu of op een link in het menu sluit het;
    - vanaf 1920px (zelfde grens als de subpagina's, eigenaar 25 november; daaronder zou de grafiek te smal worden) staat hetzelfde menu
-     permanent open als zijbalk links tegen de rand (zelfde plek als op de
-     subpagina's, eigenaar 25 november); de knop is dan verborgen
+     permanent open als zijbalk links naast de weerpagina (zelfde plek als op de
+     subpagina's, eigenaar 25 november; plaats en breedte: zijbalk-breed.js); de knop is dan verborgen
      (CSS). De zijbalk staat vast bij het scrollen en schuift mee omhoog zodra
      het einde van het vel in beeld komt, zodat hij nooit over de plaatscontext
      of de populaire plaatsen eronder valt;
@@ -14,12 +14,12 @@
    - de vier groepen zijn zelf ook <details> (titel klikbaar, links na een
      klik); er staat er één tegelijk open (name-attribuut, met dezelfde regel
      hier voor browsers zonder dat attribuut). In de zijbalk ("Snel naar",
-     276px, K2) staan alle groepen open; Escape sluit de groep waar de focus
+     K2) staan alle groepen open; Escape sluit de groep waar de focus
      in staat.
    Er is één menu in de pagina; de zijbalk is hetzelfde element. */
 (function(root){
 "use strict";
-var RAIL_MIN=1920,RAIL_BREEDTE=276,RAIL_LINKS=16,RAIL_BOVEN=16,RAIL_ONDER=16;
+var RAIL_MIN=1920,RAIL_BOVEN=16,RAIL_ONDER=16;
 function init(){
   var doc=root.document,menu=doc.getElementById("wiw-menu");
   if(!menu||menu.getAttribute("data-wiw-menu")==="klaar")return;
@@ -31,12 +31,11 @@ function init(){
   function plaats(){
     gepland=false;
     if(!paneel)return;
-    if(!rail()){paneel.style.left="";paneel.style.top="";paneel.style.transform="";return;}
+    if(!rail()){paneel.style.top="";paneel.style.transform="";return;}
     var sheet=doc.querySelector(".sheet");if(!sheet)return;
     var s=sheet.getBoundingClientRect();
-    /* Vast tegen de linkerrand, op dezelfde plek als de zijbalk op de subpagina's (eigenaar 25 november);
+    /* Links en breedte staan in de stijl (zijbalk-breed.js), op dezelfde plek als op de subpagina's;
        centreer het menu bij voldoende hoogte, houd het bij lage schermen bovenaan. */
-    paneel.style.left=RAIL_LINKS+"px";
     var boven=root.innerHeight<=960?10:Math.max(RAIL_BOVEN,(root.innerHeight-paneel.offsetHeight)/2);
     paneel.style.top=boven+"px";
     var over=boven+paneel.offsetHeight+RAIL_ONDER-s.bottom;

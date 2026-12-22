@@ -25,6 +25,7 @@ const MENU_STYLE_ID=require("./apply-menu-20261119.js").STYLE_ID;
    - het uitklapmenu (onder 1904px) krijgt een schaduw en dimt de pagina
      erachter, zodat het niet meer los over de inhoud hangt (eigenaar 24 nov.).
    Werkt zonder JavaScript: het menu is een <details>. */
+const {VEL_LINKS,zijbalkStijl}=require("./zijbalk-breed.js");
 const STYLE_ID="wiw-weerkop-k2-20261124";
 const BALK_OPEN='<div class="wiw-bovenbalk">';
 const SNEL=/<a class="wiw-snel-nachtzicht" href="#nachtzicht"><span class="wiw-snel-icoon" aria-hidden="true">☾<\/span>Nachtzicht<\/a>/;
@@ -66,18 +67,20 @@ html:not(.wiw-menu-rail) .wiw-bovenbalk .wiw-menu[open]::after{content:"";positi
 html[data-thema="donker"]:not(.wiw-menu-rail) .wiw-bovenbalk .wiw-menu[open]::after{background:rgba(0,0,0,.5)}
 @media(prefers-color-scheme:dark){html:not([data-thema="licht"]):not(.wiw-menu-rail) .wiw-bovenbalk .wiw-menu[open]::after{background:rgba(0,0,0,.5)}}
 .wiw-bovenbalk .wiw-menu>summary{position:relative;z-index:61}
-/* Zijbalk vanaf 1920px (eigenaar 25 november, gelijk aan de subpagina's): "Snel naar", 276px breed, alle groepen open (menuruntime). */
+/* Zijbalk vanaf 1920px (eigenaar 25 november, gelijk aan de subpagina's): "Snel naar", alle groepen open (menuruntime);
+   plaats, breedte en leesbaarheid: zijbalk-breed.js. */
 .wiw-rail-kop{display:none}
 @media(min-width:1920px){
   html.wiw-menu-rail .wiw-rail-kop{display:block;margin:4px 0 6px;font:500 22px/1.2 var(--display,"Newsreader",Georgia,serif);color:var(--ink)}
-  html.wiw-menu-rail .wiw-menu-paneel{width:276px}
   html.wiw-menu-rail .wiw-menu-kop{cursor:default}
   html.wiw-menu-rail .wiw-menu-kop::before{display:none}
-  html.wiw-menu-rail .wiw-menu-paneel ul{padding-left:0}
   html.wiw-menu-rail body>.sheet:not(#wiw-desktop-premium),
   html.wiw-menu-rail body>.seo-plaatsnav:not(#wiw-desktop-premium),
-  html.wiw-menu-rail body>.seo-route-context:not(#wiw-desktop-premium){margin-left:max(300px,calc(50vw - 800px))!important}
+  html.wiw-menu-rail body>.seo-route-context:not(#wiw-desktop-premium){margin-left:${VEL_LINKS}!important}
+  /* De vaste balk bij scrollen even breed als de weerpagina: over de volle breedte liep hij in lage vensters door het menu. */
+  html.wiw-menu-rail #minibar{left:${VEL_LINKS}!important;right:auto!important;box-sizing:border-box;width:min(1600px,calc(100vw - 316px))!important}
 }
+${zijbalkStijl("wiw-menu-rail",".wiw-bovenbalk")}
 /* Weergavekeuze op de homepage in dezelfde vorm als op de subpagina's (eigenaar 25 november): afgeronde groep op
    papierkleur, de actieve keuze als wit vlakje met een smalle papierrand (inset, zodat de vakjesbreedte van minstens
    86px, de schakelaarmaten en de gedeelde lettergrootte en het lettergewicht van Auto/Licht/Donker gelijk blijven; de actieve keuze
