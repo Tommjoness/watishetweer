@@ -77,6 +77,33 @@ for (const [soort, bron] of [["volledige feed", feed], ["compacte feed uit de ca
   assert(lijst.length > 0 && lijst.every(w => !w.plaatsSpecifiek), "een NUTS2-code van een ander land blijft onbewezen");
 }
 
+/* 3b. Eén bericht met meer gebieden. Ronse ligt vlak bij Henegouwen (BE32, onzeker) en ver van Luik (BE33, bewezen elders).
+       Zolang geen gebied raakt, wint onzekerheid van "elders"; een gebied dat wel raakt wint altijd. */
+const MEER_GEBIEDEN = (() => {
+  const code = (areaDesc, valueName, value) => ({ areaDesc, geocode: [{ valueName, value }] });
+  const luik = code("Luik", "NUTS2", "BE33"), henegouwen = code("Henegouwen", "NUTS2", "BE32"), eigen = code("Oost-Vlaanderen", "NUTS2", "BE23");
+  const vlakElders = { areaDesc: "Vlak elders", polygon: "50.5,5.4 50.5,5.8 50.8,5.8 50.8,5.4 50.5,5.4" }, vlakHier = { areaDesc: "Vlak hier", polygon: "50.7,3.5 50.7,3.7 50.8,3.7 50.8,3.5 50.7,3.5" };
+  const cirkelElders = { areaDesc: "Cirkel elders", circle: "50.63,5.57 10" };
+  return [
+    ["onzeker en elders", [henegouwen, luik], null], ["elders en onzeker", [luik, henegouwen], null],
+    ["met EMMA_ID", [code("Luik", "EMMA_ID", "BE008"), code("Henegouwen", "EMMA_ID", "BE005")], null],
+    ["polygoon elders en onzekere code", [vlakElders, henegouwen], null], ["onzekere code en polygoon elders", [henegouwen, vlakElders], null],
+    ["cirkel elders en onzekere code", [cirkelElders, henegouwen], null],
+    ["polygoon elders en onzekere code in één gebied", [{ ...henegouwen, polygon: vlakElders.polygon }], null],
+    ["twee codes in één gebied, onzeker en elders", [{ areaDesc: "Beide", geocode: [...henegouwen.geocode, ...luik.geocode] }], null],
+    ["polygoon elders en onbekende code", [vlakElders, code("Onbekend", "EMMA_ID", "BE999")], null],
+    ["elders en gebied zonder vorm", [luik, { areaDesc: "Naamloos" }], null], ["elders en gebied met alleen een niet te lezen codesoort", [luik, code("Anders", "NUTS3", "BE323")], null],
+    ["elders en onleesbare polygoon", [luik, { areaDesc: "Rommel", polygon: "rommel" }], null],
+    ["code elders met onleesbare polygoon in één gebied", [{ ...luik, polygon: "rommel" }], null], ["code elders met onleesbare cirkel in één gebied", [{ ...luik, circle: "rommel" }], null],
+    ["alles elders", [luik, vlakElders, cirkelElders], false], ["elders met extra codesoort", [{ ...luik, geocode: [...luik.geocode, { valueName: "NUTS3", value: "BE332" }] }], false],
+    ["raak na onzeker en elders", [henegouwen, luik, eigen], true], ["raak vóór onzeker", [eigen, henegouwen, luik], true], ["polygoon raakt, code onzeker", [henegouwen, vlakHier], true]
+  ];
+})();
+const berichtMet = area => ({ warnings: [{ alert: { info: [{ language: "nl-BE", event: "Mist", description: "Officiële tekst.", severity: "Moderate", expires: new Date(Date.now() + 36e5).toISOString(),
+  parameter: [{ valueName: "awareness_level", value: "2; yellow; Moderate" }, { valueName: "awareness_type", value: "4; Fog" }], area }] } }] });
+for (const [naam, area, raak] of MEER_GEBIEDEN) for (const [soort, bron] of [["volledige feed", berichtMet(area)], ["compacte feed", compacteFeed(berichtMet(area))]])
+  assert.deepEqual(uitCap(bron, 50.747, 3.6, Date.now(), "nl").map(w => w.plaatsSpecifiek), raak === false ? [] : [raak === true], `${soort}, ${naam}`);
+
 /* 4. Namen in de Engelstalige landfeed (terugval). */
 {
   const xml = lees("landfeed-belgium.xml"), begin = Date.parse("2026-12-21T05:00:00Z");
@@ -89,4 +116,23 @@ assert.equal(regioNaam("BE009"), "West-Vlaanderen");
 assert.equal(regioNaam("BE33"), "Luik");
 assert.equal(regioNaam("NL801"), "Vlissingen", "Nederland ongewijzigd");
 
-console.log("Belgische waarschuwingen: provincie per plaats, grensgevallen onbewezen, Nederlandse namen: geslaagd.");
+/* 5. Dezelfde gevallen door de volledige route (functions/api/waarschuwingen.js) in een eigen proces, zonder netwerk. */
+{
+  const code = `
+    const gevallen = JSON.parse(process.env.GEVALLEN), uit = [], schrijf = console.log; let feed;
+    for (const k of ["log", "warn", "error"]) console[k] = () => {};
+    globalThis.fetch = async u => /\\/warnings\\/feeds-belgium$/.test(String(u)) ? new Response(JSON.stringify(feed)) : new Response("", { status: 503 });
+    const { onRequest } = await import(process.env.ROUTE);
+    for (const [i, g] of gevallen.entries()) { feed = g;
+      const r = await onRequest({ request: new Request("https://watishetweer.nl/api/waarschuwingen?lat=50.747&lon=" + (3.6 + i * 1e-6).toFixed(6) + "&land=BE"), env: {}, waitUntil() {} }), b = await r.json();
+      uit.push([b.dekking, b.lijst.length, Boolean(b.elders)]); }
+    schrijf(JSON.stringify(uit)); process.exit(0);`;
+  const r = require("child_process").spawnSync(process.execPath, ["--no-warnings", "--input-type=module", "-e", code], { encoding: "utf8",
+    env: { ...process.env, GEVALLEN: JSON.stringify(MEER_GEBIEDEN.map(([, area]) => berichtMet(area))), ROUTE: require("url").pathToFileURL(path.join(__dirname, "..", "functions", "api", "waarschuwingen.js")).href } });
+  assert.equal(r.status, 0, r.stderr);
+  const uit = JSON.parse(r.stdout);
+  MEER_GEBIEDEN.forEach(([naam, , raak], i) => assert.deepEqual(uit[i], raak === true ? [true, 1, false] : raak === false ? [true, 0, false] : [false, 0, true],
+    `route, ${naam}: ${raak === null ? "nooit bevestigd \"geen waarschuwing\"" : raak ? "waarschuwing voor deze plaats" : "bewezen elders"}`));
+}
+
+console.log("Belgische waarschuwingen: provincie per plaats, grensgevallen onbewezen (ook met meer gebieden per bericht en via de route), Nederlandse namen: geslaagd.");
