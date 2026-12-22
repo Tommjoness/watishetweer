@@ -88,7 +88,9 @@ const scenarioLijst=[
   {naam:"trage waarschuwingfallback",waarschuwingDelay:1400,waarschuwing:{bron:"test",dekking:false,land:"NL",reden:"bron onbereikbaar",lijst:[]}},
   {naam:"één lange officiële waarschuwing, laat",waarschuwingDelay:1400,waarschuwing:actief([MIST]),kaarten:["Code geel: mist"]},
   {naam:"drie verschillende lange waarschuwingen, laat",waarschuwingDelay:1400,waarschuwing:actief([MIST,GLAD,WIND]),kaarten:["Code oranje: windstoten","Code geel: mist","Code geel: gladheid"]},
-  {naam:"exact duplicaat plus dezelfde inhoud met een andere periode, laat",waarschuwingDelay:1400,waarschuwing:actief([MIST,MIST,MIST_LATER]),kaarten:["Code geel: mist","Code geel: mist"]},
+  {naam:"exact duplicaat plus dezelfde inhoud met een andere periode, laat",waarschuwingDelay:1400,waarschuwing:actief([MIST,MIST,MIST_LATER]),kaarten:["Code geel: mist","Code geel: mist"],
+    /* MIST_LATER gaat pas om 21:00 in: twee kaarten, maar één waarschuwing die nu geldt. */
+    status:"Code geel 1 officiële waarschuwing: mist. Vanaf vandaag 21:00: code geel voor mist. "},
   {naam:"twee verschillende lange waarschuwingen, laat",waarschuwingDelay:1400,waarschuwing:actief([MIST,GLAD]),kaarten:["Code geel: mist","Code geel: gladheid"]},
   {naam:"vier lange waarschuwingen, laat",waarschuwingDelay:1400,waarschuwing:actief([MIST,GLAD,WIND,KUST]),kaarten:["Code oranje: windstoten","Code geel: mist","Code geel: gladheid","Code geel: kustgevaar"]},
   {naam:"vijf waarschuwingen, laat",waarschuwingDelay:1400,waarschuwing:actief([MIST,GLAD,WIND,KUST,ONWEER]),kaarten:["Code rood: onweer","Code oranje: windstoten","Code geel: mist","Code geel: gladheid","Code geel: kustgevaar"]},
@@ -152,7 +154,7 @@ async function meetScenario(browser,scenario){
             kaartenTop:w.getBoundingClientRect().top,statsOnder:stats.getBoundingClientRect().bottom,zichtbaar:!w.hidden};});
         const ernsten=scenario.waarschuwing.lijst.map(x=>x.niveau),zwaarste=["rood","oranje","geel"].find(n=>ernsten.includes(n));
         assert.equal(st.ernst,zwaarste,`${scenario.naam}: statusregel toont niet de zwaarste ernst`);
-        assert(st.tekst.startsWith("Code "+zwaarste+" "+scenario.kaarten.length+" officiële waarschuwing"),`${scenario.naam}: statusregel (${st.tekst})`);
+        assert(st.tekst.startsWith(scenario.status||"Code "+zwaarste+" "+scenario.kaarten.length+" officiële waarschuwing"),`${scenario.naam}: statusregel (${st.tekst})`);
         const soorten=scenario.kaarten.map(t=>t.replace(/^Code \w+: /,""));
         for(const s of soorten.slice(0,3))assert(st.tekst.includes(s),`${scenario.naam}: soort ${s} ontbreekt in de statusregel (${st.tekst})`);
         if(soorten.length>3)assert(st.tekst.includes(" en "+(soorten.length-3)+" "),`${scenario.naam}: aantal overige soorten ontbreekt (${st.tekst})`);
