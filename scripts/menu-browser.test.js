@@ -368,4 +368,7 @@ async function loopGroepen(page,label,eis){
   }finally{await browser.close();server.close();}
   regels.forEach(r=>console.log("MENU "+r));
   console.log("Menu OK: één menu met logo in de bovenbalk op 320–1440px (open/dicht met muis, toetsenbord, Escape, buiten klikken en links; Licht/Auto/Donker bovenaan, boven de groepen), vier uitklapbare titels met één groep tegelijk open, zijbalk \"Snel naar\" vanaf 1904px (alles open, weergavekeuze eronder, vast, leesbaar, binnen het venster, geen overlap, wisselt met de venstergrootte), NL/EN, licht/donker, aanraakscherm, footer en eerste scherm.");
+  /* Plaats, breedte en leesbaarheid van de zijbalk op bredere schermen dan hierboven, ook op de subpagina's. */
+  const breed=require("child_process").spawnSync(process.execPath,[path.join(__dirname,"menu-breed-browser.test.js")],{stdio:"inherit"});
+  if(breed.status!==0)process.exit(1);
 })().catch(e=>{console.error(e);process.exit(1);});
