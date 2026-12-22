@@ -128,4 +128,7 @@ assert.equal(v.vertaal("In Nederland geldt nu code geel voor wind (Drenthe). Of 
     assert.equal(v.vertaal(melding), `In the Netherlands: ${kEn} warning for ${en}. We cannot yet tell whether this applies to this place.`, `${api} ${k}: eerlijke melding Engels`);
   }
 }
+/* 7. België: provincies met NUTS2-code. */
+require("./belgie-waarschuwingen.test.js");
+
 console.log("MeteoAlarm-koppeling: regiovormen (CC BY 4.0), plaatsen in de juiste regio, waarschuwing per regiocode, kustwater telt mee, niets van elders, kop en meldingen voor alle 12 soorten in Nederlands en Engels geslaagd.");

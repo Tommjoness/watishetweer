@@ -1,0 +1,671 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:cap="urn:oasis:names:tc:emergency:cap:1.2">
+  <link rel="hub" href="https://pubsubhubbub.appspot.com/"/>
+  <link type="application/atom+xml" rel="self" href="https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-belgium"/>
+  <link type="text/html" rel="alternate" href="https://meteoalarm.org"/>
+  <rights>Copyright © 2026 MeteoAlarm.Org. Licensed under terms equivalent to CC BY 4.0, with additional requirements for redistributing outlined in our Terms and Conditions.</rights>
+  <generator>MeteoAlarm Producer Server</generator>
+  <logo>https://feeds.meteoalarm.org/images/logo.svg</logo>
+  <author>
+    <name>meteoalarm.org</name>
+    <uri>https://meteoalarm.org</uri>
+    <email>meteoalarm@geosphere.at</email>
+  </author>
+  <id>tag:meteoalarm.org,2021-02-19:BE</id>
+  <title>MeteoAlarm - Alerting Europe for Extreme Weather</title>
+  <updated>2026-12-22T10:05:21.714741Z</updated>
+  <entry>
+    <cap:geocode>
+      <valueName>NUTS2</valueName>
+      <value>BE34</value>
+    </cap:geocode>
+    <link title="Luxembourg" href="https://meteoalarm.org?geocode=EMMA_ID:BE001" hreflang="en"/>
+    <cap:areaDesc>Luxembourg</cap:areaDesc>
+    <cap:event>Yellow warning for fog</cap:event>
+    <cap:sent>2026-12-21T12:00:00+00:00</cap:sent>
+    <cap:expires>2026-12-21T12:00:00+00:00</cap:expires>
+    <cap:onset>2026-12-21T07:00:00+00:00</cap:onset>
+    <cap:certainty>Likely</cap:certainty>
+    <cap:severity>Moderate</cap:severity>
+    <cap:urgency>Immediate</cap:urgency>
+    <cap:scope>Public</cap:scope>
+    <cap:message_type>Alert</cap:message_type>
+    <cap:status>Actual</cap:status>
+    <cap:identifier>2.49.0.0.56.0.BE.20261221070050.1619989</cap:identifier>
+    <link type="application/cap+xml" href="https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/9e215b89-d81c-4343-9b09-3afd8b35ca95"/>
+    <link title="Belgium" rel="related" href="https://meteoalarm.org?region=BE" hreflang="en"/>
+    <author>
+      <name>meteoalarm.org</name>
+      <uri>https://meteoalarm.org</uri>
+    </author>
+    <published>2026-12-21T12:00:00Z</published>
+    <id>https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/9e215b89-d81c-4343-9b09-3afd8b35ca95?index_info=2&amp;index_area=0&amp;index_geocode=0</id>
+    <title>Yellow Fog Warning issued for Belgium - Luxembourg</title>
+    <updated>2026-12-21T12:00:00Z</updated>
+  </entry>
+  <entry>
+    <cap:geocode>
+      <valueName>NUTS2</valueName>
+      <value>BE35</value>
+    </cap:geocode>
+    <link title="Namur" href="https://meteoalarm.org?geocode=EMMA_ID:BE006" hreflang="en"/>
+    <cap:areaDesc>Namur</cap:areaDesc>
+    <cap:event>Yellow warning for fog</cap:event>
+    <cap:sent>2026-12-21T12:00:00+00:00</cap:sent>
+    <cap:expires>2026-12-21T12:00:00+00:00</cap:expires>
+    <cap:onset>2026-12-21T07:00:00+00:00</cap:onset>
+    <cap:certainty>Likely</cap:certainty>
+    <cap:severity>Moderate</cap:severity>
+    <cap:urgency>Immediate</cap:urgency>
+    <cap:scope>Public</cap:scope>
+    <cap:message_type>Alert</cap:message_type>
+    <cap:status>Actual</cap:status>
+    <cap:identifier>2.49.0.0.56.0.BE.20261221070050.1619988</cap:identifier>
+    <link type="application/cap+xml" href="https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/823604d8-347d-4421-bf0e-2d152cf58da7"/>
+    <link title="Belgium" rel="related" href="https://meteoalarm.org?region=BE" hreflang="en"/>
+    <author>
+      <name>meteoalarm.org</name>
+      <uri>https://meteoalarm.org</uri>
+    </author>
+    <published>2026-12-21T12:00:00Z</published>
+    <id>https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/823604d8-347d-4421-bf0e-2d152cf58da7?index_info=2&amp;index_area=0&amp;index_geocode=0</id>
+    <title>Yellow Fog Warning issued for Belgium - Namur</title>
+    <updated>2026-12-21T12:00:00Z</updated>
+  </entry>
+  <entry>
+    <cap:geocode>
+      <valueName>NUTS2</valueName>
+      <value>BE33</value>
+    </cap:geocode>
+    <link title="Liège" href="https://meteoalarm.org?geocode=EMMA_ID:BE008" hreflang="en"/>
+    <cap:areaDesc>Liège</cap:areaDesc>
+    <cap:event>Yellow warning for fog</cap:event>
+    <cap:sent>2026-12-21T12:00:00+00:00</cap:sent>
+    <cap:expires>2026-12-21T12:00:00+00:00</cap:expires>
+    <cap:onset>2026-12-21T07:00:00+00:00</cap:onset>
+    <cap:certainty>Likely</cap:certainty>
+    <cap:severity>Moderate</cap:severity>
+    <cap:urgency>Immediate</cap:urgency>
+    <cap:scope>Public</cap:scope>
+    <cap:message_type>Alert</cap:message_type>
+    <cap:status>Actual</cap:status>
+    <cap:identifier>2.49.0.0.56.0.BE.20261221070050.1619987</cap:identifier>
+    <link type="application/cap+xml" href="https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/86bd3fbe-740e-4731-a7e4-18aeb85a34e7"/>
+    <link title="Belgium" rel="related" href="https://meteoalarm.org?region=BE" hreflang="en"/>
+    <author>
+      <name>meteoalarm.org</name>
+      <uri>https://meteoalarm.org</uri>
+    </author>
+    <published>2026-12-21T12:00:00Z</published>
+    <id>https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/86bd3fbe-740e-4731-a7e4-18aeb85a34e7?index_info=2&amp;index_area=0&amp;index_geocode=0</id>
+    <title>Yellow Fog Warning issued for Belgium - Liège</title>
+    <updated>2026-12-21T12:00:00Z</updated>
+  </entry>
+  <entry>
+    <cap:geocode>
+      <valueName>NUTS2</valueName>
+      <value>BE35</value>
+    </cap:geocode>
+    <link title="Namur" href="https://meteoalarm.org?geocode=EMMA_ID:BE006" hreflang="en"/>
+    <cap:areaDesc>Namur</cap:areaDesc>
+    <cap:event>Yellow warning for fog</cap:event>
+    <cap:sent>2026-12-21T07:05:00+00:00</cap:sent>
+    <cap:expires>2026-12-21T12:00:00+00:00</cap:expires>
+    <cap:onset>2026-12-21T07:00:00+00:00</cap:onset>
+    <cap:certainty>Likely</cap:certainty>
+    <cap:severity>Moderate</cap:severity>
+    <cap:urgency>Immediate</cap:urgency>
+    <cap:scope>Public</cap:scope>
+    <cap:message_type>Alert</cap:message_type>
+    <cap:status>Actual</cap:status>
+    <cap:identifier>2.49.0.0.56.0.BE.20261221070050.1619977</cap:identifier>
+    <link type="application/cap+xml" href="https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/d1a9f3f1-85a0-4d98-a155-40cb59f09472"/>
+    <link title="Belgium" rel="related" href="https://meteoalarm.org?region=BE" hreflang="en"/>
+    <author>
+      <name>meteoalarm.org</name>
+      <uri>https://meteoalarm.org</uri>
+    </author>
+    <published>2026-12-21T07:05:00Z</published>
+    <id>https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/d1a9f3f1-85a0-4d98-a155-40cb59f09472?index_info=2&amp;index_area=0&amp;index_geocode=0</id>
+    <title>Yellow Fog Warning issued for Belgium - Namur</title>
+    <updated>2026-12-21T07:05:00Z</updated>
+  </entry>
+  <entry>
+    <cap:geocode>
+      <valueName>NUTS2</valueName>
+      <value>BE33</value>
+    </cap:geocode>
+    <link title="Liège" href="https://meteoalarm.org?geocode=EMMA_ID:BE008" hreflang="en"/>
+    <cap:areaDesc>Liège</cap:areaDesc>
+    <cap:event>Yellow warning for fog</cap:event>
+    <cap:sent>2026-12-21T07:05:00+00:00</cap:sent>
+    <cap:expires>2026-12-21T12:00:00+00:00</cap:expires>
+    <cap:onset>2026-12-21T07:00:00+00:00</cap:onset>
+    <cap:certainty>Likely</cap:certainty>
+    <cap:severity>Moderate</cap:severity>
+    <cap:urgency>Immediate</cap:urgency>
+    <cap:scope>Public</cap:scope>
+    <cap:message_type>Alert</cap:message_type>
+    <cap:status>Actual</cap:status>
+    <cap:identifier>2.49.0.0.56.0.BE.20261221070050.1619976</cap:identifier>
+    <link type="application/cap+xml" href="https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/300243b9-9325-49fc-ba3f-b34262a67105"/>
+    <link title="Belgium" rel="related" href="https://meteoalarm.org?region=BE" hreflang="en"/>
+    <author>
+      <name>meteoalarm.org</name>
+      <uri>https://meteoalarm.org</uri>
+    </author>
+    <published>2026-12-21T07:05:00Z</published>
+    <id>https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/300243b9-9325-49fc-ba3f-b34262a67105?index_info=2&amp;index_area=0&amp;index_geocode=0</id>
+    <title>Yellow Fog Warning issued for Belgium - Liège</title>
+    <updated>2026-12-21T07:05:00Z</updated>
+  </entry>
+  <entry>
+    <cap:geocode>
+      <valueName>NUTS2</valueName>
+      <value>BE34</value>
+    </cap:geocode>
+    <link title="Luxembourg" href="https://meteoalarm.org?geocode=EMMA_ID:BE001" hreflang="en"/>
+    <cap:areaDesc>Luxembourg</cap:areaDesc>
+    <cap:event>Yellow warning for fog</cap:event>
+    <cap:sent>2026-12-21T07:05:00+00:00</cap:sent>
+    <cap:expires>2026-12-21T12:00:00+00:00</cap:expires>
+    <cap:onset>2026-12-21T07:00:00+00:00</cap:onset>
+    <cap:certainty>Likely</cap:certainty>
+    <cap:severity>Moderate</cap:severity>
+    <cap:urgency>Immediate</cap:urgency>
+    <cap:scope>Public</cap:scope>
+    <cap:message_type>Alert</cap:message_type>
+    <cap:status>Actual</cap:status>
+    <cap:identifier>2.49.0.0.56.0.BE.20261221070050.1619978</cap:identifier>
+    <link type="application/cap+xml" href="https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/5a8d1462-a4a6-470a-adf3-edbe06649740"/>
+    <link title="Belgium" rel="related" href="https://meteoalarm.org?region=BE" hreflang="en"/>
+    <author>
+      <name>meteoalarm.org</name>
+      <uri>https://meteoalarm.org</uri>
+    </author>
+    <published>2026-12-21T07:05:00Z</published>
+    <id>https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/5a8d1462-a4a6-470a-adf3-edbe06649740?index_info=2&amp;index_area=0&amp;index_geocode=0</id>
+    <title>Yellow Fog Warning issued for Belgium - Luxembourg</title>
+    <updated>2026-12-21T07:05:00Z</updated>
+  </entry>
+  <entry>
+    <cap:geocode>
+      <valueName>NUTS2</valueName>
+      <value>BE34</value>
+    </cap:geocode>
+    <link title="Luxembourg" href="https://meteoalarm.org?geocode=EMMA_ID:BE001" hreflang="en"/>
+    <cap:areaDesc>Luxembourg</cap:areaDesc>
+    <cap:event>Green warning for fog</cap:event>
+    <cap:sent>2026-12-21T04:45:00+00:00</cap:sent>
+    <cap:expires>2026-12-21T12:00:00+00:00</cap:expires>
+    <cap:effective>2026-12-21T07:05:01+00:00</cap:effective>
+    <cap:onset>2026-12-21T07:05:01+00:00</cap:onset>
+    <cap:certainty>Likely</cap:certainty>
+    <cap:severity>Moderate</cap:severity>
+    <cap:urgency>Immediate</cap:urgency>
+    <cap:scope>Public</cap:scope>
+    <cap:message_type>Update</cap:message_type>
+    <cap:status>Actual</cap:status>
+    <cap:identifier>2.49.0.0.56.0.BE.20261221080501.1619986</cap:identifier>
+    <link type="application/cap+xml" href="https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/752c51e1-c27d-40d7-ba8b-5ed3fcc11b81"/>
+    <link title="Belgium" rel="related" href="https://meteoalarm.org?region=BE" hreflang="en"/>
+    <author>
+      <name>meteoalarm.org</name>
+      <uri>https://meteoalarm.org</uri>
+    </author>
+    <published>2026-12-21T04:45:00Z</published>
+    <id>https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/752c51e1-c27d-40d7-ba8b-5ed3fcc11b81?index_info=2&amp;index_area=0&amp;index_geocode=0</id>
+    <title>Green Fog Warning issued for Belgium - Luxembourg</title>
+    <updated>2026-12-21T04:45:00Z</updated>
+  </entry>
+  <entry>
+    <cap:geocode>
+      <valueName>NUTS2</valueName>
+      <value>BE35</value>
+    </cap:geocode>
+    <link title="Namur" href="https://meteoalarm.org?geocode=EMMA_ID:BE006" hreflang="en"/>
+    <cap:areaDesc>Namur</cap:areaDesc>
+    <cap:event>Green warning for fog</cap:event>
+    <cap:sent>2026-12-21T04:45:00+00:00</cap:sent>
+    <cap:expires>2026-12-21T12:00:00+00:00</cap:expires>
+    <cap:effective>2026-12-21T07:05:01+00:00</cap:effective>
+    <cap:onset>2026-12-21T07:05:01+00:00</cap:onset>
+    <cap:certainty>Likely</cap:certainty>
+    <cap:severity>Moderate</cap:severity>
+    <cap:urgency>Immediate</cap:urgency>
+    <cap:scope>Public</cap:scope>
+    <cap:message_type>Update</cap:message_type>
+    <cap:status>Actual</cap:status>
+    <cap:identifier>2.49.0.0.56.0.BE.20261221080501.1619985</cap:identifier>
+    <link type="application/cap+xml" href="https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/7464b603-80c1-45da-a391-ecec26afea89"/>
+    <link title="Belgium" rel="related" href="https://meteoalarm.org?region=BE" hreflang="en"/>
+    <author>
+      <name>meteoalarm.org</name>
+      <uri>https://meteoalarm.org</uri>
+    </author>
+    <published>2026-12-21T04:45:00Z</published>
+    <id>https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/7464b603-80c1-45da-a391-ecec26afea89?index_info=2&amp;index_area=0&amp;index_geocode=0</id>
+    <title>Green Fog Warning issued for Belgium - Namur</title>
+    <updated>2026-12-21T04:45:00Z</updated>
+  </entry>
+  <entry>
+    <cap:geocode>
+      <valueName>NUTS2</valueName>
+      <value>BE33</value>
+    </cap:geocode>
+    <link title="Liège" href="https://meteoalarm.org?geocode=EMMA_ID:BE008" hreflang="en"/>
+    <cap:areaDesc>Liège</cap:areaDesc>
+    <cap:event>Green warning for fog</cap:event>
+    <cap:sent>2026-12-21T04:45:00+00:00</cap:sent>
+    <cap:expires>2026-12-21T12:00:00+00:00</cap:expires>
+    <cap:effective>2026-12-21T07:05:01+00:00</cap:effective>
+    <cap:onset>2026-12-21T07:05:01+00:00</cap:onset>
+    <cap:certainty>Likely</cap:certainty>
+    <cap:severity>Moderate</cap:severity>
+    <cap:urgency>Immediate</cap:urgency>
+    <cap:scope>Public</cap:scope>
+    <cap:message_type>Update</cap:message_type>
+    <cap:status>Actual</cap:status>
+    <cap:identifier>2.49.0.0.56.0.BE.20261221080501.1619984</cap:identifier>
+    <link type="application/cap+xml" href="https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/57b4fc03-39b1-424c-b888-922e5b90c0ce"/>
+    <link title="Belgium" rel="related" href="https://meteoalarm.org?region=BE" hreflang="en"/>
+    <author>
+      <name>meteoalarm.org</name>
+      <uri>https://meteoalarm.org</uri>
+    </author>
+    <published>2026-12-21T04:45:00Z</published>
+    <id>https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/57b4fc03-39b1-424c-b888-922e5b90c0ce?index_info=2&amp;index_area=0&amp;index_geocode=0</id>
+    <title>Green Fog Warning issued for Belgium - Liège</title>
+    <updated>2026-12-21T04:45:00Z</updated>
+  </entry>
+  <entry>
+    <cap:geocode>
+      <valueName>NUTS2</valueName>
+      <value>BE32</value>
+    </cap:geocode>
+    <link title="Hainaut" href="https://meteoalarm.org?geocode=EMMA_ID:BE005" hreflang="en"/>
+    <cap:areaDesc>Hainaut</cap:areaDesc>
+    <cap:event>Green warning for fog</cap:event>
+    <cap:sent>2026-12-21T04:45:00+00:00</cap:sent>
+    <cap:expires>2026-12-21T12:00:00+00:00</cap:expires>
+    <cap:effective>2026-12-21T07:05:01+00:00</cap:effective>
+    <cap:onset>2026-12-21T07:05:01+00:00</cap:onset>
+    <cap:certainty>Likely</cap:certainty>
+    <cap:severity>Moderate</cap:severity>
+    <cap:urgency>Immediate</cap:urgency>
+    <cap:scope>Public</cap:scope>
+    <cap:message_type>Update</cap:message_type>
+    <cap:status>Actual</cap:status>
+    <cap:identifier>2.49.0.0.56.0.BE.20261221080501.1619983</cap:identifier>
+    <link type="application/cap+xml" href="https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/d997e35c-f4f5-4e01-946c-225927bb854a"/>
+    <link title="Belgium" rel="related" href="https://meteoalarm.org?region=BE" hreflang="en"/>
+    <author>
+      <name>meteoalarm.org</name>
+      <uri>https://meteoalarm.org</uri>
+    </author>
+    <published>2026-12-21T04:45:00Z</published>
+    <id>https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/d997e35c-f4f5-4e01-946c-225927bb854a?index_info=2&amp;index_area=0&amp;index_geocode=0</id>
+    <title>Green Fog Warning issued for Belgium - Hainaut</title>
+    <updated>2026-12-21T04:45:00Z</updated>
+  </entry>
+  <entry>
+    <cap:geocode>
+      <valueName>EMMA_ID</valueName>
+      <value>BE004</value>
+    </cap:geocode>
+    <link title="Brabant" href="https://meteoalarm.org?geocode=EMMA_ID:BE004" hreflang="en"/>
+    <cap:areaDesc>Brabant</cap:areaDesc>
+    <cap:event>Green warning for fog</cap:event>
+    <cap:sent>2026-12-21T04:45:00+00:00</cap:sent>
+    <cap:expires>2026-12-21T12:00:00+00:00</cap:expires>
+    <cap:effective>2026-12-21T07:05:00+00:00</cap:effective>
+    <cap:onset>2026-12-21T07:05:00+00:00</cap:onset>
+    <cap:certainty>Likely</cap:certainty>
+    <cap:severity>Moderate</cap:severity>
+    <cap:urgency>Immediate</cap:urgency>
+    <cap:scope>Public</cap:scope>
+    <cap:message_type>Update</cap:message_type>
+    <cap:status>Actual</cap:status>
+    <cap:identifier>2.49.0.0.56.0.BE.20261221080500.1619982</cap:identifier>
+    <link type="application/cap+xml" href="https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/503ca33c-d289-45c9-981b-a2ca93b61a42"/>
+    <link title="Belgium" rel="related" href="https://meteoalarm.org?region=BE" hreflang="en"/>
+    <author>
+      <name>meteoalarm.org</name>
+      <uri>https://meteoalarm.org</uri>
+    </author>
+    <published>2026-12-21T04:45:00Z</published>
+    <id>https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/503ca33c-d289-45c9-981b-a2ca93b61a42?index_info=2&amp;index_area=0&amp;index_geocode=0</id>
+    <title>Green Fog Warning issued for Belgium - Brabant</title>
+    <updated>2026-12-21T04:45:00Z</updated>
+  </entry>
+  <entry>
+    <cap:geocode>
+      <valueName>NUTS2</valueName>
+      <value>BE22</value>
+    </cap:geocode>
+    <link title="Limburg" href="https://meteoalarm.org?geocode=EMMA_ID:BE007" hreflang="en"/>
+    <cap:areaDesc>Limburg</cap:areaDesc>
+    <cap:event>Green warning for fog</cap:event>
+    <cap:sent>2026-12-21T04:45:00+00:00</cap:sent>
+    <cap:expires>2026-12-21T12:00:00+00:00</cap:expires>
+    <cap:effective>2026-12-21T07:05:00+00:00</cap:effective>
+    <cap:onset>2026-12-21T07:05:00+00:00</cap:onset>
+    <cap:certainty>Likely</cap:certainty>
+    <cap:severity>Moderate</cap:severity>
+    <cap:urgency>Immediate</cap:urgency>
+    <cap:scope>Public</cap:scope>
+    <cap:message_type>Update</cap:message_type>
+    <cap:status>Actual</cap:status>
+    <cap:identifier>2.49.0.0.56.0.BE.20261221080500.1619981</cap:identifier>
+    <link type="application/cap+xml" href="https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/15014d04-2590-4dde-a20c-f27127f9d277"/>
+    <link title="Belgium" rel="related" href="https://meteoalarm.org?region=BE" hreflang="en"/>
+    <author>
+      <name>meteoalarm.org</name>
+      <uri>https://meteoalarm.org</uri>
+    </author>
+    <published>2026-12-21T04:45:00Z</published>
+    <id>https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/15014d04-2590-4dde-a20c-f27127f9d277?index_info=2&amp;index_area=0&amp;index_geocode=0</id>
+    <title>Green Fog Warning issued for Belgium - Limburg</title>
+    <updated>2026-12-21T04:45:00Z</updated>
+  </entry>
+  <entry>
+    <cap:geocode>
+      <valueName>NUTS2</valueName>
+      <value>BE23</value>
+    </cap:geocode>
+    <link title="East Flanders" href="https://meteoalarm.org?geocode=EMMA_ID:BE003" hreflang="en"/>
+    <cap:areaDesc>East Flanders</cap:areaDesc>
+    <cap:event>Green warning for fog</cap:event>
+    <cap:sent>2026-12-21T04:45:00+00:00</cap:sent>
+    <cap:expires>2026-12-21T08:00:00+00:00</cap:expires>
+    <cap:effective>2026-12-21T07:05:00+00:00</cap:effective>
+    <cap:onset>2026-12-21T07:05:00+00:00</cap:onset>
+    <cap:certainty>Likely</cap:certainty>
+    <cap:severity>Moderate</cap:severity>
+    <cap:urgency>Immediate</cap:urgency>
+    <cap:scope>Public</cap:scope>
+    <cap:message_type>Update</cap:message_type>
+    <cap:status>Actual</cap:status>
+    <cap:identifier>2.49.0.0.56.0.BE.20261221080500.1619979</cap:identifier>
+    <link type="application/cap+xml" href="https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/10be3924-c470-485b-9baf-50b3a9140590"/>
+    <link title="Belgium" rel="related" href="https://meteoalarm.org?region=BE" hreflang="en"/>
+    <author>
+      <name>meteoalarm.org</name>
+      <uri>https://meteoalarm.org</uri>
+    </author>
+    <published>2026-12-21T04:45:00Z</published>
+    <id>https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/10be3924-c470-485b-9baf-50b3a9140590?index_info=2&amp;index_area=0&amp;index_geocode=0</id>
+    <title>Green Fog Warning issued for Belgium - East Flanders</title>
+    <updated>2026-12-21T04:45:00Z</updated>
+  </entry>
+  <entry>
+    <cap:geocode>
+      <valueName>NUTS2</valueName>
+      <value>BE21</value>
+    </cap:geocode>
+    <link title="Antwerp" href="https://meteoalarm.org?geocode=EMMA_ID:BE002" hreflang="en"/>
+    <cap:areaDesc>Antwerp</cap:areaDesc>
+    <cap:event>Green warning for fog</cap:event>
+    <cap:sent>2026-12-21T04:45:00+00:00</cap:sent>
+    <cap:expires>2026-12-21T12:00:00+00:00</cap:expires>
+    <cap:effective>2026-12-21T07:05:00+00:00</cap:effective>
+    <cap:onset>2026-12-21T07:05:00+00:00</cap:onset>
+    <cap:certainty>Likely</cap:certainty>
+    <cap:severity>Moderate</cap:severity>
+    <cap:urgency>Immediate</cap:urgency>
+    <cap:scope>Public</cap:scope>
+    <cap:message_type>Update</cap:message_type>
+    <cap:status>Actual</cap:status>
+    <cap:identifier>2.49.0.0.56.0.BE.20261221080500.1619980</cap:identifier>
+    <link type="application/cap+xml" href="https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/5ddfe75b-ba92-4cdf-b06b-12518a57f7d6"/>
+    <link title="Belgium" rel="related" href="https://meteoalarm.org?region=BE" hreflang="en"/>
+    <author>
+      <name>meteoalarm.org</name>
+      <uri>https://meteoalarm.org</uri>
+    </author>
+    <published>2026-12-21T04:45:00Z</published>
+    <id>https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/5ddfe75b-ba92-4cdf-b06b-12518a57f7d6?index_info=2&amp;index_area=0&amp;index_geocode=0</id>
+    <title>Green Fog Warning issued for Belgium - Antwerp</title>
+    <updated>2026-12-21T04:45:00Z</updated>
+  </entry>
+  <entry>
+    <cap:geocode>
+      <valueName>NUTS2</valueName>
+      <value>BE22</value>
+    </cap:geocode>
+    <link title="Limburg" href="https://meteoalarm.org?geocode=EMMA_ID:BE007" hreflang="en"/>
+    <cap:areaDesc>Limburg</cap:areaDesc>
+    <cap:event>Green warning for fog</cap:event>
+    <cap:sent>2026-12-20T19:30:00+00:00</cap:sent>
+    <cap:expires>2026-12-21T12:00:00+00:00</cap:expires>
+    <cap:effective>2026-12-21T04:45:01+00:00</cap:effective>
+    <cap:onset>2026-12-21T04:45:01+00:00</cap:onset>
+    <cap:certainty>Likely</cap:certainty>
+    <cap:severity>Moderate</cap:severity>
+    <cap:urgency>Future</cap:urgency>
+    <cap:scope>Public</cap:scope>
+    <cap:message_type>Update</cap:message_type>
+    <cap:status>Actual</cap:status>
+    <cap:identifier>2.49.0.0.56.0.BE.20261221054501.1619975</cap:identifier>
+    <link type="application/cap+xml" href="https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/70e1fd0c-0795-4109-aaaf-a9a64370042b"/>
+    <link title="Belgium" rel="related" href="https://meteoalarm.org?region=BE" hreflang="en"/>
+    <author>
+      <name>meteoalarm.org</name>
+      <uri>https://meteoalarm.org</uri>
+    </author>
+    <published>2026-12-20T19:30:00Z</published>
+    <id>https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/70e1fd0c-0795-4109-aaaf-a9a64370042b?index_info=2&amp;index_area=0&amp;index_geocode=0</id>
+    <title>Green Fog Warning issued for Belgium - Limburg</title>
+    <updated>2026-12-20T19:30:00Z</updated>
+  </entry>
+  <entry>
+    <cap:geocode>
+      <valueName>EMMA_ID</valueName>
+      <value>BE004</value>
+    </cap:geocode>
+    <link title="Brabant" href="https://meteoalarm.org?geocode=EMMA_ID:BE004" hreflang="en"/>
+    <cap:areaDesc>Brabant</cap:areaDesc>
+    <cap:event>Green warning for fog</cap:event>
+    <cap:sent>2026-12-20T19:30:00+00:00</cap:sent>
+    <cap:expires>2026-12-21T12:00:00+00:00</cap:expires>
+    <cap:effective>2026-12-21T04:45:01+00:00</cap:effective>
+    <cap:onset>2026-12-21T04:45:01+00:00</cap:onset>
+    <cap:certainty>Likely</cap:certainty>
+    <cap:severity>Moderate</cap:severity>
+    <cap:urgency>Future</cap:urgency>
+    <cap:scope>Public</cap:scope>
+    <cap:message_type>Update</cap:message_type>
+    <cap:status>Actual</cap:status>
+    <cap:identifier>2.49.0.0.56.0.BE.20261221054501.1619974</cap:identifier>
+    <link type="application/cap+xml" href="https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/8f1fceaf-e012-40ea-912f-752c00892e7a"/>
+    <link title="Belgium" rel="related" href="https://meteoalarm.org?region=BE" hreflang="en"/>
+    <author>
+      <name>meteoalarm.org</name>
+      <uri>https://meteoalarm.org</uri>
+    </author>
+    <published>2026-12-20T19:30:00Z</published>
+    <id>https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/8f1fceaf-e012-40ea-912f-752c00892e7a?index_info=2&amp;index_area=0&amp;index_geocode=0</id>
+    <title>Green Fog Warning issued for Belgium - Brabant</title>
+    <updated>2026-12-20T19:30:00Z</updated>
+  </entry>
+  <entry>
+    <cap:geocode>
+      <valueName>NUTS2</valueName>
+      <value>BE33</value>
+    </cap:geocode>
+    <link title="Liège" href="https://meteoalarm.org?geocode=EMMA_ID:BE008" hreflang="en"/>
+    <cap:areaDesc>Liège</cap:areaDesc>
+    <cap:event>Green warning for fog</cap:event>
+    <cap:sent>2026-12-20T19:30:00+00:00</cap:sent>
+    <cap:expires>2026-12-21T12:00:00+00:00</cap:expires>
+    <cap:effective>2026-12-21T04:45:01+00:00</cap:effective>
+    <cap:onset>2026-12-21T04:45:01+00:00</cap:onset>
+    <cap:certainty>Likely</cap:certainty>
+    <cap:severity>Moderate</cap:severity>
+    <cap:urgency>Expected</cap:urgency>
+    <cap:scope>Public</cap:scope>
+    <cap:message_type>Update</cap:message_type>
+    <cap:status>Actual</cap:status>
+    <cap:identifier>2.49.0.0.56.0.BE.20261221054501.1619971</cap:identifier>
+    <link type="application/cap+xml" href="https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/d443b923-27be-430d-8e17-72640b785440"/>
+    <link title="Belgium" rel="related" href="https://meteoalarm.org?region=BE" hreflang="en"/>
+    <author>
+      <name>meteoalarm.org</name>
+      <uri>https://meteoalarm.org</uri>
+    </author>
+    <published>2026-12-20T19:30:00Z</published>
+    <id>https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/d443b923-27be-430d-8e17-72640b785440?index_info=2&amp;index_area=0&amp;index_geocode=0</id>
+    <title>Green Fog Warning issued for Belgium - Liège</title>
+    <updated>2026-12-20T19:30:00Z</updated>
+  </entry>
+  <entry>
+    <cap:geocode>
+      <valueName>NUTS2</valueName>
+      <value>BE34</value>
+    </cap:geocode>
+    <link title="Luxembourg" href="https://meteoalarm.org?geocode=EMMA_ID:BE001" hreflang="en"/>
+    <cap:areaDesc>Luxembourg</cap:areaDesc>
+    <cap:event>Green warning for fog</cap:event>
+    <cap:sent>2026-12-20T19:30:00+00:00</cap:sent>
+    <cap:expires>2026-12-21T12:00:00+00:00</cap:expires>
+    <cap:effective>2026-12-21T04:45:00+00:00</cap:effective>
+    <cap:onset>2026-12-21T04:45:00+00:00</cap:onset>
+    <cap:certainty>Likely</cap:certainty>
+    <cap:severity>Moderate</cap:severity>
+    <cap:urgency>Expected</cap:urgency>
+    <cap:scope>Public</cap:scope>
+    <cap:message_type>Update</cap:message_type>
+    <cap:status>Actual</cap:status>
+    <cap:identifier>2.49.0.0.56.0.BE.20261221054500.1619970</cap:identifier>
+    <link type="application/cap+xml" href="https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/200f78f8-3bd5-4a3d-95e1-6651bfa12c00"/>
+    <link title="Belgium" rel="related" href="https://meteoalarm.org?region=BE" hreflang="en"/>
+    <author>
+      <name>meteoalarm.org</name>
+      <uri>https://meteoalarm.org</uri>
+    </author>
+    <published>2026-12-20T19:30:00Z</published>
+    <id>https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/200f78f8-3bd5-4a3d-95e1-6651bfa12c00?index_info=2&amp;index_area=0&amp;index_geocode=0</id>
+    <title>Green Fog Warning issued for Belgium - Luxembourg</title>
+    <updated>2026-12-20T19:30:00Z</updated>
+  </entry>
+  <entry>
+    <cap:geocode>
+      <valueName>NUTS2</valueName>
+      <value>BE21</value>
+    </cap:geocode>
+    <link title="Antwerp" href="https://meteoalarm.org?geocode=EMMA_ID:BE002" hreflang="en"/>
+    <cap:areaDesc>Antwerp</cap:areaDesc>
+    <cap:event>Green warning for fog</cap:event>
+    <cap:sent>2026-12-20T19:30:00+00:00</cap:sent>
+    <cap:expires>2026-12-21T12:00:00+00:00</cap:expires>
+    <cap:effective>2026-12-21T04:45:01+00:00</cap:effective>
+    <cap:onset>2026-12-21T04:45:01+00:00</cap:onset>
+    <cap:certainty>Likely</cap:certainty>
+    <cap:severity>Moderate</cap:severity>
+    <cap:urgency>Future</cap:urgency>
+    <cap:scope>Public</cap:scope>
+    <cap:message_type>Update</cap:message_type>
+    <cap:status>Actual</cap:status>
+    <cap:identifier>2.49.0.0.56.0.BE.20261221054501.1619973</cap:identifier>
+    <link type="application/cap+xml" href="https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/4d29988b-383f-4fcd-a210-e6ad45a27b80"/>
+    <link title="Belgium" rel="related" href="https://meteoalarm.org?region=BE" hreflang="en"/>
+    <author>
+      <name>meteoalarm.org</name>
+      <uri>https://meteoalarm.org</uri>
+    </author>
+    <published>2026-12-20T19:30:00Z</published>
+    <id>https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/4d29988b-383f-4fcd-a210-e6ad45a27b80?index_info=2&amp;index_area=0&amp;index_geocode=0</id>
+    <title>Green Fog Warning issued for Belgium - Antwerp</title>
+    <updated>2026-12-20T19:30:00Z</updated>
+  </entry>
+  <entry>
+    <cap:geocode>
+      <valueName>NUTS2</valueName>
+      <value>BE35</value>
+    </cap:geocode>
+    <link title="Namur" href="https://meteoalarm.org?geocode=EMMA_ID:BE006" hreflang="en"/>
+    <cap:areaDesc>Namur</cap:areaDesc>
+    <cap:event>Green warning for fog</cap:event>
+    <cap:sent>2026-12-20T19:30:00+00:00</cap:sent>
+    <cap:expires>2026-12-21T12:00:00+00:00</cap:expires>
+    <cap:effective>2026-12-21T04:45:01+00:00</cap:effective>
+    <cap:onset>2026-12-21T04:45:01+00:00</cap:onset>
+    <cap:certainty>Likely</cap:certainty>
+    <cap:severity>Moderate</cap:severity>
+    <cap:urgency>Expected</cap:urgency>
+    <cap:scope>Public</cap:scope>
+    <cap:message_type>Update</cap:message_type>
+    <cap:status>Actual</cap:status>
+    <cap:identifier>2.49.0.0.56.0.BE.20261221054501.1619972</cap:identifier>
+    <link type="application/cap+xml" href="https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/bf1dc656-d610-454e-887c-340728cb4bc7"/>
+    <link title="Belgium" rel="related" href="https://meteoalarm.org?region=BE" hreflang="en"/>
+    <author>
+      <name>meteoalarm.org</name>
+      <uri>https://meteoalarm.org</uri>
+    </author>
+    <published>2026-12-20T19:30:00Z</published>
+    <id>https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/bf1dc656-d610-454e-887c-340728cb4bc7?index_info=2&amp;index_area=0&amp;index_geocode=0</id>
+    <title>Green Fog Warning issued for Belgium - Namur</title>
+    <updated>2026-12-20T19:30:00Z</updated>
+  </entry>
+  <entry>
+    <cap:geocode>
+      <valueName>NUTS2</valueName>
+      <value>BE32</value>
+    </cap:geocode>
+    <link title="Hainaut" href="https://meteoalarm.org?geocode=EMMA_ID:BE005" hreflang="en"/>
+    <cap:areaDesc>Hainaut</cap:areaDesc>
+    <cap:event>Green warning for fog</cap:event>
+    <cap:sent>2026-12-20T19:30:00+00:00</cap:sent>
+    <cap:expires>2026-12-21T12:00:00+00:00</cap:expires>
+    <cap:effective>2026-12-21T04:45:00+00:00</cap:effective>
+    <cap:onset>2026-12-21T04:45:00+00:00</cap:onset>
+    <cap:certainty>Likely</cap:certainty>
+    <cap:severity>Moderate</cap:severity>
+    <cap:urgency>Expected</cap:urgency>
+    <cap:scope>Public</cap:scope>
+    <cap:message_type>Update</cap:message_type>
+    <cap:status>Actual</cap:status>
+    <cap:identifier>2.49.0.0.56.0.BE.20261221054500.1619969</cap:identifier>
+    <link type="application/cap+xml" href="https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/dc52fc27-0063-4eb3-85de-b36dd066b7eb"/>
+    <link title="Belgium" rel="related" href="https://meteoalarm.org?region=BE" hreflang="en"/>
+    <author>
+      <name>meteoalarm.org</name>
+      <uri>https://meteoalarm.org</uri>
+    </author>
+    <published>2026-12-20T19:30:00Z</published>
+    <id>https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/dc52fc27-0063-4eb3-85de-b36dd066b7eb?index_info=2&amp;index_area=0&amp;index_geocode=0</id>
+    <title>Green Fog Warning issued for Belgium - Hainaut</title>
+    <updated>2026-12-20T19:30:00Z</updated>
+  </entry>
+  <entry>
+    <cap:geocode>
+      <valueName>NUTS2</valueName>
+      <value>BE23</value>
+    </cap:geocode>
+    <link title="East Flanders" href="https://meteoalarm.org?geocode=EMMA_ID:BE003" hreflang="en"/>
+    <cap:areaDesc>East Flanders</cap:areaDesc>
+    <cap:event>Green warning for fog</cap:event>
+    <cap:sent>2026-12-20T19:30:00+00:00</cap:sent>
+    <cap:expires>2026-12-21T08:00:00+00:00</cap:expires>
+    <cap:effective>2026-12-21T04:45:00+00:00</cap:effective>
+    <cap:onset>2026-12-21T04:45:00+00:00</cap:onset>
+    <cap:certainty>Likely</cap:certainty>
+    <cap:severity>Moderate</cap:severity>
+    <cap:urgency>Expected</cap:urgency>
+    <cap:scope>Public</cap:scope>
+    <cap:message_type>Update</cap:message_type>
+    <cap:status>Actual</cap:status>
+    <cap:identifier>2.49.0.0.56.0.BE.20261221054500.1619968</cap:identifier>
+    <link type="application/cap+xml" href="https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/5a7be7d7-e0b8-4d3f-bd4e-7c06df84091c"/>
+    <link title="Belgium" rel="related" href="https://meteoalarm.org?region=BE" hreflang="en"/>
+    <author>
+      <name>meteoalarm.org</name>
+      <uri>https://meteoalarm.org</uri>
+    </author>
+    <published>2026-12-20T19:30:00Z</published>
+    <id>https://feeds.meteoalarm.org/api/v1/warnings/feeds-belgium/5a7be7d7-e0b8-4d3f-bd4e-7c06df84091c?index_info=2&amp;index_area=0&amp;index_geocode=0</id>
+    <title>Green Fog Warning issued for Belgium - East Flanders</title>
+    <updated>2026-12-20T19:30:00Z</updated>
+  </entry>
+</feed>

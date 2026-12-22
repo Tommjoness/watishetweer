@@ -1,0 +1,2398 @@
+{
+ "warnings": [
+  {
+   "alert": {
+    "code": [
+     "MCP:v2.0"
+    ],
+    "identifier": "2.49.0.0.56.0.BE.20261221054500.1619968",
+    "incidents": "Update",
+    "info": [
+     {
+      "area": [
+       {
+        "areaDesc": "Oost-Vlaanderen",
+        "geocode": [
+         {
+          "value": "BE23",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Geen verhoogde waakzaamheid is benodigd",
+      "effective": "2026-12-21T05:45:00+01:00",
+      "event": "Groene waarschuwing voor mist",
+      "expires": "2026-12-21T09:00:00+01:00",
+      "headline": "Groene waarschuwing voor mist in België - Oost-Vlaanderen",
+      "instruction": "Be vigilant",
+      "language": "nl-BE",
+      "onset": "2026-12-21T05:45:00+01:00",
+      "parameter": [
+       {
+        "value": "1; Green; Minor",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Koninklijk Meteorologisch Instituut van België",
+      "severity": "Moderate",
+      "urgency": "Expected",
+      "web": "https://www.meteo.be/nl/weer/waarschuwingen/overzichtskaart-belgie"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Flandre Orientale",
+        "geocode": [
+         {
+          "value": "BE23",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Aucune attention particulière nécessaire",
+      "effective": "2026-12-21T05:45:00+01:00",
+      "event": "Avertissement verte brouillard",
+      "expires": "2026-12-21T09:00:00+01:00",
+      "headline": "Avertissement verte brouillard en Belgique - Flandre Orientale",
+      "instruction": "Be vigilant",
+      "language": "fr-BE",
+      "onset": "2026-12-21T05:45:00+01:00",
+      "parameter": [
+       {
+        "value": "1; Green; Minor",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Institut Royal Météorologique de Belgique",
+      "severity": "Moderate",
+      "urgency": "Expected",
+      "web": "https://www.meteo.be/fr/meteo/avertissements/carte-de-belgique"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "East Flanders",
+        "geocode": [
+         {
+          "value": "BE23",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "No special attention necessary",
+      "effective": "2026-12-21T05:45:00+01:00",
+      "event": "Green warning for fog",
+      "expires": "2026-12-21T09:00:00+01:00",
+      "headline": "Green warning for fog in Belgium - East Flanders",
+      "instruction": "Be vigilant",
+      "language": "en-GB",
+      "onset": "2026-12-21T05:45:00+01:00",
+      "parameter": [
+       {
+        "value": "1; Green; Minor",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Royal Meteorological Institute of Belgium",
+      "severity": "Moderate",
+      "urgency": "Expected",
+      "web": "https://www.meteo.be/en/weather/warnings/overview-belgium"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Ostflandern",
+        "geocode": [
+         {
+          "value": "BE23",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Keine besondere Aufmerkzamheit notwendig",
+      "effective": "2026-12-21T05:45:00+01:00",
+      "event": "Grüne Warnung fur Nebel",
+      "expires": "2026-12-21T09:00:00+01:00",
+      "headline": "Grüne Warnung fur Nebel in Belgien - Ostflandern",
+      "instruction": "Be vigilant",
+      "language": "de-DE",
+      "onset": "2026-12-21T05:45:00+01:00",
+      "parameter": [
+       {
+        "value": "1; Green; Minor",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Königliche Meteorologische Institut van Belgien",
+      "severity": "Moderate",
+      "urgency": "Expected",
+      "web": "https://www.meteo.be/de/wetter/warnungen/belgien"
+     }
+    ],
+    "msgType": "Update",
+    "references": "kmi-irm,2.49.0.0.56.0.BE.20261220192920.1619952,2026-12-20T20:30:00+01:00",
+    "scope": "Public",
+    "sender": "kmi-irm",
+    "sent": "2026-12-20T20:30:00+01:00",
+    "status": "Actual"
+   },
+   "uuid": "5a7be7d7-e0b8-4d3f-bd4e-7c06df84091c"
+  },
+  {
+   "alert": {
+    "code": [
+     "MCP:v2.0"
+    ],
+    "identifier": "2.49.0.0.56.0.BE.20261221054501.1619973",
+    "incidents": "Update",
+    "info": [
+     {
+      "area": [
+       {
+        "areaDesc": "Antwerpen",
+        "geocode": [
+         {
+          "value": "BE21",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Geen verhoogde waakzaamheid is benodigd",
+      "effective": "2026-12-21T05:45:01+01:00",
+      "event": "Groene waarschuwing voor mist",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Groene waarschuwing voor mist in België - Antwerpen",
+      "instruction": "Be vigilant",
+      "language": "nl-BE",
+      "onset": "2026-12-21T05:45:01+01:00",
+      "parameter": [
+       {
+        "value": "1; Green; Minor",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Koninklijk Meteorologisch Instituut van België",
+      "severity": "Moderate",
+      "urgency": "Future",
+      "web": "https://www.meteo.be/nl/weer/waarschuwingen/overzichtskaart-belgie"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Anvers",
+        "geocode": [
+         {
+          "value": "BE21",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Aucune attention particulière nécessaire",
+      "effective": "2026-12-21T05:45:01+01:00",
+      "event": "Avertissement verte brouillard",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Avertissement verte brouillard en Belgique - Anvers",
+      "instruction": "Be vigilant",
+      "language": "fr-BE",
+      "onset": "2026-12-21T05:45:01+01:00",
+      "parameter": [
+       {
+        "value": "1; Green; Minor",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Institut Royal Météorologique de Belgique",
+      "severity": "Moderate",
+      "urgency": "Future",
+      "web": "https://www.meteo.be/fr/meteo/avertissements/carte-de-belgique"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Antwerp",
+        "geocode": [
+         {
+          "value": "BE21",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "No special attention necessary",
+      "effective": "2026-12-21T05:45:01+01:00",
+      "event": "Green warning for fog",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Green warning for fog in Belgium - Antwerp",
+      "instruction": "Be vigilant",
+      "language": "en-GB",
+      "onset": "2026-12-21T05:45:01+01:00",
+      "parameter": [
+       {
+        "value": "1; Green; Minor",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Royal Meteorological Institute of Belgium",
+      "severity": "Moderate",
+      "urgency": "Future",
+      "web": "https://www.meteo.be/en/weather/warnings/overview-belgium"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Antwerpen",
+        "geocode": [
+         {
+          "value": "BE21",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Keine besondere Aufmerkzamheit notwendig",
+      "effective": "2026-12-21T05:45:01+01:00",
+      "event": "Grüne Warnung fur Nebel",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Grüne Warnung fur Nebel in Belgien - Antwerpen",
+      "instruction": "Be vigilant",
+      "language": "de-DE",
+      "onset": "2026-12-21T05:45:01+01:00",
+      "parameter": [
+       {
+        "value": "1; Green; Minor",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Königliche Meteorologische Institut van Belgien",
+      "severity": "Moderate",
+      "urgency": "Future",
+      "web": "https://www.meteo.be/de/wetter/warnungen/belgien"
+     }
+    ],
+    "msgType": "Update",
+    "references": "kmi-irm,2.49.0.0.56.0.BE.20261220192920.1619957,2026-12-20T20:30:00+01:00",
+    "scope": "Public",
+    "sender": "kmi-irm",
+    "sent": "2026-12-20T20:30:00+01:00",
+    "status": "Actual"
+   },
+   "uuid": "4d29988b-383f-4fcd-a210-e6ad45a27b80"
+  },
+  {
+   "alert": {
+    "code": [
+     "MCP:v2.0"
+    ],
+    "identifier": "2.49.0.0.56.0.BE.20261221054501.1619974",
+    "incidents": "Update",
+    "info": [
+     {
+      "area": [
+       {
+        "areaDesc": "Brabant",
+        "geocode": [
+         {
+          "value": "BE004",
+          "valueName": "EMMA_ID"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Geen verhoogde waakzaamheid is benodigd",
+      "effective": "2026-12-21T05:45:01+01:00",
+      "event": "Groene waarschuwing voor mist",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Groene waarschuwing voor mist in België - Brabant",
+      "instruction": "Be vigilant",
+      "language": "nl-BE",
+      "onset": "2026-12-21T05:45:01+01:00",
+      "parameter": [
+       {
+        "value": "1; Green; Minor",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Koninklijk Meteorologisch Instituut van België",
+      "severity": "Moderate",
+      "urgency": "Future",
+      "web": "https://www.meteo.be/nl/weer/waarschuwingen/overzichtskaart-belgie"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Brabant",
+        "geocode": [
+         {
+          "value": "BE004",
+          "valueName": "EMMA_ID"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Aucune attention particulière nécessaire",
+      "effective": "2026-12-21T05:45:01+01:00",
+      "event": "Avertissement verte brouillard",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Avertissement verte brouillard en Belgique - Brabant",
+      "instruction": "Be vigilant",
+      "language": "fr-BE",
+      "onset": "2026-12-21T05:45:01+01:00",
+      "parameter": [
+       {
+        "value": "1; Green; Minor",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Institut Royal Météorologique de Belgique",
+      "severity": "Moderate",
+      "urgency": "Future",
+      "web": "https://www.meteo.be/fr/meteo/avertissements/carte-de-belgique"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Brabant",
+        "geocode": [
+         {
+          "value": "BE004",
+          "valueName": "EMMA_ID"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "No special attention necessary",
+      "effective": "2026-12-21T05:45:01+01:00",
+      "event": "Green warning for fog",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Green warning for fog in Belgium - Brabant",
+      "instruction": "Be vigilant",
+      "language": "en-GB",
+      "onset": "2026-12-21T05:45:01+01:00",
+      "parameter": [
+       {
+        "value": "1; Green; Minor",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Royal Meteorological Institute of Belgium",
+      "severity": "Moderate",
+      "urgency": "Future",
+      "web": "https://www.meteo.be/en/weather/warnings/overview-belgium"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Brabant",
+        "geocode": [
+         {
+          "value": "BE004",
+          "valueName": "EMMA_ID"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Keine besondere Aufmerkzamheit notwendig",
+      "effective": "2026-12-21T05:45:01+01:00",
+      "event": "Grüne Warnung fur Nebel",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Grüne Warnung fur Nebel in Belgien - Brabant",
+      "instruction": "Be vigilant",
+      "language": "de-DE",
+      "onset": "2026-12-21T05:45:01+01:00",
+      "parameter": [
+       {
+        "value": "1; Green; Minor",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Königliche Meteorologische Institut van Belgien",
+      "severity": "Moderate",
+      "urgency": "Future",
+      "web": "https://www.meteo.be/de/wetter/warnungen/belgien"
+     }
+    ],
+    "msgType": "Update",
+    "references": "kmi-irm,2.49.0.0.56.0.BE.20261220192920.1619958,2026-12-20T20:30:00+01:00",
+    "scope": "Public",
+    "sender": "kmi-irm",
+    "sent": "2026-12-20T20:30:00+01:00",
+    "status": "Actual"
+   },
+   "uuid": "8f1fceaf-e012-40ea-912f-752c00892e7a"
+  },
+  {
+   "alert": {
+    "code": [
+     "MCP:v2.0"
+    ],
+    "identifier": "2.49.0.0.56.0.BE.20261221080500.1619980",
+    "incidents": "Update",
+    "info": [
+     {
+      "area": [
+       {
+        "areaDesc": "Antwerpen",
+        "geocode": [
+         {
+          "value": "BE21",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Geen verhoogde waakzaamheid is benodigd",
+      "effective": "2026-12-21T08:05:00+01:00",
+      "event": "Groene waarschuwing voor mist",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Groene waarschuwing voor mist in België - Antwerpen",
+      "instruction": "Be vigilant",
+      "language": "nl-BE",
+      "onset": "2026-12-21T08:05:00+01:00",
+      "parameter": [
+       {
+        "value": "1; Green; Minor",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Koninklijk Meteorologisch Instituut van België",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/nl/weer/waarschuwingen/overzichtskaart-belgie"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Anvers",
+        "geocode": [
+         {
+          "value": "BE21",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Aucune attention particulière nécessaire",
+      "effective": "2026-12-21T08:05:00+01:00",
+      "event": "Avertissement verte brouillard",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Avertissement verte brouillard en Belgique - Anvers",
+      "instruction": "Be vigilant",
+      "language": "fr-BE",
+      "onset": "2026-12-21T08:05:00+01:00",
+      "parameter": [
+       {
+        "value": "1; Green; Minor",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Institut Royal Météorologique de Belgique",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/fr/meteo/avertissements/carte-de-belgique"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Antwerp",
+        "geocode": [
+         {
+          "value": "BE21",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "No special attention necessary",
+      "effective": "2026-12-21T08:05:00+01:00",
+      "event": "Green warning for fog",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Green warning for fog in Belgium - Antwerp",
+      "instruction": "Be vigilant",
+      "language": "en-GB",
+      "onset": "2026-12-21T08:05:00+01:00",
+      "parameter": [
+       {
+        "value": "1; Green; Minor",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Royal Meteorological Institute of Belgium",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/en/weather/warnings/overview-belgium"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Antwerpen",
+        "geocode": [
+         {
+          "value": "BE21",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Keine besondere Aufmerkzamheit notwendig",
+      "effective": "2026-12-21T08:05:00+01:00",
+      "event": "Grüne Warnung fur Nebel",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Grüne Warnung fur Nebel in Belgien - Antwerpen",
+      "instruction": "Be vigilant",
+      "language": "de-DE",
+      "onset": "2026-12-21T08:05:00+01:00",
+      "parameter": [
+       {
+        "value": "1; Green; Minor",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Königliche Meteorologische Institut van Belgien",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/de/wetter/warnungen/belgien"
+     }
+    ],
+    "msgType": "Update",
+    "references": "kmi-irm,2.49.0.0.56.0.BE.20261221044049.1619961,2026-12-21T05:45:00+01:00",
+    "scope": "Public",
+    "sender": "kmi-irm",
+    "sent": "2026-12-21T05:45:00+01:00",
+    "status": "Actual"
+   },
+   "uuid": "5ddfe75b-ba92-4cdf-b06b-12518a57f7d6"
+  },
+  {
+   "alert": {
+    "code": [
+     "MCP:v2.0"
+    ],
+    "identifier": "2.49.0.0.56.0.BE.20261221080500.1619979",
+    "incidents": "Update",
+    "info": [
+     {
+      "area": [
+       {
+        "areaDesc": "Oost-Vlaanderen",
+        "geocode": [
+         {
+          "value": "BE23",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Geen verhoogde waakzaamheid is benodigd",
+      "effective": "2026-12-21T08:05:00+01:00",
+      "event": "Groene waarschuwing voor mist",
+      "expires": "2026-12-21T09:00:00+01:00",
+      "headline": "Groene waarschuwing voor mist in België - Oost-Vlaanderen",
+      "instruction": "Be vigilant",
+      "language": "nl-BE",
+      "onset": "2026-12-21T08:05:00+01:00",
+      "parameter": [
+       {
+        "value": "1; Green; Minor",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Koninklijk Meteorologisch Instituut van België",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/nl/weer/waarschuwingen/overzichtskaart-belgie"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Flandre Orientale",
+        "geocode": [
+         {
+          "value": "BE23",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Aucune attention particulière nécessaire",
+      "effective": "2026-12-21T08:05:00+01:00",
+      "event": "Avertissement verte brouillard",
+      "expires": "2026-12-21T09:00:00+01:00",
+      "headline": "Avertissement verte brouillard en Belgique - Flandre Orientale",
+      "instruction": "Be vigilant",
+      "language": "fr-BE",
+      "onset": "2026-12-21T08:05:00+01:00",
+      "parameter": [
+       {
+        "value": "1; Green; Minor",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Institut Royal Météorologique de Belgique",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/fr/meteo/avertissements/carte-de-belgique"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "East Flanders",
+        "geocode": [
+         {
+          "value": "BE23",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "No special attention necessary",
+      "effective": "2026-12-21T08:05:00+01:00",
+      "event": "Green warning for fog",
+      "expires": "2026-12-21T09:00:00+01:00",
+      "headline": "Green warning for fog in Belgium - East Flanders",
+      "instruction": "Be vigilant",
+      "language": "en-GB",
+      "onset": "2026-12-21T08:05:00+01:00",
+      "parameter": [
+       {
+        "value": "1; Green; Minor",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Royal Meteorological Institute of Belgium",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/en/weather/warnings/overview-belgium"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Ostflandern",
+        "geocode": [
+         {
+          "value": "BE23",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Keine besondere Aufmerkzamheit notwendig",
+      "effective": "2026-12-21T08:05:00+01:00",
+      "event": "Grüne Warnung fur Nebel",
+      "expires": "2026-12-21T09:00:00+01:00",
+      "headline": "Grüne Warnung fur Nebel in Belgien - Ostflandern",
+      "instruction": "Be vigilant",
+      "language": "de-DE",
+      "onset": "2026-12-21T08:05:00+01:00",
+      "parameter": [
+       {
+        "value": "1; Green; Minor",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Königliche Meteorologische Institut van Belgien",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/de/wetter/warnungen/belgien"
+     }
+    ],
+    "msgType": "Update",
+    "references": "kmi-irm,2.49.0.0.56.0.BE.20261221044049.1619960,2026-12-21T05:45:00+01:00",
+    "scope": "Public",
+    "sender": "kmi-irm",
+    "sent": "2026-12-21T05:45:00+01:00",
+    "status": "Actual"
+   },
+   "uuid": "10be3924-c470-485b-9baf-50b3a9140590"
+  },
+  {
+   "alert": {
+    "code": [
+     "MCP:v2.0"
+    ],
+    "identifier": "2.49.0.0.56.0.BE.20261221080500.1619982",
+    "incidents": "Update",
+    "info": [
+     {
+      "area": [
+       {
+        "areaDesc": "Brabant",
+        "geocode": [
+         {
+          "value": "BE004",
+          "valueName": "EMMA_ID"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Geen verhoogde waakzaamheid is benodigd",
+      "effective": "2026-12-21T08:05:00+01:00",
+      "event": "Groene waarschuwing voor mist",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Groene waarschuwing voor mist in België - Brabant",
+      "instruction": "Be vigilant",
+      "language": "nl-BE",
+      "onset": "2026-12-21T08:05:00+01:00",
+      "parameter": [
+       {
+        "value": "1; Green; Minor",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Koninklijk Meteorologisch Instituut van België",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/nl/weer/waarschuwingen/overzichtskaart-belgie"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Brabant",
+        "geocode": [
+         {
+          "value": "BE004",
+          "valueName": "EMMA_ID"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Aucune attention particulière nécessaire",
+      "effective": "2026-12-21T08:05:00+01:00",
+      "event": "Avertissement verte brouillard",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Avertissement verte brouillard en Belgique - Brabant",
+      "instruction": "Be vigilant",
+      "language": "fr-BE",
+      "onset": "2026-12-21T08:05:00+01:00",
+      "parameter": [
+       {
+        "value": "1; Green; Minor",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Institut Royal Météorologique de Belgique",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/fr/meteo/avertissements/carte-de-belgique"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Brabant",
+        "geocode": [
+         {
+          "value": "BE004",
+          "valueName": "EMMA_ID"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "No special attention necessary",
+      "effective": "2026-12-21T08:05:00+01:00",
+      "event": "Green warning for fog",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Green warning for fog in Belgium - Brabant",
+      "instruction": "Be vigilant",
+      "language": "en-GB",
+      "onset": "2026-12-21T08:05:00+01:00",
+      "parameter": [
+       {
+        "value": "1; Green; Minor",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Royal Meteorological Institute of Belgium",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/en/weather/warnings/overview-belgium"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Brabant",
+        "geocode": [
+         {
+          "value": "BE004",
+          "valueName": "EMMA_ID"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Keine besondere Aufmerkzamheit notwendig",
+      "effective": "2026-12-21T08:05:00+01:00",
+      "event": "Grüne Warnung fur Nebel",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Grüne Warnung fur Nebel in Belgien - Brabant",
+      "instruction": "Be vigilant",
+      "language": "de-DE",
+      "onset": "2026-12-21T08:05:00+01:00",
+      "parameter": [
+       {
+        "value": "1; Green; Minor",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Königliche Meteorologische Institut van Belgien",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/de/wetter/warnungen/belgien"
+     }
+    ],
+    "msgType": "Update",
+    "references": "kmi-irm,2.49.0.0.56.0.BE.20261221044049.1619963,2026-12-21T05:45:00+01:00",
+    "scope": "Public",
+    "sender": "kmi-irm",
+    "sent": "2026-12-21T05:45:00+01:00",
+    "status": "Actual"
+   },
+   "uuid": "503ca33c-d289-45c9-981b-a2ca93b61a42"
+  },
+  {
+   "alert": {
+    "code": [
+     "MCP:v2.0"
+    ],
+    "identifier": "2.49.0.0.56.0.BE.20261221070050.1619978",
+    "incidents": "Alert",
+    "info": [
+     {
+      "area": [
+       {
+        "areaDesc": "Luxemburg",
+        "geocode": [
+         {
+          "value": "BE34",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Er wordt verspreide mist met een zicht van maximaal 500 m verwacht, lokaal kan het zicht lager dan 200 m zijn. Hou voldoende afstand met de wagen en pas uw snelheid aan. Wees waakzaam.",
+      "event": "Gele waarschuwing voor mist",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Gele waarschuwing voor mist in België - Luxemburg",
+      "instruction": "Be vigilant",
+      "language": "nl-BE",
+      "onset": "2026-12-21T08:00:00+01:00",
+      "parameter": [
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Koninklijk Meteorologisch Instituut van België",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/nl/weer/waarschuwingen/overzichtskaart-belgie"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Luxembourg",
+        "geocode": [
+         {
+          "value": "BE34",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Nous prévoyons du brouillard répandu avec une visibilité de moins de 500 m. Veuillez adapter vos distances et votre vitesse. Localement, la visibilité peut être inférieure à 200 m. Soyez vigilants.",
+      "event": "Avertissement jaune brouillard",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Avertissement jaune brouillard en Belgique - Luxembourg",
+      "instruction": "Be vigilant",
+      "language": "fr-BE",
+      "onset": "2026-12-21T08:00:00+01:00",
+      "parameter": [
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Institut Royal Météorologique de Belgique",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/fr/meteo/avertissements/carte-de-belgique"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Luxembourg",
+        "geocode": [
+         {
+          "value": "BE34",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Widespread fog with a visibility of maximum 500 m is expected and visibility may locally be less than 200 m. Keep sufficient distance with the car and adjust your speed. Be careful.",
+      "event": "Yellow warning for fog",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Yellow warning for fog in Belgium - Luxembourg",
+      "instruction": "Be vigilant",
+      "language": "en-GB",
+      "onset": "2026-12-21T08:00:00+01:00",
+      "parameter": [
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Royal Meteorological Institute of Belgium",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/en/weather/warnings/overview-belgium"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Luxemburg",
+        "geocode": [
+         {
+          "value": "BE34",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Es wird weitverbreitet Nebel mit Sichtweiten unter 500 m erwartet, aber sehr lokal kann die Sichtweite weniger als 200 m betragen. Halten Sie Abstand und reduzieren Sie Ihre Fahrgeschwindigkeit. Seien Sie vorsichtig.",
+      "event": "Gelbe Warnung fur Nebel",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Gelbe Warnung fur Nebel in Belgien - Luxemburg",
+      "instruction": "Be vigilant",
+      "language": "de-DE",
+      "onset": "2026-12-21T08:00:00+01:00",
+      "parameter": [
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Königliche Meteorologische Institut van Belgien",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/de/wetter/warnungen/belgien"
+     }
+    ],
+    "msgType": "Alert",
+    "scope": "Public",
+    "sender": "kmi-irm",
+    "sent": "2026-12-21T08:05:00+01:00",
+    "status": "Actual"
+   },
+   "uuid": "5a8d1462-a4a6-470a-adf3-edbe06649740"
+  },
+  {
+   "alert": {
+    "code": [
+     "MCP:v2.0"
+    ],
+    "identifier": "2.49.0.0.56.0.BE.20261221070050.1619976",
+    "incidents": "Alert",
+    "info": [
+     {
+      "area": [
+       {
+        "areaDesc": "Luik",
+        "geocode": [
+         {
+          "value": "BE33",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Er wordt verspreide mist met een zicht van maximaal 500 m verwacht, lokaal kan het zicht lager dan 200 m zijn. Hou voldoende afstand met de wagen en pas uw snelheid aan. Wees waakzaam.",
+      "event": "Gele waarschuwing voor mist",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Gele waarschuwing voor mist in België - Luik",
+      "instruction": "Be vigilant",
+      "language": "nl-BE",
+      "onset": "2026-12-21T08:00:00+01:00",
+      "parameter": [
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Koninklijk Meteorologisch Instituut van België",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/nl/weer/waarschuwingen/overzichtskaart-belgie"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Liège",
+        "geocode": [
+         {
+          "value": "BE33",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Nous prévoyons du brouillard répandu avec une visibilité de moins de 500 m. Veuillez adapter vos distances et votre vitesse. Localement, la visibilité peut être inférieure à 200 m. Soyez vigilants.",
+      "event": "Avertissement jaune brouillard",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Avertissement jaune brouillard en Belgique - Liège",
+      "instruction": "Be vigilant",
+      "language": "fr-BE",
+      "onset": "2026-12-21T08:00:00+01:00",
+      "parameter": [
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Institut Royal Météorologique de Belgique",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/fr/meteo/avertissements/carte-de-belgique"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Liège",
+        "geocode": [
+         {
+          "value": "BE33",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Widespread fog with a visibility of maximum 500 m is expected and visibility may locally be less than 200 m. Keep sufficient distance with the car and adjust your speed. Be careful.",
+      "event": "Yellow warning for fog",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Yellow warning for fog in Belgium - Liège",
+      "instruction": "Be vigilant",
+      "language": "en-GB",
+      "onset": "2026-12-21T08:00:00+01:00",
+      "parameter": [
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Royal Meteorological Institute of Belgium",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/en/weather/warnings/overview-belgium"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Lüttich",
+        "geocode": [
+         {
+          "value": "BE33",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Es wird weitverbreitet Nebel mit Sichtweiten unter 500 m erwartet, aber sehr lokal kann die Sichtweite weniger als 200 m betragen. Halten Sie Abstand und reduzieren Sie Ihre Fahrgeschwindigkeit. Seien Sie vorsichtig.",
+      "event": "Gelbe Warnung fur Nebel",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Gelbe Warnung fur Nebel in Belgien - Lüttich",
+      "instruction": "Be vigilant",
+      "language": "de-DE",
+      "onset": "2026-12-21T08:00:00+01:00",
+      "parameter": [
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Königliche Meteorologische Institut van Belgien",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/de/wetter/warnungen/belgien"
+     }
+    ],
+    "msgType": "Alert",
+    "scope": "Public",
+    "sender": "kmi-irm",
+    "sent": "2026-12-21T08:05:00+01:00",
+    "status": "Actual"
+   },
+   "uuid": "300243b9-9325-49fc-ba3f-b34262a67105"
+  },
+  {
+   "alert": {
+    "code": [
+     "MCP:v2.0"
+    ],
+    "identifier": "2.49.0.0.56.0.BE.20261221070050.1619977",
+    "incidents": "Alert",
+    "info": [
+     {
+      "area": [
+       {
+        "areaDesc": "Namen",
+        "geocode": [
+         {
+          "value": "BE35",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Er wordt verspreide mist met een zicht van maximaal 500 m verwacht, lokaal kan het zicht lager dan 200 m zijn. Hou voldoende afstand met de wagen en pas uw snelheid aan. Wees waakzaam.",
+      "event": "Gele waarschuwing voor mist",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Gele waarschuwing voor mist in België - Namen",
+      "instruction": "Be vigilant",
+      "language": "nl-BE",
+      "onset": "2026-12-21T08:00:00+01:00",
+      "parameter": [
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Koninklijk Meteorologisch Instituut van België",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/nl/weer/waarschuwingen/overzichtskaart-belgie"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Namur",
+        "geocode": [
+         {
+          "value": "BE35",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Nous prévoyons du brouillard répandu avec une visibilité de moins de 500 m. Veuillez adapter vos distances et votre vitesse. Localement, la visibilité peut être inférieure à 200 m. Soyez vigilants.",
+      "event": "Avertissement jaune brouillard",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Avertissement jaune brouillard en Belgique - Namur",
+      "instruction": "Be vigilant",
+      "language": "fr-BE",
+      "onset": "2026-12-21T08:00:00+01:00",
+      "parameter": [
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Institut Royal Météorologique de Belgique",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/fr/meteo/avertissements/carte-de-belgique"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Namur",
+        "geocode": [
+         {
+          "value": "BE35",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Widespread fog with a visibility of maximum 500 m is expected and visibility may locally be less than 200 m. Keep sufficient distance with the car and adjust your speed. Be careful.",
+      "event": "Yellow warning for fog",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Yellow warning for fog in Belgium - Namur",
+      "instruction": "Be vigilant",
+      "language": "en-GB",
+      "onset": "2026-12-21T08:00:00+01:00",
+      "parameter": [
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Royal Meteorological Institute of Belgium",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/en/weather/warnings/overview-belgium"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Namür",
+        "geocode": [
+         {
+          "value": "BE35",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Es wird weitverbreitet Nebel mit Sichtweiten unter 500 m erwartet, aber sehr lokal kann die Sichtweite weniger als 200 m betragen. Halten Sie Abstand und reduzieren Sie Ihre Fahrgeschwindigkeit. Seien Sie vorsichtig.",
+      "event": "Gelbe Warnung fur Nebel",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Gelbe Warnung fur Nebel in Belgien - Namür",
+      "instruction": "Be vigilant",
+      "language": "de-DE",
+      "onset": "2026-12-21T08:00:00+01:00",
+      "parameter": [
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Königliche Meteorologische Institut van Belgien",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/de/wetter/warnungen/belgien"
+     }
+    ],
+    "msgType": "Alert",
+    "scope": "Public",
+    "sender": "kmi-irm",
+    "sent": "2026-12-21T08:05:00+01:00",
+    "status": "Actual"
+   },
+   "uuid": "d1a9f3f1-85a0-4d98-a155-40cb59f09472"
+  },
+  {
+   "alert": {
+    "code": [
+     "MCP:v2.0"
+    ],
+    "identifier": "2.49.0.0.56.0.BE.20261221070050.1619987",
+    "incidents": "Alert",
+    "info": [
+     {
+      "area": [
+       {
+        "areaDesc": "Luik",
+        "geocode": [
+         {
+          "value": "BE33",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Er wordt verspreide mist met een zicht van maximaal 500 m verwacht, lokaal kan het zicht lager dan 200 m zijn. Hou voldoende afstand met de wagen en pas uw snelheid aan. Wees waakzaam.",
+      "event": "Gele waarschuwing voor mist",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Gele waarschuwing voor mist in België - Luik",
+      "instruction": "Be vigilant",
+      "language": "nl-BE",
+      "onset": "2026-12-21T08:00:00+01:00",
+      "parameter": [
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Koninklijk Meteorologisch Instituut van België",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/nl/weer/waarschuwingen/overzichtskaart-belgie"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Liège",
+        "geocode": [
+         {
+          "value": "BE33",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Nous prévoyons du brouillard répandu avec une visibilité de moins de 500 m. Veuillez adapter vos distances et votre vitesse. Localement, la visibilité peut être inférieure à 200 m. Soyez vigilants.",
+      "event": "Avertissement jaune brouillard",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Avertissement jaune brouillard en Belgique - Liège",
+      "instruction": "Be vigilant",
+      "language": "fr-BE",
+      "onset": "2026-12-21T08:00:00+01:00",
+      "parameter": [
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Institut Royal Météorologique de Belgique",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/fr/meteo/avertissements/carte-de-belgique"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Liège",
+        "geocode": [
+         {
+          "value": "BE33",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Widespread fog with a visibility of maximum 500 m is expected and visibility may locally be less than 200 m. Keep sufficient distance with the car and adjust your speed. Be careful.",
+      "event": "Yellow warning for fog",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Yellow warning for fog in Belgium - Liège",
+      "instruction": "Be vigilant",
+      "language": "en-GB",
+      "onset": "2026-12-21T08:00:00+01:00",
+      "parameter": [
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Royal Meteorological Institute of Belgium",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/en/weather/warnings/overview-belgium"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Lüttich",
+        "geocode": [
+         {
+          "value": "BE33",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Es wird weitverbreitet Nebel mit Sichtweiten unter 500 m erwartet, aber sehr lokal kann die Sichtweite weniger als 200 m betragen. Halten Sie Abstand und reduzieren Sie Ihre Fahrgeschwindigkeit. Seien Sie vorsichtig.",
+      "event": "Gelbe Warnung fur Nebel",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Gelbe Warnung fur Nebel in Belgien - Lüttich",
+      "instruction": "Be vigilant",
+      "language": "de-DE",
+      "onset": "2026-12-21T08:00:00+01:00",
+      "parameter": [
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Königliche Meteorologische Institut van Belgien",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/de/wetter/warnungen/belgien"
+     }
+    ],
+    "msgType": "Alert",
+    "scope": "Public",
+    "sender": "kmi-irm",
+    "sent": "2026-12-21T13:00:00+01:00",
+    "status": "Actual"
+   },
+   "uuid": "86bd3fbe-740e-4731-a7e4-18aeb85a34e7"
+  },
+  {
+   "alert": {
+    "code": [
+     "MCP:v2.0"
+    ],
+    "identifier": "2.49.0.0.56.0.BE.20261221070050.1619988",
+    "incidents": "Alert",
+    "info": [
+     {
+      "area": [
+       {
+        "areaDesc": "Namen",
+        "geocode": [
+         {
+          "value": "BE35",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Er wordt verspreide mist met een zicht van maximaal 500 m verwacht, lokaal kan het zicht lager dan 200 m zijn. Hou voldoende afstand met de wagen en pas uw snelheid aan. Wees waakzaam.",
+      "event": "Gele waarschuwing voor mist",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Gele waarschuwing voor mist in België - Namen",
+      "instruction": "Be vigilant",
+      "language": "nl-BE",
+      "onset": "2026-12-21T08:00:00+01:00",
+      "parameter": [
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Koninklijk Meteorologisch Instituut van België",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/nl/weer/waarschuwingen/overzichtskaart-belgie"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Namur",
+        "geocode": [
+         {
+          "value": "BE35",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Nous prévoyons du brouillard répandu avec une visibilité de moins de 500 m. Veuillez adapter vos distances et votre vitesse. Localement, la visibilité peut être inférieure à 200 m. Soyez vigilants.",
+      "event": "Avertissement jaune brouillard",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Avertissement jaune brouillard en Belgique - Namur",
+      "instruction": "Be vigilant",
+      "language": "fr-BE",
+      "onset": "2026-12-21T08:00:00+01:00",
+      "parameter": [
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Institut Royal Météorologique de Belgique",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/fr/meteo/avertissements/carte-de-belgique"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Namur",
+        "geocode": [
+         {
+          "value": "BE35",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Widespread fog with a visibility of maximum 500 m is expected and visibility may locally be less than 200 m. Keep sufficient distance with the car and adjust your speed. Be careful.",
+      "event": "Yellow warning for fog",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Yellow warning for fog in Belgium - Namur",
+      "instruction": "Be vigilant",
+      "language": "en-GB",
+      "onset": "2026-12-21T08:00:00+01:00",
+      "parameter": [
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Royal Meteorological Institute of Belgium",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/en/weather/warnings/overview-belgium"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Namür",
+        "geocode": [
+         {
+          "value": "BE35",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Es wird weitverbreitet Nebel mit Sichtweiten unter 500 m erwartet, aber sehr lokal kann die Sichtweite weniger als 200 m betragen. Halten Sie Abstand und reduzieren Sie Ihre Fahrgeschwindigkeit. Seien Sie vorsichtig.",
+      "event": "Gelbe Warnung fur Nebel",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Gelbe Warnung fur Nebel in Belgien - Namür",
+      "instruction": "Be vigilant",
+      "language": "de-DE",
+      "onset": "2026-12-21T08:00:00+01:00",
+      "parameter": [
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Königliche Meteorologische Institut van Belgien",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/de/wetter/warnungen/belgien"
+     }
+    ],
+    "msgType": "Alert",
+    "scope": "Public",
+    "sender": "kmi-irm",
+    "sent": "2026-12-21T13:00:00+01:00",
+    "status": "Actual"
+   },
+   "uuid": "823604d8-347d-4421-bf0e-2d152cf58da7"
+  },
+  {
+   "alert": {
+    "code": [
+     "MCP:v2.0"
+    ],
+    "identifier": "2.49.0.0.56.0.BE.20261221070050.1619989",
+    "incidents": "Alert",
+    "info": [
+     {
+      "area": [
+       {
+        "areaDesc": "Luxemburg",
+        "geocode": [
+         {
+          "value": "BE34",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Er wordt verspreide mist met een zicht van maximaal 500 m verwacht, lokaal kan het zicht lager dan 200 m zijn. Hou voldoende afstand met de wagen en pas uw snelheid aan. Wees waakzaam.",
+      "event": "Gele waarschuwing voor mist",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Gele waarschuwing voor mist in België - Luxemburg",
+      "instruction": "Be vigilant",
+      "language": "nl-BE",
+      "onset": "2026-12-21T08:00:00+01:00",
+      "parameter": [
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Koninklijk Meteorologisch Instituut van België",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/nl/weer/waarschuwingen/overzichtskaart-belgie"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Luxembourg",
+        "geocode": [
+         {
+          "value": "BE34",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Nous prévoyons du brouillard répandu avec une visibilité de moins de 500 m. Veuillez adapter vos distances et votre vitesse. Localement, la visibilité peut être inférieure à 200 m. Soyez vigilants.",
+      "event": "Avertissement jaune brouillard",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Avertissement jaune brouillard en Belgique - Luxembourg",
+      "instruction": "Be vigilant",
+      "language": "fr-BE",
+      "onset": "2026-12-21T08:00:00+01:00",
+      "parameter": [
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Institut Royal Météorologique de Belgique",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/fr/meteo/avertissements/carte-de-belgique"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Luxembourg",
+        "geocode": [
+         {
+          "value": "BE34",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Widespread fog with a visibility of maximum 500 m is expected and visibility may locally be less than 200 m. Keep sufficient distance with the car and adjust your speed. Be careful.",
+      "event": "Yellow warning for fog",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Yellow warning for fog in Belgium - Luxembourg",
+      "instruction": "Be vigilant",
+      "language": "en-GB",
+      "onset": "2026-12-21T08:00:00+01:00",
+      "parameter": [
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Royal Meteorological Institute of Belgium",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/en/weather/warnings/overview-belgium"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Luxemburg",
+        "geocode": [
+         {
+          "value": "BE34",
+          "valueName": "NUTS2"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Es wird weitverbreitet Nebel mit Sichtweiten unter 500 m erwartet, aber sehr lokal kann die Sichtweite weniger als 200 m betragen. Halten Sie Abstand und reduzieren Sie Ihre Fahrgeschwindigkeit. Seien Sie vorsichtig.",
+      "event": "Gelbe Warnung fur Nebel",
+      "expires": "2026-12-21T13:00:00+01:00",
+      "headline": "Gelbe Warnung fur Nebel in Belgien - Luxemburg",
+      "instruction": "Be vigilant",
+      "language": "de-DE",
+      "onset": "2026-12-21T08:00:00+01:00",
+      "parameter": [
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "4; Fog",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "4; Fog may threat public safety and/or damage infrastructure",
+        "valueName": "impacts"
+       }
+      ],
+      "responseType": [
+       "None"
+      ],
+      "senderName": "Königliche Meteorologische Institut van Belgien",
+      "severity": "Moderate",
+      "urgency": "Immediate",
+      "web": "https://www.meteo.be/de/wetter/warnungen/belgien"
+     }
+    ],
+    "msgType": "Alert",
+    "scope": "Public",
+    "sender": "kmi-irm",
+    "sent": "2026-12-21T13:00:00+01:00",
+    "status": "Actual"
+   },
+   "uuid": "9e215b89-d81c-4343-9b09-3afd8b35ca95"
+  }
+ ]
+}
