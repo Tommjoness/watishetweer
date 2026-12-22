@@ -21,6 +21,24 @@ function bouwTopGrid(){
   if(dash.parentNode)dash.remove();
 }
 
+function plaatsMobieleSectienavigatie(){
+  const nav=document.querySelector(".mobile-section-nav"),stats=document.querySelector(".final-top-grid > .stats");
+  if(!nav||!stats||typeof matchMedia!=="function")return;
+  const mobiel=matchMedia("(max-width:900px)");
+  const oorspronkelijkePlek=document.createComment("Plaats sectienavigatie boven 900 px");
+  nav.before(oorspronkelijkePlek);
+  const plaats=()=>{
+    if(mobiel.matches){
+      if(nav.nextElementSibling!==stats)stats.before(nav);
+    }else if(oorspronkelijkePlek.nextSibling!==nav){
+      oorspronkelijkePlek.after(nav);
+    }
+  };
+  plaats();
+  if(mobiel.addEventListener)mobiel.addEventListener("change",plaats);
+  else if(mobiel.addListener)mobiel.addListener(plaats);
+}
+
 /* Eerste scherm op alle breedtes (UX-opdracht oktober 2026, voortbouwend op variant A van de
    eigenaar van 15 oktober voor de telefoon): de actuele temperatuur en weersituatie staan direct
    onder de kop, vóór de briefing en de waarschuwingen. Voorheen bleef de volgorde vanaf
@@ -390,7 +408,7 @@ function beperkTegels(){
   stats.setAttribute("data-tegels",String([...stats.children].filter(t=>t.classList.contains("stat")&&!t.hidden).length));
 }
 
-bouwTopGrid();ordenEersteScherm();bouwMeetgegevens();wrapWaarschuwingen();planTegelUitlijning();
+bouwTopGrid();plaatsMobieleSectienavigatie();ordenEersteScherm();bouwMeetgegevens();wrapWaarschuwingen();planTegelUitlijning();
 if(typeof meters==="function")meters=naRender(meters,()=>{avondTegels();beperkTegels();planTegelUitlijning();});
 if(typeof lucht==="function")lucht=naRender(lucht,naLucht);
 if(typeof etmaal==="function")etmaal=naRender(etmaal,regenSamenvattingBijwerken);
