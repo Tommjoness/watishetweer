@@ -34,6 +34,11 @@ html body #aq .sval[data-pollen-niveau="hoog"],html body #aq .sval[data-pollen-n
   html body #app .stats[data-tegels="6"]:not(#aq):not(#wiw-samenhang)>.stat{grid-column:auto!important;border-right:1px solid var(--rule)!important}
   html body #app .stats[data-tegels="6"]:not(#aq):not(#wiw-samenhang)>.stat:nth-child(3n){border-right:0!important}
 }
+/* Onder 1100px gaf de tweekolomsopzet even en oneven tegels ieder aan één kant 22px goot (0/22 en 22/0). In drie
+   kolommen verspringt de inhoud daardoor per tegel; verdeel dezelfde 22px gelijk over beide kanten. */
+@media(min-width:600px) and (max-width:1099px){
+  html body #app .stats[data-tegels="6"]:not(#aq):not(#wiw-samenhang)>.stat{padding-left:11px!important;padding-right:11px!important}
+}
 html body .wiw-hour-table th:nth-child(4),html body .wiw-hour-table td:nth-child(4){width:24%!important}
 html body .wiw-hour-table th:nth-child(5),html body .wiw-hour-table td:nth-child(5){width:26%!important}
 `;

@@ -34,7 +34,7 @@ const server=http.createServer((req,res)=>{
   const root="http://127.0.0.1:"+server.address().port;
   const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})});
   try{
-    for(const [w,h] of [[390,844],[768,1024],[1100,800],[1366,768],[1440,900]]){
+    for(const [w,h] of [[390,844],[600,960],[768,1024],[1100,800],[1366,768],[1440,900]]){
       const context=await browser.newContext({viewport:{width:w,height:h},locale:"nl-NL",timezoneId:"Europe/Amsterdam",serviceWorkers:"block",isMobile:w<700,hasTouch:w<700});
       const page=await context.newPage(),fouten=[];
       page.on("pageerror",e=>fouten.push(String(e)));
@@ -61,6 +61,8 @@ const server=http.createServer((req,res)=>{
           const tegels=[...document.querySelectorAll(".stats .stat")].filter(e=>e.getClientRects().length).map(t=>{const tb=t.getBoundingClientRect(),k=t.querySelector(".eyebrow");const kb=k?k.getBoundingClientRect():tb;return {tekst:(k?.textContent||"").trim(),over:Math.max(0,tb.left-kb.left,kb.right-tb.right,k?k.scrollWidth-k.clientWidth:0)};});
           const titel=document.getElementById("wiw-hour-title");
           return {
+            kader:(e=>{const t=getComputedStyle(e),q=getComputedStyle(e.querySelector("#q"));return {t:[t.borderTopWidth,t.borderRightWidth,t.borderBottomWidth,t.borderLeftWidth].map(parseFloat),q:[q.borderTopWidth,q.borderBottomWidth,q.borderLeftWidth].map(parseFloat)};})(document.querySelector(".tools")),
+            midden:[...document.querySelectorAll(".final-top-grid>.stats>.stat")].filter(e=>e.getClientRects().length).map(t=>{const b=t.getBoundingClientRect(),k=t.querySelector(".eyebrow").getBoundingClientRect();return (k.left+k.right-b.left-b.right)/2;}),
             q:r("#q"),here:r("#here"),ververs:r("#ververs"),hero:r(".hero"),chartkop:r(".dashrow-chart .chartkop")||r(".chartkop"),
             h1:r(".mast h1"),place:r("#place"),placeTekst:r("#place")&&(()=>{const range=document.createRange();const n=document.getElementById("place").firstChild;if(!n)return null;range.selectNodeContents(document.getElementById("place"));return range.getClientRects()[0]?.left??null;})(),
             themaInTools:!!(thema&&thema.closest(".tools")),themaInBalk:!!balk,balkVoorKop:!!(balk&&mast&&!balk.closest("#app")&&(balk.compareDocumentPosition(mast)&Node.DOCUMENT_POSITION_FOLLOWING)),oudeVoet:!!document.querySelector(".wiw-weergave-voet"),
@@ -74,7 +76,9 @@ const server=http.createServer((req,res)=>{
         assert.equal(m.hereNaam,"Mijn locatie",`${label}: locatieknop verliest zijn toegankelijke naam`);
         assert.equal(m.verversNaam,"Ververs",`${label}: verversknop verliest zijn toegankelijke naam`);
         for(const t of m.tegels)assert(t.over<=1,`${label}: tegelkop '${t.tekst}' steekt ${t.over.toFixed(1)}px buiten de tegel`);
+        if(w>=600)for(const x of m.midden)assert(Math.abs(x)<=1,`${label}: tegelinhoud staat ${x.toFixed(1)}px uit het midden van zijn vak`);
         if(w<=900){
+          assert.deepEqual(m.kader,{t:[1,1,1,1],q:[0,0,0]},`${label}: de zoekbalk heeft geen gesloten kader ${JSON.stringify(m.kader)}`);
           assert(Math.abs(m.q.top-m.here.top)<=1&&Math.abs(m.q.top-m.ververs.top)<=1,`${label}: zoeken, locatie en verversen staan niet op één rij`);
           for(const [n,k] of [["locatie",m.here],["verversen",m.ververs]])assert(k.width>=44&&k.height>=44,`${label}: ${n}knop is geen 44px-tapdoel (${k.width}x${k.height})`);
           if(w<=430)assert(m.hero.top<=560,`${label}: temperatuur begint pas op ${Math.round(m.hero.top)}px`);
@@ -85,10 +89,16 @@ const server=http.createServer((req,res)=>{
             assert(m.titelTekst==="Komende uren"&&m.titelBreed<=1,`${label}: uurtabel toont de sectiekop Komende uren nog een tweede keer`);
           }
         }
+        if(w===768){
+          /* Zelfde tegels op een liggende tablet (1024px): nog steeds in het midden van hun vak. */
+          await page.setViewportSize({width:1024,height:768});await sleep(300);
+          const midden=await page.evaluate(()=>[...document.querySelectorAll(".final-top-grid>.stats>.stat")].filter(e=>e.getClientRects().length).map(t=>{const b=t.getBoundingClientRect(),k=t.querySelector(".eyebrow").getBoundingClientRect();return (k.left+k.right-b.left-b.right)/2;}));
+          assert(midden.length>=6&&midden.every(x=>Math.abs(x)<=1),`1024px: tegelinhoud niet in het midden ${JSON.stringify(midden)}`);
+        }
         assert.deepEqual(fouten,[],`${label}: runtimefouten ${fouten.join(" | ")}`);
         console.log(`EERSTE SCHERM ${label}: ${w<=900?"temperatuur op "+Math.round(m.hero.top)+"px":"grafiekkop op "+Math.round(m.chartkop.top)+"px"}; thema-keuze in de bovenbalk.`);
       }finally{await context.close();}
     }
   }finally{await browser.close();server.close();}
-  console.log("Eerste scherm OK op 390, 768, 1100, 1366 en 1440px.");
+  console.log("Eerste scherm OK op 390, 600, 768, 1100, 1366 en 1440px.");
 })().catch(e=>{console.error(e);server.close();process.exit(1);});

@@ -49,8 +49,10 @@ html[data-thema="donker"] .wk-page .wk-lead{color:var(--ink)}
 .wk-page .wk-qa p:last-child{margin-bottom:0}
 .wk-page .wk-guide .klein{margin-top:14px}
 .wk-related{border-top:1px solid var(--rule);margin-top:36px;padding-top:30px}
-.wk-page .wk-related .seizoen-zieook{max-width:none;margin:0;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.wk-page .wk-related .seizoen-zieook span{position:absolute;width:1px;height:1px;clip:rect(0,0,0,0);overflow:hidden}
+/* De scheidingspunt tussen de links hoort bij lopende tekst, niet tussen knoppen: als tekst zonder grootte neemt hij
+   geen ruimte in (de tussenruimte van 12px bestaat uit twee keer 6px eromheen). De links houden hun eigen grootte. */
+.wk-page .wk-related .seizoen-zieook{max-width:none;margin:0;display:flex;align-items:center;gap:12px 6px;flex-wrap:wrap;font-size:0}
+.wk-page .wk-related .seizoen-zieook span{font-size:14px;position:absolute;width:1px;height:1px;clip:rect(0,0,0,0);overflow:hidden}
 .wk-page .wk-related .seizoen-zieook a{display:inline-flex;justify-content:center;align-items:center;min-height:44px;min-width:132px;padding:10px 16px;border:1px solid var(--wk-line);text-decoration:none;background:var(--sheet);font-size:14px;font-weight:600}
 .wk-page .wk-related .seizoen-zieook a:hover{text-decoration:underline;text-underline-offset:3px}
 .wk-weather{margin-top:36px}

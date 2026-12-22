@@ -89,6 +89,12 @@ function meet(){
           assert.equal(await page.locator("html").getAttribute("lang"),taal==="en"?"en-GB":"nl");
           assert.equal(await page.locator("main a[href='/']").textContent(),taal==="en"?"Go to the weather forecast":"Naar Wat is het weer?");
         }
+        if(pad==="/bestaat-niet/"){
+          /* Huisstijl: titel, terugregel en taalknop delen één tekstkolom; de letters van de site zijn echt geladen. */
+          const v=await page.evaluate(()=>{const r=e=>e.getBoundingClientRect(),h=document.querySelector("main h1");return {links:r(document.querySelector(".wiw-sk-terug a")).left-r(h).left,rechts:r(document.querySelector("[data-taal-keuze]")).right-r(document.querySelector("main")).right,kop:getComputedStyle(h).fontFamily,tekst:getComputedStyle(document.querySelector("main > p")).fontFamily,geladen:[...document.fonts].filter(f=>f.status==="loaded").map(f=>f.family.replace(/"/g,""))};});
+          assert(Math.abs(v.links)<=1&&Math.abs(v.rechts)<=1,label+": terugregel of taalknop buiten de tekstkolom "+JSON.stringify(v));
+          assert(/^"?Newsreader/.test(v.kop)&&/^"?Instrument Sans/.test(v.tekst)&&v.geladen.includes("Newsreader")&&v.geladen.includes("Instrument Sans"),label+": huisletters ontbreken "+JSON.stringify(v));
+        }
         let m=await page.evaluate(meet);
         assert.equal(m.koppen,1,label+": niet precies één sitekop");
         assert(m.kopTop!==null&&m.kopTop<40,label+": kop staat niet bovenaan ("+m.kopTop+")");
