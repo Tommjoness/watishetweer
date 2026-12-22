@@ -312,4 +312,7 @@ async function scherm(page,naam){
     }
     console.log("Waarschuwing per plaats (browser): eigen waarschuwing zonder regel elders, geen eigen waarschuwing alleen eigen status, eerlijke melding bij niet te koppelen (Nederlands en Engels), licht en donker, 390 en 1440 px, escaping geslaagd.");
   }finally{await browser.close();server.close();}
+  /* Aangekondigde waarschuwingen: eigen proces, omdat die test de klok verzet. */
+  const r=require("child_process").spawnSync(process.execPath,[require("path").join(__dirname,"waarschuwing-toekomst-browser.test.mjs")],{stdio:"inherit"});
+  if(r.status!==0)process.exit(1);
 })().catch(e=>{console.error(e);process.exit(1);});

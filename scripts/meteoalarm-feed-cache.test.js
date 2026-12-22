@@ -96,6 +96,12 @@ function vraag(lat,lon){
   assert.deepEqual(gebieden("nl"),{kleur:"geel",type:"wind",gebieden:["Elsewhere","Hoek van Holland","IJmuiden"],meer:1},"Nederlandse gebiedsnamen, onbekende code houdt de feednaam");
   assert(uitAtom(xmlNl,nu,"nl").some(w=>w.gebied==="Vlissingen")&&!uitAtom(xmlNl,nu,"nl").some(w=>/Flushing|Hook of/.test(w.gebied)));
   assert.deepEqual(gebieden("en").gebieden,["Elsewhere","Flushing","Hook of Holland"],"Engels behoudt de namen uit de feed");
+  /* Begintijd: wat nog moet ingaan staat apart met "vanaf"; ontbreekt de begintijd, dan telt de melding als geldend. */
+  const begin=(onset,gebied)=>nl(gebied).replace("<cap:expires>",(onset?`<cap:onset>${onset}</cap:onset>`:"")+"<cap:expires>");
+  const straks="<feed>"+begin("2026-10-01T18:00:00+02:00","Later")+begin("2026-10-01T06:00:00+00:00","Nu")+begin("","Onbekend")+begin("onzin","Ongeldig")+"</feed>";
+  assert.deepEqual(eldersSamenvatting(uitAtom(straks,nu),"NL",nu).groepen,[
+    {kleur:"geel",type:"wind",gebieden:["Nu","Ongeldig","Onbekend"].sort((a,b)=>a.localeCompare(b,"nl")),meer:0},
+    {kleur:"geel",type:"wind",gebieden:["Later"],meer:0,vanaf:"2026-10-01T16:00:00.000Z"}],"aangekondigd staat apart en nooit bij wat nu geldt");
 }
 
 console.log("MeteoAlarm-landfeedcache: één download per landfeed, per-punttoetsing behouden, storing niet gecachet en cachefout faalt veilig.");

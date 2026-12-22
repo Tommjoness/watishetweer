@@ -35,6 +35,16 @@ function weatherNowWaarschuwingenSamenvoegen(lijst){
   }
   return uit;
 }
+/* Begint een melding nog, dan haar begintijd in ms; anders null. Een onbekende of ongeldige begintijd telt als
+   geldend: een waarschuwing nooit afzwakken op grond van ontbrekende gegevens. */
+function weatherNowWaarschuwingStraks(w,nu){
+  const van=Date.parse(String(w&&w.van||""));
+  return Number.isFinite(van)&&van>(Number.isFinite(nu)?nu:Date.now())?van:null;
+}
+/* Begintijd in de tijdzone van de plaats, in dezelfde vorm als "Geldig tot". */
+function weatherNowWaarschuwingVanaf(iso){
+  return (typeof waarschuwingGeldigTot==="function"?waarschuwingGeldigTot(iso):null)||"een later moment";
+}
 /* Korte gevaarsomschrijving: uitsluitend de eerste volledige zin van de officiële tekst, letterlijk.
    Geen eigen samenvatting en nooit een afgebroken zin: is de eerste zin langer dan het maximum, dan
    staat er geen korte omschrijving en blijft de volledige tekst in de uitklap. Een zin eindigt alleen
@@ -114,13 +124,18 @@ function weatherNowWaarschuwingElders(e,esc){
   if(!e||!Array.isArray(e.groepen)||!e.groepen.length)return "";
   const soort={wind:"wind","sneeuw-ijzel":"sneeuw en ijzel",onweer:"onweer",mist:"mist",hitte:"hitte",kou:"kou",kust:"kustgevaar",
     bosbrand:"bosbrandgevaar",lawine:"lawinegevaar",regen:"regen",overstroming:"overstromingen","regen-overstroming":"regen en overstromingen"};
-  const delen=e.groepen.filter(g=>g&&soort[g.type]&&/^(geel|oranje|rood)$/.test(g.kleur)).map(g=>{
+  const tekst=g=>{
     const gebieden=Array.isArray(g.gebieden)?g.gebieden.filter(Boolean).map(x=>esc(String(x))):[];
     const meer=Number(g.meer)>0?" en "+Number(g.meer)+" "+(Number(g.meer)===1?"ander gebied":"andere gebieden"):"";
-    return "code "+g.kleur+" voor "+soort[g.type]+(gebieden.length?" ("+gebieden.join(", ")+meer+")":"");
-  });
-  if(!delen.length)return "";
-  return "In "+esc(String(e.landNaam||"dit land"))+" geldt nu "+delen.join("; ")+". Of dit ook voor deze plaats geldt, kunnen we nog niet bepalen.";
+    const straks=Date.parse(g.vanaf||"")>Date.now()?" vanaf "+esc((typeof waarschuwingGeldigTot==="function"?waarschuwingGeldigTot(g.vanaf):null)||"een later moment"):"";
+    return "code "+g.kleur+" voor "+soort[g.type]+(gebieden.length?" ("+gebieden.join(", ")+meer+")":"")+straks;
+  };
+  const groepen=e.groepen.filter(g=>g&&soort[g.type]&&/^(geel|oranje|rood)$/.test(g.kleur)),later=g=>Date.parse(g.vanaf||"")>Date.now();
+  const delen=groepen.filter(g=>!later(g)).map(tekst),straksDelen=groepen.filter(later).map(tekst);
+  if(!delen.length&&!straksDelen.length)return "";
+  const land=esc(String(e.landNaam||"dit land"));
+  if(!delen.length)return "In "+land+" is aangekondigd: "+straksDelen.join("; ")+". Of dit ook voor deze plaats geldt, kunnen we nog niet bepalen.";
+  return "In "+land+" geldt nu "+delen.join("; ")+(straksDelen.length?". Aangekondigd: "+straksDelen.join("; "):"")+". Of dit ook voor deze plaats geldt, kunnen we nog niet bepalen.";
 }
 const DEKKING_PRODUCTIE=`    if(!d||d.dekking!==true){
       const elders=d&&d.reden!=="bron onbereikbaar"?(${weatherNowWaarschuwingElders.toString()})(d.elders,esc):"";
@@ -156,7 +171,8 @@ const EIND_PRODUCTIE=`    const bronNaam=/^MeteoAlarm\\b/i.test(String(d.bron||"
     const kaartHtml=w=>{
       const geldig=w.tot?waarschuwingGeldigTot(w.tot):null;
       const tekst=String(w.tekst||""),nwsTekst=tekst.trim();
-      const metaDelen=[];
+      const metaDelen=[],straks=weatherNowWaarschuwingStraks(w)!==null,vanaf=straks?weatherNowWaarschuwingVanaf(w.van):"";
+      if(straks)metaDelen.push("<strong>Nog niet van kracht. Gaat in: "+esc(vanaf)+".</strong>");
       if(geldig)metaDelen.push("Geldig tot "+esc(geldig)+".");
       if(w.landelijk)metaDelen.push("Geldt voor een groter gebied, niet per se voor deze plaats.");
       else if(String(w.gebied||"").trim())metaDelen.push("Gebied: "+esc(String(w.gebied).trim())+".");
@@ -166,7 +182,7 @@ const EIND_PRODUCTIE=`    const bronNaam=/^MeteoAlarm\\b/i.test(String(d.bron||"
       /* De bron staat zichtbaar in het label van de uitklap ("… van MeteoAlarm"). Een kaart zonder uitklap (korte
          officiële tekst) noemt de bron in de metaregel, zodat iedere kaart een zichtbare bronvermelding heeft. */
       const vanBron=bronNaam?" van "+esc(bronNaam):"";
-      const kaart=(kop,kern,volledig,samenvatting)=>'<div class="waarsch" data-ui-severity="'+ernst+'" data-waarsch-sleutel="'+esc(sleutel)+'" data-waarsch-kop="'+esc(String(w.titel||""))+'">'
+      const kaart=(kop,kern,volledig,samenvatting)=>'<div class="waarsch" data-ui-severity="'+ernst+'" data-waarsch-sleutel="'+esc(sleutel)+'" data-waarsch-kop="'+esc(String(w.titel||""))+'"'+(straks?' data-waarsch-vanaf="'+esc(vanaf)+'" data-waarsch-begin="'+Date.parse(w.van)+'"':"")+">"
         +kop+kern+metaHtml(!volledig&&bronNaam?metaDelen.concat("Bron: "+esc(bronNaam)+"."):metaDelen)
         +(volledig?'<details class="waarsch-details waarsch-volledig"'+open+"><summary>"+samenvatting+"</summary>"+volledig+"</details>":"")
         +"</div>";
@@ -228,6 +244,12 @@ const EIND_PRODUCTIE=`    const bronNaam=/^MeteoAlarm\\b/i.test(String(d.bron||"
     el.innerHTML=(lijst.length?'<h2 class="waarsch-sectiekop"><span>Officiële weerwaarschuwingen</span></h2>':"")
       +lijst.slice(0,${ZICHTBARE_WAARSCHUWINGEN}).map(kaartHtml).join("")
       +(overig.length?'<details class="waarsch-meer"'+(meerGeopend?" open":"")+'><summary>+ '+overig.length+' andere waarschuwing'+(overig.length===1?"":"en")+'</summary><div class="waarsch-meer-raster">'+overig.map(kaartHtml).join("")+'</div></details>':"");
+    /* Op het moment dat een melding ingaat of afloopt, verandert wat er geldt: dan opnieuw ophalen en tekenen. */
+    if(typeof setTimeout==="function"){
+      const momenten=lijst.flatMap(w=>[Date.parse(w.van||""),Date.parse(w.tot||"")]).filter(t=>t>nu);
+      const over=momenten.length?Math.min(...momenten)-nu+500:Infinity;
+      if(over<86400000)setTimeout(()=>{if(mijnBeurt===waarschuwingTeller)waarschuwingen();},over);
+    }
     if(lijst.length===0) el.innerHTML='<div class="msg">Geen officiële weerwaarschuwingen voor deze locatie.</div>';
     S.waarschuwingStatus=lijst.length?"actief":"leeg";`;
 
@@ -245,6 +267,8 @@ const BRIEFING_EIND_BRON=`  if(S.d&&typeof briefing==="function") briefing();
 /** Vertaalt een maanfase`;
 const WAARSCHUWING_PAGINA_HELPERS=`${weatherNowWaarschuwingInhoudSleutel.toString()}
 ${weatherNowWaarschuwingenSamenvoegen.toString()}
+${weatherNowWaarschuwingStraks.toString()}
+${weatherNowWaarschuwingVanaf.toString()}
 ${weatherNowWaarschuwingKern.toString()}
 ${weatherNowWaarschuwingKaartSleutel.toString()}
 /* Optie 1 (eigenaar, 30 november 2026): bovenaan een compacte statusregel op de plek waar de waarschuwingen
@@ -269,7 +293,7 @@ function weatherNowWaarschuwingIndeling(){
   plaats();
   try{const mq=matchMedia("(min-width:1100px)");if(mq.addEventListener)mq.addEventListener("change",plaats);else if(mq.addListener)mq.addListener(plaats);}catch(e){}
   if(typeof MutationObserver==="function")new MutationObserver(weatherNowWaarschuwingStatusRegel)
-    .observe(el,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:["data-ui-severity","data-waarsch-kop","class"]});
+    .observe(el,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:["data-ui-severity","data-waarsch-kop","data-waarsch-vanaf","class"]});
   return status;
 }
 /* De statusregel volgt altijd wat #waarschuwingen toont: zonder kaarten dezelfde melding (laden, geen
@@ -285,20 +309,29 @@ function weatherNowWaarschuwingStatusRegel(){
     if(msg){const kopie=msg.cloneNode(true);kopie.removeAttribute("data-ui-warning-loading");kopie.removeAttribute("id");html=kopie.outerHTML;}
   }else{
     const rang={rood:3,oranje:2,geel:1},esc2=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+    /* Alleen wat nu geldt bepaalt de hoofdregel. Een aangekondigde melding staat apart, altijd met begintijd. */
+    const wacht=kaarten.filter(k=>k.hasAttribute("data-waarsch-vanaf")),geldend=kaarten.filter(k=>!wacht.includes(k));
+    const soortVan=k=>{const kop=String(k.getAttribute("data-waarsch-kop")||"").trim(),m=/^Code (?:geel|oranje|rood): (.+)$/i.exec(kop);return m?m[1].trim():kop;};
+    const niveauVan=k=>String(k.getAttribute("data-ui-severity")||"");
+    wacht.sort((a,b)=>(rang[niveauVan(b)]||0)-(rang[niveauVan(a)]||0)||Number(a.getAttribute("data-waarsch-begin"))-Number(b.getAttribute("data-waarsch-begin")));
+    const eerste=wacht[0],rest2=wacht.length-1;
+    const straksHtml=eerste?'<span class="waarsch-status-straks">'+(niveauVan(eerste)?"Vanaf "+esc2(eerste.getAttribute("data-waarsch-vanaf"))+": code "+esc2(niveauVan(eerste))+" voor "+esc2(soortVan(eerste))
+      :"Vanaf "+esc2(eerste.getAttribute("data-waarsch-vanaf"))+": "+esc2(soortVan(eerste)))+(rest2>0?" (en nog "+rest2+" aangekondigd)":"")+".</span> ":"";
     let zwaarste="";
-    for(const k of kaarten){const n=String(k.getAttribute("data-ui-severity")||"");if((rang[n]||0)>(rang[zwaarste]||0))zwaarste=n;}
+    for(const k of geldend){const n=String(k.getAttribute("data-ui-severity")||"");if((rang[n]||0)>(rang[zwaarste]||0))zwaarste=n;}
     const soorten=[];
-    for(const k of kaarten){
+    for(const k of geldend){
       const kop=String(k.getAttribute("data-waarsch-kop")||(k.querySelector(":scope > h3")||{}).textContent||"").trim();
       const m=/^Code (?:geel|oranje|rood): (.+)$/i.exec(kop),soort=(m?m[1]:kop).trim();
       if(soort&&!soorten.some(x=>x.toLowerCase()===soort.toLowerCase()))soorten.push(soort);
     }
-    const getoond=soorten.slice(0,3),rest=soorten.length-getoond.length,n=kaarten.length;
+    const getoond=soorten.slice(0,3),rest=soorten.length-getoond.length,n=geldend.length,totaal=kaarten.length;
     const soortTekst=getoond.join(", ")+(rest>0?" en "+rest+" "+(rest===1?"ander type":"andere types"):"");
-    html='<p class="waarsch-status-regel" data-ui-severity="'+esc2(zwaarste)+'">'
+    html='<p class="waarsch-status-regel" data-ui-severity="'+esc2(zwaarste)+'"'+(n?"":' data-waarsch-alleen-straks="1"')+">"
       +(zwaarste?'<span class="waarsch-status-ernst">Code '+esc2(zwaarste)+"</span> ":"")
-      +'<span class="waarsch-status-tekst">'+n+" officiële waarschuwing"+(n===1?"":"en")+(soortTekst?": "+esc2(soortTekst):"")+".</span> "
-      +'<a class="waarsch-status-link" href="#waarschuwingen">'+(n===1?"Bekijk de waarschuwing":"Bekijk de waarschuwingen")+"</a></p>";
+      +(n?'<span class="waarsch-status-tekst">'+n+" officiële waarschuwing"+(n===1?"":"en")+(soortTekst?": "+esc2(soortTekst):"")+".</span> ":"")
+      +straksHtml
+      +'<a class="waarsch-status-link" href="#waarschuwingen">'+(totaal===1?"Bekijk de waarschuwing":"Bekijk de waarschuwingen")+"</a></p>";
   }
   el.hidden=!kaarten.length;
   if(status.innerHTML!==html)status.innerHTML=html;
@@ -403,6 +436,7 @@ const CSS_PRODUCTIE=`  /* waarschuwingen */
   .waarsch-status-regel[data-ui-severity="geel"] .waarsch-status-ernst{color:var(--warning-yellow)}
   .waarsch-status-regel[data-ui-severity="oranje"] .waarsch-status-ernst{color:var(--warning-orange)}
   .waarsch-status-regel[data-ui-severity="rood"] .waarsch-status-ernst{color:var(--carmine)}
+  .waarsch-status-straks{font-weight:600}
   .waarsch-status-link{color:inherit;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
   #waarschuwingen.waarsch-blok{scroll-margin-top:16px}
   /* Kaartenraster: telefoon één kolom; tablet twee en desktop maximaal drie gelijke kolommen, nooit meer

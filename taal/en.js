@@ -204,15 +204,24 @@
   const WAARSCHUWING_SOORT = { wind: "wind", "sneeuw en ijzel": "snow and ice", onweer: "thunderstorms", mist: "fog", hitte: "heat", kou: "cold",
     kustgevaar: "coastal hazards", bosbrandgevaar: "forest fire danger", lawinegevaar: "avalanche danger", regen: "rain", overstromingen: "flooding",
     "regen en overstromingen": "rain and flooding" };
+  /* Begintijd van een aangekondigde waarschuwing: "vandaag 14:00", "morgen 06:00", "do 24 dec, 06:00". */
+  const BEGINTIJD = "(?:(?:vandaag|morgen) \\d{1,2}:\\d{2}|(?:ma|di|wo|do|vr|za|zo) \\d{1,2} (?:jan|feb|mrt|apr|mei|jun|jul|aug|sep|okt|nov|dec), \\d{1,2}:\\d{2}|een later moment)";
+  function begintijd(s) {
+    if (s === "een later moment") return "a later time";
+    let m = /^(vandaag|morgen) (\d{1,2}:\d{2})$/.exec(s);
+    if (m) return `${vandaagMorgen(m[1])} ${m[2]}`;
+    m = /^(\S+) (\d{1,2}) (\S+), (\d{1,2}:\d{2})$/.exec(s);
+    return m && `${dagKort(m[1])} ${m[2]} ${maand(m[3])}, ${m[4]}`;
+  }
   function waarschuwingsDelen(s) {
     const delen = String(s).split("; ").map(deel => {
-      const m = /^code (geel|oranje|rood) voor (.+?)(?: \((.+)\))?$/.exec(deel);
+      const m = /^code (geel|oranje|rood) voor (.+?)(?: \((.+?)\))?(?: vanaf (.+))?$/.exec(deel);
       const soort = m && WAARSCHUWING_SOORT[m[2]];
       if (!soort) return null;
       let gebieden = m[3] || "";
       const meer = / en (\d+) (ander gebied|andere gebieden)$/.exec(gebieden);
       if (meer) gebieden = gebieden.slice(0, meer.index) + ` and ${meer[1]} other ${meer[1] === "1" ? "area" : "areas"}`;
-      return `${({ geel: "yellow", oranje: "orange", rood: "red" })[m[1]]} warning for ${soort}${gebieden ? ` (${gebieden})` : ""}`;
+      return `${({ geel: "yellow", oranje: "orange", rood: "red" })[m[1]]} warning for ${soort}${gebieden ? ` (${gebieden})` : ""}${m[4] ? ` from ${begintijd(m[4])}` : ""}`;
     });
     return delen.every(Boolean) ? delen.join("; ") : null;
   }
@@ -1223,6 +1232,12 @@
     [/^Huidige handmatige keuze: (Licht|Donker) \(deze browsersessie\)\.$/, (m) => `Current manual choice: ${m[1] === "Licht" ? "Light" : "Dark"} (this browser session).`],
     /* Technische locatiegegevens; de hoogte ontbreekt als de bron hem niet levert. */
     [/^(−?-?\d+\.\d+), (−?-?\d+\.\d+)(?: · (\d+) m hoogte)?(?: · modelcel (−?-?\d+\.\d+), (−?-?\d+\.\d+))? · ([A-Za-z_]+\/[A-Za-z_\/-]+)$/, (m) => `${m[1]}, ${m[2]}${m[3] ? ` · ${m[3]} m elevation` : ""}${m[4] ? ` · model cell ${m[4]}, ${m[5]}` : ""} · ${m[6]}`],
+    [new RegExp(`^Aangekondigde officiële weerwaarschuwing(?: \\((geel|oranje|rood)\\))?: (.+), vanaf (${BEGINTIJD})\\.$`), (m) => {
+      const code = /^code (geel|oranje|rood) voor (.+)$/.exec(m[2]), kleurNl = code ? code[1] : m[1];
+      const kleur = kleurNl ? `${({ geel: "yellow", oranje: "orange", rood: "red" })[kleurNl]} ` : "";
+      const naam = code ? code[2] : m[2];
+      return `Announced official weather warning: ${code ? `${kleur}warning for ` : kleur ? `${kleur}warning, ` : ""}${WAARSCHUWING[naam.toLowerCase()] || naam}, from ${begintijd(m[3])}.`;
+    }],
     [/^Officiële weerwaarschuwing(?: \((geel|oranje|rood)\))?: (.+)\.$/, (m, hulp) => {
       /* De briefing noemt een MeteoAlarm-kaart als "code oranje voor wind" (één dubbele punt); oudere vorm "Code oranje: wind" blijft vertaalbaar. */
       const code = /^Code (geel|oranje|rood): (.+)$/.exec(m[2]) || /^code (geel|oranje|rood) voor (.+)$/.exec(m[2]);
@@ -1630,6 +1645,11 @@
       const meer = rest ? ` and ${rest} other type${enkel === "1" ? "" : "s"}` : "";
       return `${m[1]} official warning${m[2] ? "s" : ""}${namen.length ? `: ${namen.join(", ")}${meer}` : ""}.`;
     }],
+    [new RegExp(`^Vanaf (${BEGINTIJD}): (?:code (geel|oranje|rood) voor )?(.+?)(?: \\(en nog (\\d+) aangekondigd\\))?\\.$`), (m) =>
+      `From ${begintijd(m[1])}: ${m[2] ? `${({ geel: "yellow", oranje: "orange", rood: "red" })[m[2]]} warning for ` : ""}${WAARSCHUWING[m[3].toLowerCase()] || m[3]}${m[4] ? ` (and ${m[4]} more announced)` : ""}.`],
+    [/^Nog niet van kracht\.$/, () => "Not yet in effect."],
+    [new RegExp(`^Gaat in: (${BEGINTIJD})\\.$`), (m) => `Starts: ${begintijd(m[1])}.`],
+    [new RegExp(`^Nog niet van kracht\\. Gaat in: (${BEGINTIJD})\\.$`), (m) => `Not yet in effect. Starts: ${begintijd(m[1])}.`],
     [/^Bekijk de waarschuwing$/, () => "View the warning"],
     [/^Bekijk de waarschuwingen$/, () => "View the warnings"],
     [/^Geldig tot (morgen |vandaag )?(\d{1,2}:\d{2})\.$/, (m) => `Valid until ${m[1] ? vandaagMorgen(m[1].trim()) + " " : ""}${m[2]}.`],
@@ -1652,6 +1672,8 @@
     [/^Verwachte meetbare neerslag: (.+)\.$/, (m) => { const p = perioden(m[1]); return p && `Expected measurable precipitation: ${p}.`; }],
 
     /* Officiële waarschuwingen die niet aan de plaats te koppelen zijn (warning-render-state). */
+    [/^In (.+?) (?:geldt nu (code .+)\. Aangekondigd|is aangekondigd): (code .+)\. Of dit ook voor deze plaats geldt, kunnen we nog niet bepalen\.$/,
+      (m) => { const l = landIn(m[1]), d = m[2] ? waarschuwingsDelen(m[2]) : "", s = waarschuwingsDelen(m[3]); return l && d !== null && s && `In ${l}: ${d ? d + ". Announced: " : "announced: "}${s}. We cannot yet tell whether this applies to this place.`; }],
     [/^In (.+?) geldt nu (code .+)\. Of dit ook voor deze plaats geldt, kunnen we nog niet bepalen\.$/,
       (m) => { const l = landIn(m[1]), d = waarschuwingsDelen(m[2]); return l && d && `In ${l}: ${d}. We cannot yet tell whether this applies to this place.`; }]
   ];

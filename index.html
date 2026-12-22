@@ -3856,7 +3856,8 @@ function winterBij(){
   hoogteHintBij();
   const el=document.getElementById("gladheid");
   if(el){
-    const s=gladheidSignaal(S.d,S.i0,S.actieveWaarschuwingen);
+    /* Een aangekondigde waarschuwing verdringt het gladheidssignaal voor nu niet. */
+    const s=gladheidSignaal(S.d,S.i0,(S.actieveWaarschuwingen||[]).filter(w=>!(Date.parse(String(w&&w.van||""))>Date.now())));
     const tekst=s?gladheidTekst(s,hhmm(S.d.hourly.time[s.idx]),s.idx===S.i0):"";
     /* Alleen bij een andere brontekst schrijven: de vertaallaag zet de tekst daarna om. */
     if(el.dataset.bron!==tekst){el.dataset.bron=tekst;el.textContent=tekst;}
