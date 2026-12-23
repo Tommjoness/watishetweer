@@ -7,9 +7,9 @@ try {
      de officiële landfeed succesvol en leeg wordt opgehaald, is nul actieve
      waarschuwingen wél bewezen. Een lege landelijke set kan immers nergens een
      lokale waarschuwing bevatten. */
-  /* Een echte lege landfeed is een Atom-feed met altijd een land-ID en een recente tijdstempel. */
+  /* Een echte lege landfeed is een Atom-feed met altijd een land-ID, title, author en een recente tijdstempel. */
   const nlKop=`<id>tag:meteoalarm.org,2021-02-19:NL</id><updated>${new Date().toISOString()}</updated>`;
-  const nlOpen='<feed xmlns="http://www.w3.org/2005/Atom">';
+  const nlOpen='<feed xmlns="http://www.w3.org/2005/Atom"><title>MeteoAlarm</title><author><name>meteoalarm.org</name></author>';
   let nlFeed=`${nlOpen}${nlKop}</feed>`;
   globalThis.fetch=async url=>{
     const u=String(url);

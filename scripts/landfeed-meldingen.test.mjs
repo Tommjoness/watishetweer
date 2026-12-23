@@ -34,15 +34,15 @@ const SOORT = { 1: "Wind", 2: "Snow-ice", 4: "Fog" };
 function melding(n, { niveau = 2, soort = 1, gebieden = [BIJ.almere], emma = "NL801", van = -60, tot = 600, type = "Alert", status = "Actual", vervangt = [], id = `2.49.0.0.528.0.NL.20261222.${uuid(n)}_1` } = {}) {
   const [K, k, ernst] = KLEUR[niveau], link = `${BASIS}/${uuid(n)}`;
   const area = (naam, g) => `<area><areaDesc>${naam}</areaDesc>${g ? `<polygon>${g}</polygon>` : ""}${emma && !g ? `<geocode><valueName>EMMA_ID</valueName><value>${emma}</value></geocode>` : ""}</area>`;
-  const info = (taal, tekst) => `<info><language>${taal}</language><category>Met</category><event>${SOORT[soort]}</event><severity>${ernst}</severity><onset>${iso(van)}</onset><expires>${iso(tot)}</expires><headline>${tekst} ${n}</headline><description>${tekst} &amp; meer ${n}.</description><instruction></instruction>`
+  const info = (taal, tekst) => `<info><language>${taal}</language><category>Met</category><event>${SOORT[soort]}</event><urgency>Expected</urgency><severity>${ernst}</severity><certainty>Observed</certainty><onset>${iso(van)}</onset><expires>${iso(tot)}</expires><headline>${tekst} ${n}</headline><description>${tekst} &amp; meer ${n}.</description><instruction></instruction>`
     + `<parameter><valueName>awareness_level</valueName><value>${niveau}; ${k}; ${ernst}</value></parameter><parameter><valueName>awareness_type</valueName><value>${soort}; ${SOORT[soort]}</value></parameter>${gebieden.map((g, i) => area("Gebied " + n + "." + i, g)).join("")}</info>`;
   const xml = `<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2"><identifier>${id}</identifier><sender>noreply@knmi.nl</sender><sent>${iso(-60)}</sent><status>${status}</status><msgType>${type}</msgType><scope>Public</scope>`
     + `${vervangt.length ? `<references>${vervangt.map(v => `noreply@knmi.nl,${v},${iso(-90)}`).join(" ")}</references>` : ""}${info("en-GB", "English text") + info("nl-NL", "Nederlandse tekst")}</alert>`;
-  const items = gebieden.map((g, i) => `<entry><cap:areaDesc>Gebied ${n}.${i}</cap:areaDesc><cap:expires>${iso(tot)}</cap:expires><cap:message_type>${type}</cap:message_type><cap:status>${status}</cap:status><cap:identifier>${id}</cap:identifier><link type="application/cap+xml" href="${link}"/><title>${K} ${SOORT[soort]} Warning issued for The Netherlands - Gebied ${n}.${i}</title></entry>`).join("");
+  const items = gebieden.map((g, i) => `<entry><id>${link}?index_area=${i}</id><updated>${iso(-60)}</updated><cap:areaDesc>Gebied ${n}.${i}</cap:areaDesc><cap:expires>${iso(tot)}</cap:expires><cap:message_type>${type}</cap:message_type><cap:status>${status}</cap:status><cap:identifier>${id}</cap:identifier><link type="application/cap+xml" href="${link}"/><title>${K} ${SOORT[soort]} Warning issued for The Netherlands - Gebied ${n}.${i}</title></entry>`).join("");
   return { n, id, link, xml, items };
 }
 const landfeed = (meldingen, { updated = iso(-3), id = "tag:meteoalarm.org,2021-02-19:NL", einde = "</feed>" } = {}) =>
-  `<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom" xmlns:cap="urn:oasis:names:tc:emergency:cap:1.2">${id ? `<id>${id}</id>` : ""}<title>MeteoAlarm</title>${updated ? `<updated>${updated}</updated>` : ""}${meldingen.map(m => m.items).join("")}${einde}`;
+  `<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom" xmlns:cap="urn:oasis:names:tc:emergency:cap:1.2">${id ? `<id>${id}</id>` : ""}<title>MeteoAlarm</title><author><name>meteoalarm.org</name></author>${updated ? `<updated>${updated}</updated>` : ""}${meldingen.map(m => m.items).join("")}${einde}`;
 
 /* ---------- nagebootste bron ---------- */
 const wacht = (ms, signal) => new Promise((klaar, nee) => { const t = setTimeout(klaar, ms); signal?.addEventListener("abort", () => { clearTimeout(t); nee(signal.reason); }, { once: true }); });
@@ -182,7 +182,8 @@ await test("meegeleverde XML-parser is gelijk aan saxes 6.0.0 en xmlchars 2.2.0 
 });
 const X = ongeldigeFeeds(iso(-3));
 await test("ongeldige XML, ijkpunt: hetzelfde document zonder fout is wel bewijs", async () => assert(bevestigtGeen(await vraag({ feed: X.goed }))));
-for (const [soort, lijst] of [["ongeldige XML", X.ongeldig], ["niet te beoordelen XML", X.nietBeoordeelbaar]])
+for (const [naam, feed] of Object.entries(X.goedeKop)) await test("geldige feedkop: " + naam, async () => assert(bevestigtGeen(await vraag({ feed }))));
+for (const [soort, lijst] of [["ongeldige XML", X.ongeldig], ["niet te beoordelen XML", X.nietBeoordeelbaar], ["verkeerde feedkop", X.verkeerdeKop]])
   for (const [naam, feed] of Object.entries(lijst)) await test(soort + ": " + naam, async () => {
     for (const taal of ["", "en"]) {
       const v = await vraag({ feed, taal });
@@ -297,6 +298,15 @@ await test("polygoon in de landfeed: gelijk is goed, anders of onleesbaar niet t
   assert(bevestigtGeen(await vorm(BIJ.almere)), "zelfde vorm"); assert(bevestigtGeen(await vorm(BIJ.almere.replaceAll(" ", "\n").replaceAll("52.5,", "52.50000,"))), "zelfde getallen");
   for (const g of [BIJ.groningen, "", "x"]) assert(!bevestigtGeen(await vorm(g)), "afwijkende polygoon " + g);
 });
+await test("cirkel in de landfeed: gelijk is goed, anders niet te bepalen", async () => {
+  const c = "52.35,5.26 10", m = { ...vast, xml: vast.xml.replaceAll("</polygon>", `</polygon><circle>${c}</circle>`) };
+  const vorm = x => vraag({ punt: GRONINGEN, feed: landfeed([{ items: vast.items.replace("<cap:areaDesc>", `<cap:circle>${x}</cap:circle><cap:areaDesc>`) }]), meldingen: [m] });
+  assert(bevestigtGeen(await vorm("52.350,5.26 10.0"))); assert(!bevestigtGeen(await vorm("53.22,6.57 10"))); assert(!bevestigtGeen(await vorm("")));
+});
+await test("lege waarde van een parameter keurt een bericht niet af; een ontbrekende wel", async () => {
+  const met = x => vraag({ feed: landfeed([vast]), bericht: { [vast.link]: () => ok(vast.xml.replaceAll("</info>", `<parameter><valueName>extra</valueName>${x}</parameter></info>`)) } });
+  assert.equal((await met("<value></value>")).body.lijst.length, 1); assert.equal((await met("")).body.lijst.length, 0);
+});
 await test("na 404 een kapotte tweede landfeed: geen bewijs van geen waarschuwing", async () => {
   assert(!bevestigtGeen(await vraag({ atom: (s, n) => ok(n === 1 ? landfeed([vast, weg]) : KAPOT["verkeerd gesloten element"]), meldingen: [vast], punt: GRONINGEN })));
 });
@@ -312,6 +322,58 @@ await test("bericht uit de cache wordt ook met een nieuwere landfeed vergeleken"
 await test("na 404 ongewijzigd landfeeditem: bericht blijft bruikbaar en wordt niet opnieuw opgehaald", async () => {
   const v = await vraag({ atom: (s, n) => ok(landfeed(n === 1 ? [vast, weg] : [vast])), meldingen: [vast] });
   assert.deepEqual([v.body.lijst.length, v.body.onvolledig, v.los.filter(u => u === vast.link).length], [1, undefined, 1]);
+});
+
+/* ---------- naamruimten per melding en in het bericht ---------- */
+const VREEMD = 'xmlns:x="urn:vreemd"', CAPNS = "urn:oasis:names:tc:emergency:cap:1.2", vervang = (t, a, b) => { const n = t.replaceAll(a, b); assert.notEqual(n, t, "proef verandert niets"); return n; };
+/* De melding is volgens het landfeeditem vervallen. Klopt een naamruimte of verplicht veld niet, dan bewijst dat niets. */
+const VERVALLEN = {
+  "cap hoort bij een andere naamruimte": f => vervang(f, `xmlns:cap="${CAPNS}"`, 'xmlns:cap="urn:vreemd"'), "cap is versie 1.1": f => vervang(f, `xmlns:cap="${CAPNS}"`, 'xmlns:cap="urn:oasis:names:tc:emergency:cap:1.1"'),
+  "expires uit een andere naamruimte": f => vervang(f, "<cap:expires>", '<cap:expires xmlns:cap="urn:vreemd">'), "melding uit een andere naamruimte": f => vervang(f, "<entry>", '<entry xmlns="urn:vreemd">'),
+  "expires tegengesproken via ander voorvoegsel": f => vervang(f, "<cap:expires>", `<c:expires xmlns:c="${CAPNS}">${iso(600)}</c:expires><cap:expires>`), "expires tegengesproken uit vreemde naamruimte": f => vervang(f, "<cap:expires>", `<x:expires ${VREEMD}>${iso(600)}</x:expires><cap:expires>`),
+  "identifier tegengesproken": f => vervang(f, "<cap:identifier>", `<x:identifier ${VREEMD}>9</x:identifier><cap:identifier>`), "title uit een andere naamruimte": f => vervang(f, "<title>Yellow", '<title xmlns="urn:vreemd">Yellow'),
+  "id van de melding ontbreekt": f => vervang(f, /<id>https.*?<\/id>/g, ""), "updated van de melding ontbreekt": f => vervang(f, `<updated>${iso(-60)}</updated>`, ""), "link uit een andere naamruimte": f => vervang(f, "<link ", '<link xmlns="urn:vreemd" ')
+};
+await test("vervallen melding met juiste naamruimten: wel bewijs", async () => assert(bevestigtGeen(await vraag({ feed: landfeed([OUD]) }))));
+for (const [naam, maak] of Object.entries(VERVALLEN)) await test("vervallen melding, " + naam + ": geen bewijs", async () => {
+  const v = await vraag({ feed: maak(landfeed([OUD])) }); assert(!bevestigtGeen(v), "bevestigt ten onrechte geen waarschuwing"); assert(![...v.cache.keys()].some(k => k.includes("legacy-atom")), "niet in de cache");
+});
+await test("link: alleen href en type zonder naamruimte tellen", () => {
+  const goed = landfeed([vast]), lees = (a, b) => L.leesLandfeed(vervang(goed, a, b), "netherlands", "NL");
+  const href = lees('href="', `${VREEMD} x:href="${weg.link}" href="`); assert.deepEqual([href.volledig, href.meldingen.map(m => m.url), href.los.length], [true, [vast.link], 0]);
+  const type = lees('type="application/cap+xml"', `${VREEMD} x:type="application/cap+xml"`); assert.deepEqual([type.meldingen.length, type.los.length], [0, 1], "geen bruikbare link: blijft open");
+});
+await test("losse & binnen een item: feed is geen bewijs en de waarschuwing blijft genoemd", async () => {
+  for (const punt of [ALMERE, GRONINGEN]) {
+    const v = await vraag({ punt, feed: vervang(landfeed([vast]), "Gebied 1.0", "Gebied & 1.0"), meldingen: [vast] });
+    assert(!bevestigtGeen(v)); assert.equal(v.r.status, 200); assert.equal(v.body.elders.groepen[0].kleur, "geel");
+  }
+});
+/* Het bericht geldt voor Almere; de vraag komt uit Groningen. Een onjuist bericht mag dan niet als "geldt hier niet" tellen. */
+const inInfo = (m, naam) => vervang(m.xml, `<${naam}>`, `<${naam} xmlns="urn:vreemd">`), zonderVeld = naam => m => vervang(m.xml, new RegExp(`<${naam}>.*?</${naam}>`, "g"), "");
+const BERICHT = {
+  "zonder naamruimte": m => vervang(m.xml, ` xmlns="${CAPNS}"`, ""), "andere naamruimte": m => vervang(m.xml, CAPNS, "urn:vreemd"), "CAP 1.1": m => vervang(m.xml, "cap:1.2", "cap:1.1"),
+  ...Object.fromEntries(["identifier", "status", "msgType", "info", "expires", "onset", "language", "parameter", "area", "polygon"].map(n => [n + " uit een andere naamruimte", m => inInfo(m, n)])),
+  "polygoon tegengesproken uit vreemde naamruimte": m => vervang(m.xml, "<polygon>", `<x:polygon ${VREEMD}>${BIJ.groningen}</x:polygon><polygon>`), "expires tegengesproken uit vreemde naamruimte": m => vervang(m.xml, "<expires>", `<x:expires ${VREEMD}>${iso(900)}</x:expires><expires>`),
+  "extra gebied uit vreemde naamruimte": m => vervang(m.xml, "</info>", `<x:area ${VREEMD}><x:areaDesc>Groningen</x:areaDesc></x:area></info>`), "element binnen polygon": m => vervang(m.xml, "</polygon>", "<b/></polygon>"),
+  ...Object.fromEntries(["sender", "sent", "scope", "category", "event", "urgency", "severity", "certainty", "areaDesc"].map(n => ["verplicht veld ontbreekt: " + n, zonderVeld(n)])),
+  "sent zonder tijdzone": m => vervang(m.xml, /<sent>.*?<\/sent>/g, "<sent>2026-12-22T05:00:00</sent>")
+};
+await test("bericht met juiste naamruimten: ook met voorvoegsel bruikbaar", async () => {
+  const metVoorvoegsel = vast.xml.replace(/<(\/?)(?=[a-zA-Z])/g, "<$1c:").replace("xmlns=", "xmlns:c=");
+  for (const xml of [vast.xml, metVoorvoegsel, vervang(vast.xml, "</info>", `<x:extra ${VREEMD}/></info>`)]) for (const [punt, n] of [[ALMERE, 1], [GRONINGEN, 0]]) {
+    const v = await vraag({ punt, feed: landfeed([vast]), bericht: { [vast.link]: () => ok(xml) } }); assert.deepEqual([v.body.dekking, v.body.lijst.length, v.body.onvolledig], [true, n, undefined]);
+  }
+});
+for (const [naam, maak] of Object.entries(BERICHT)) await test("bericht, " + naam + ": niet te bepalen", async () => {
+  const xml = maak(vast), v = await vraag({ punt: GRONINGEN, feed: landfeed([vast]), bericht: { [vast.link]: () => ok(xml) } });
+  assert(!bevestigtGeen(v), "bevestigt ten onrechte geen waarschuwing"); assert.equal(v.body.elders.groepen[0].kleur, "geel"); assert(![...v.cache.keys()].some(k => k === vast.link), "niet in de cache");
+});
+await test("echte bronvoorbeelden: feeds en berichten voldoen aan de naamruimten en verplichte velden", () => {
+  for (const [f, slug, land, t, n] of [["landfeed-0610", "netherlands", "NL", "2026-12-22T06:13:00Z", 1], ["landfeed-0002", "netherlands", "NL", "2026-12-22T00:05:00Z", 4], ["landfeed-leeg-malta", "malta", "MT", "2026-12-22T06:13:00Z", 0]]) {
+    const r = L.leesLandfeed(fixture(f + ".xml"), slug, land, Date.parse(t)); assert.deepEqual([r.volledig, r.meldingen.length, r.los.length], [true, n, 0], f);
+  }
+  for (const c of ["cap-520b0b00.xml", "cap-6c0f6e22.xml"]) assert.equal(L.capNaarAlert(fixture(c)).info.length, 2, c);
 });
 
 /* ---------- meerdere meldingen, updates, intrekkingen ---------- */

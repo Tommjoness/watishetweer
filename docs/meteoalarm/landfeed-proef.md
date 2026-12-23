@@ -39,14 +39,30 @@ De link naar het bericht staat per item in `<link type="application/cap+xml" hre
 
 De landfeed en de afzonderlijke berichten worden gelezen met `saxes` 6.0.0 (ISC) en `xmlchars` 2.2.0 (MIT). Die staan als bestand in `lib/extern`, omdat npm-pakketten niet meegaan in de bundel voor Cloudflare. Een test vergelijkt ze met de originele bestanden van npm.
 
-Bovenop saxes weigeren we wat de bron nooit stuurt of wat saxes niet beoordeelt: een DTD, verwerkingsinstructies, XML 1.1, een andere opgegeven codering dan UTF-8, losse surrogaten en namen als `cap:1x`. In de landfeed weigeren we ook onleesbare bytes (U+FFFD) en een andere naamruimte dan Atom. De velden per melding moeten in de tekst en in de gelezen XML gelijk zijn, zodat niets uit commentaar of CDATA meetelt.
+Bovenop saxes weigeren we wat de bron nooit stuurt of wat saxes niet beoordeelt: een DTD, verwerkingsinstructies, XML 1.1, een andere opgegeven codering dan UTF-8, losse surrogaten en namen als `cap:1x`. In de landfeed weigeren we ook onleesbare bytes (U+FFFD). De velden per melding moeten in de tekst en in de gelezen XML gelijk zijn, zodat niets uit commentaar of CDATA meetelt.
 
 Vergelijking op 23 december: bij 400.000 willekeurig beschadigde landfeeds en berichten keurde de lezer geen enkel document goed dat `expat` afkeurde.
 
+## Naamruimten en verplichte velden
+
+| Onderdeel | Naamruimte | Verplicht volgens het contract |
+|---|---|---|
+| `feed` en `entry` | `http://www.w3.org/2005/Atom` | precies één `id`, `title` en `updated`; een `author` in de feed of in iedere melding (RFC 4287, 4.1.1 en 4.1.2) |
+| CAP-velden in een melding | `urn:oasis:names:tc:emergency:cap:1.2` | geen; ontbreekt `cap:identifier` of de CAP-link, dan blijft de melding open |
+| `valueName` en `value` in `cap:geocode` | Atom, want MeteoAlarm schrijft ze zonder voorvoegsel | beide nodig voor een regiocode |
+| `alert` | CAP 1.2 | `identifier`, `sender`, `sent`, `status`, `msgType`, `scope` |
+| `info` | CAP 1.2 | `category`, `event`, `urgency`, `severity`, `certainty` |
+| `area`, `parameter`, `geocode` | CAP 1.2 | `areaDesc`; `valueName` en `value` |
+
+Daarnaast heeft deze site in ieder `info` ook `language`, `expires`, `awareness_level` en een gebied nodig. In CAP zijn die optioneel; zonder die velden is het bericht niet te bepalen.
+
+Staat een van deze velden, of een ander veld dat de site leest, in een andere naamruimte, dan telt het document niet als bewijs. Dat geldt ook als het juiste veld er daarnaast wel staat: dat is een tegenspraak. RFC 4287 (6.3) vraagt vreemde velden te negeren. Voor vreemde velden met een eigen naam doen we dat; bij een gelijke naam kiezen we bewust de voorzichtige kant.
+
 Grenzen:
 
-- De controle gaat over welgevormdheid, niet over het Atom- of CAP-schema. Onbekende extra elementen zijn toegestaan.
-- Een naamruimte-adres met een vormfout wordt alleen geweigerd als het de Atom-naamruimte van de feed zelf is.
+- De controle gaat over welgevormdheid, naamruimten en verplichte velden, niet over het volledige Atom- of CAP-schema. Toegestane waarden (zoals van `urgency`) en de volgorde worden niet gecontroleerd, en onbekende extra elementen zijn toegestaan.
+- Velden die de site niet gebruikt (zoals `rights`, `logo`, `web`, `contact`) worden niet op naamruimte gecontroleerd.
+- Schrijft MeteoAlarm `valueName` in de landfeed ooit wel met voorvoegsel, dan geldt de lijst als mogelijk niet compleet tot dit is aangepast.
 - Namen volgen XML 1.0, vijfde editie. Die staat meer tekens toe dan eerdere edities.
 - In een afzonderlijk bericht is een vervangingsteken (U+FFFD) in de tekst toegestaan: de waarschuwing blijft dan zichtbaar.
 - Een geldige feed die een melding simpelweg niet noemt, is hiermee niet te herkennen.

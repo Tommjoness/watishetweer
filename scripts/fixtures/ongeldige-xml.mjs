@@ -3,7 +3,9 @@
    het echt ongeldig is, zodat dit oordeel niet van onze eigen lezer komt. */
 const XML = '<?xml version="1.0" encoding="UTF-8"?>', OPEN = '<feed xmlns="http://www.w3.org/2005/Atom" xmlns:cap="urn:oasis:names:tc:emergency:cap:1.2">';
 export function ongeldigeFeeds(updated) {
-  const kop = `<id>tag:meteoalarm.org,2021-02-19:NL</id><updated>${updated}</updated>`;
+  const ID = "<id>tag:meteoalarm.org,2021-02-19:NL</id>", TIJD = `<updated>${updated}</updated>`, TITEL = "<title>MeteoAlarm</title>", AUTEUR = "<author><name>meteoalarm.org</name></author>";
+  const kop = AUTEUR + ID + TITEL + TIJD, metKop = k => XML + OPEN + k + "</feed>", vreemd = x => x.replace(/^<(\w+)>/, '<x:$1 xmlns:x="urn:vreemd">').replace(/<\/(\w+)>$/, "</x:$1>");
+  const anders = (x, ruimte) => x.replace(/^<(\w+)>/, `<$1 xmlns="${ruimte}">`), OUD = TIJD.replace(updated, "2020-01-01T00:00:00Z");
   const goed = XML + OPEN + kop + "</feed>", open = o => XML + OPEN.replace(">", " " + o + ">") + kop + "</feed>";
   const voor = x => XML + OPEN + kop + x + "</feed>", decl = d => d + OPEN + kop + "</feed>";
   return { goed, ongeldig: {
@@ -24,5 +26,19 @@ export function ongeldigeFeeds(updated) {
     "DTD": goed.replace(OPEN, "<!DOCTYPE feed>" + OPEN), "DTD met entiteit": goed.replace(OPEN, '<!DOCTYPE feed [<!ENTITY e "x">]>' + OPEN), "verwerkingsinstructie": voor("<?a b?>"),
     "andere codering": decl('<?xml version="1.0" encoding="ISO-8859-1"?>'), "XML 1.1": decl('<?xml version="1.1"?>'), "andere naamruimte": goed.replace("2005/Atom", "2005/Anders"), "geen naamruimte": goed.replace(' xmlns="http://www.w3.org/2005/Atom"', ""),
     "vervangingsteken door onleesbare bytes": voor("<rights>\uFFFD</rights>")
+  },
+  /* Welgevormd, maar de verplichte Atom-velden (RFC 4287, 4.1.1: precies één id, title en updated, en een author) ontbreken in de
+     Atom-naamruimte of worden tegengesproken door een gelijknamig veld uit een andere naamruimte. */
+  verkeerdeKop: {
+    "id en updated uit een andere naamruimte": metKop(AUTEUR + vreemd(ID) + TITEL + vreemd(TIJD)), "id uit een andere naamruimte": metKop(AUTEUR + vreemd(ID) + TITEL + TIJD), "updated uit een andere naamruimte": metKop(AUTEUR + ID + TITEL + vreemd(TIJD)),
+    "id met eigen standaardnaamruimte": metKop(AUTEUR + anders(ID, "urn:vreemd") + TITEL + TIJD), "updated zonder naamruimte": metKop(AUTEUR + ID + TITEL + anders(TIJD, "")), "id uit de CAP-naamruimte": metKop(AUTEUR + "<cap:id>tag:meteoalarm.org,2021-02-19:NL</cap:id>" + TITEL + TIJD),
+    "id wordt tegengesproken": metKop(kop + vreemd(ID.replace(":NL", ":BE"))), "id wordt vooraf tegengesproken": metKop(vreemd(ID.replace(":NL", ":BE")) + kop), "updated wordt tegengesproken": metKop(kop + vreemd(OUD)), "oude Atom-tijd met verse vreemde tijd": metKop(AUTEUR + ID + TITEL + OUD + vreemd(TIJD)),
+    "title uit een andere naamruimte": metKop(AUTEUR + ID + vreemd(TITEL) + TIJD), "title ontbreekt": metKop(AUTEUR + ID + TIJD), "twee titels": metKop(kop + TITEL), "author uit een andere naamruimte": metKop(vreemd(AUTEUR) + ID + TITEL + TIJD), "author ontbreekt": metKop(ID + TITEL + TIJD),
+    "element binnen id": metKop(AUTEUR + ID.replace("</id>", "<x/></id>") + TITEL + TIJD), "CAP-veld buiten een melding": metKop(kop + "<cap:event>Wind</cap:event>"), "melding uit een andere naamruimte": metKop(kop + '<x:entry xmlns:x="urn:vreemd"/>')
+  },
+  /* Zelfde inhoud, andere maar geldige schrijfwijze: dit is wel bewijs. */
+  goedeKop: {
+    "Atom-voorvoegsel": metKop(kop).replace("<feed ", '<feed xmlns:a="http://www.w3.org/2005/Atom" ').replace("<id>", "<a:id>").replace("</id>", "</a:id>").replace("<updated>", "<a:updated>").replace("</updated>", "</a:updated>"),
+    "vreemd element met een eigen naam": metKop(kop + '<x:extra xmlns:x="urn:vreemd"><x:id>1</x:id></x:extra>'), "andere volgorde": metKop(TIJD + TITEL + ID + AUTEUR)
   } };
 }
