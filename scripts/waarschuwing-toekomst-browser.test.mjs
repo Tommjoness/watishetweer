@@ -168,12 +168,13 @@ try {
   globalThis.fetch = nws; // weer de gewone nagebootste bron
   const GEEN = /^(Geen officiële weerwaarschuwingen|No official weather warnings)/, voor = n;
   const alert = (m, velden, wijzig = {}) => { const { alert: a } = JSON.parse(CAP([m])).warnings[0]; for (const i of a.info) Object.assign(i, wijzig); return { alert: { sender: "dienst", sent: iso(-30), status: "Actual", msgType: "Alert", ...velden, info: a.info } }; };
-  const verwijs = id => `dienst,${id},${iso(-90)}`, geel = { van: -60, tot: 600 }, oranje = { ...geel, kleur: "orange", fenomeen: "wind" }, oud = alert(geel, { identifier: "a" });
+  const verwijs = (id, afzender = "dienst") => `${afzender},${id},${iso(-30)}`, geel = { van: -60, tot: 600 }, oranje = { ...geel, kleur: "orange", fenomeen: "wind" }, oud = alert(geel, { identifier: "a" });
   const groenItem = `<entry><cap:areaDesc>Namur</cap:areaDesc><cap:expires>${iso(600)}</cap:expires><cap:message_type>Update</cap:message_type><cap:status>Actual</cap:status><title>Green Fog Warning issued for Belgium - Namur</title></entry>`;
   const usMelding = (id, event, o) => ({ properties: { id, event, sender: "w-nws", sent: iso(-30), status: "Actual", messageType: "Alert", severity: "Severe", urgency: "Expected", onset: iso(-60), expires: iso(300), ends: iso(600), description: "Official text.", ...o } });
   const GEVALLEN = [
     ["oranje met lagere severity", { cap: [alert(oranje, { identifier: "a" }, { severity: "Moderate" })] }, [/^Code oranje 1 officiële waarschuwing: wind\./, /^Code orange 1 official warning: wind\./], "oranje", 1],
     ["ingetrokken", { cap: [oud, alert(geel, { identifier: "c", msgType: "Cancel", references: verwijs("a") })] }, [GEEN, GEEN], null, 0],
+    ["intrekking met onjuiste afzender", { cap: [oud, alert(geel, { identifier: "c", msgType: "Cancel", references: verwijs("a", "ander") })] }, [/^Code geel 1 officiële waarschuwing: mist\./, /^Code yellow 1 official warning: fog\./], "geel", 1],
     ["opgeheven met groene update, andere blijft", { cap: [oud, alert(oranje, { identifier: "b" }), alert({ ...geel, tot: -31 }, { identifier: "c", msgType: "Update", references: verwijs("a") }, { responseType: ["AllClear"], parameter: [{ valueName: "awareness_level", value: "1; green; Minor" }] })] }, [/^Code oranje 1 officiële waarschuwing: wind\./, /^Code orange 1 official warning: wind\./], "oranje", 1],
     ["vervangen door oranje", { cap: [oud, alert(oranje, { identifier: "b", msgType: "Update", references: verwijs("a") })] }, [/^Code oranje 1 officiële waarschuwing: wind\./, /^Code orange 1 official warning: wind\./], "oranje", 1],
     ["groene landfeed België", { atom: `<feed>${groenItem}</feed>` }, [GEEN, GEEN], null, 0, "lat=50.46&lon=4.86&plaats=Namen&land=BE"],

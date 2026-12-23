@@ -37,7 +37,7 @@ function melding(n, { niveau = 2, soort = 1, gebieden = [BIJ.almere], emma = "NL
   const info = (taal, tekst) => `<info><language>${taal}</language><category>Met</category><event>${SOORT[soort]}</event><urgency>Expected</urgency><severity>${ernst}</severity><certainty>Observed</certainty><onset>${iso(van)}</onset><expires>${iso(tot)}</expires><headline>${tekst} ${n}</headline><description>${tekst} &amp; meer ${n}.</description><instruction></instruction>`
     + `<parameter><valueName>awareness_level</valueName><value>${niveau}; ${k}; ${ernst}</value></parameter><parameter><valueName>awareness_type</valueName><value>${soort}; ${SOORT[soort]}</value></parameter>${gebieden.map((g, i) => area("Gebied " + n + "." + i, g)).join("")}</info>`;
   const xml = `<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2"><identifier>${id}</identifier><sender>noreply@knmi.nl</sender><sent>${iso(-60)}</sent><status>${status}</status><msgType>${type}</msgType><scope>Public</scope>`
-    + `${vervangt.length ? `<references>${vervangt.map(v => `noreply@knmi.nl,${v},${iso(-90)}`).join(" ")}</references>` : ""}${info("en-GB", "English text") + info("nl-NL", "Nederlandse tekst")}</alert>`;
+    + `${vervangt.length ? `<references>${vervangt.map(v => `noreply@knmi.nl,${v},${iso(-60)}`).join(" ")}</references>` : ""}${info("en-GB", "English text") + info("nl-NL", "Nederlandse tekst")}</alert>`;
   const items = gebieden.map((g, i) => `<entry><id>${link}?index_area=${i}</id><updated>${iso(-60)}</updated><cap:areaDesc>Gebied ${n}.${i}</cap:areaDesc><cap:expires>${iso(tot)}</cap:expires><cap:message_type>${type}</cap:message_type><cap:status>${status}</cap:status><cap:identifier>${id}</cap:identifier><link type="application/cap+xml" href="${link}"/><title>${K} ${SOORT[soort]} Warning issued for The Netherlands - Gebied ${n}.${i}</title></entry>`).join("");
   return { n, id, link, xml, items };
 }
@@ -397,6 +397,13 @@ await test("opheffing in de landfeed (Update met AllClear) is geen waarschuwing 
 await test("intrekking van een andere afzender haalt niets weg", async () => {
   const oud = melding(1), c = melding(2, { type: "Cancel", vervangt: [oud.id] }), vreemd = { ...c, xml: c.xml.replaceAll("noreply@knmi.nl,", "iemand@anders,") }; assert.notEqual(vreemd.xml, c.xml);
   assert.equal((await vraag({ feed: landfeed([oud, vreemd]), meldingen: [oud, vreemd] })).body.lijst.length, 1); assert(bevestigtGeen(await vraag({ feed: landfeed([oud, c]), meldingen: [oud, c] })));
+});
+await test("intrekking met een onjuiste afzender of tijd haalt in de landfeed niets weg", async () => {
+  const oud = melding(1), c = melding(2, { type: "Cancel", vervangt: [oud.id] }), T = iso(-60);
+  for (const [naam, van, naar] of [["eigen afzender", "<sender>noreply@knmi.nl", "<sender>iemand@anders"], ["tijd in de verwijzing", `,${T}</references>`, `,${iso(-59)}</references>`], ["onleesbare tijd in de verwijzing", `,${T}</references>`, ",gisteren</references>"], ["eigen tijd ouder", `<sent>${T}`, `<sent>${iso(-61)}`], ["eigen tijd in de toekomst", `<sent>${T}`, `<sent>${iso(60)}`]]) {
+    const xml = c.xml.replace(van, naar); assert.notEqual(xml, c.xml, naam);
+    const v = await vraag({ feed: landfeed([oud, c]), meldingen: [oud, { ...c, xml }] }); assert.deepEqual(v.body.lijst.map(w => w.titel), ["Code geel: wind"], naam);
+  }
 });
 await test("intrekking en testbericht zijn geen waarschuwing", async () => {
   const oud = melding(1), weg = melding(2, { type: "Cancel", vervangt: [oud.id] }), proef = melding(3, { status: "Test", niveau: 4 });

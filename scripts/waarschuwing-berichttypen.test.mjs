@@ -16,8 +16,12 @@ const HIER = { lat: 52.5, lon: 5.5 }, VLAK = "52,5 53,5 53,6 52,6 52,5", AFZENDE
 const NIVEAU = { groen: "1; green; Minor", geel: "2; yellow; Moderate", oranje: "3; orange; Severe", rood: "4; red; Extreme" };
 const info = ({ kleur = "geel", ernst = "Moderate", van = -60, tot = 600, actie = ["Monitor"], ...rest } = {}) => ["nl-NL", "en-GB"].map(language => ({ language, event: "Wind", description: "Tekst " + language, severity: ernst, onset: iso(van), expires: iso(tot), responseType: actie,
   parameter: [...(kleur ? [{ valueName: "awareness_level", value: NIVEAU[kleur] }] : []), { valueName: "awareness_type", value: "1; Wind" }], area: [{ areaDesc: "Gebied", polygon: [VLAK] }], ...rest }));
-const cap = (identifier, { type = "Alert", status = "Actual", vervangt = [], sent = -30, sender = AFZENDER, van = AFZENDER, ...i } = {}) => ({ alert: { identifier, sender, sent: iso(sent), status, msgType: type,
-  ...(vervangt.length ? { references: vervangt.map(v => `${van},${v},${iso(-90)}`).join(" ") } : {}), info: info(i) } });
+/* Een Alert is om -60 verstuurd, een Update of Cancel om -30. Een verwijzing noemt afzender, identifier en verzendtijd van
+   het oude bericht; van en wanneer wijken daar in de foutgevallen van af. Getallen zijn minuten, tekst gaat letterlijk mee. */
+const metWaarde = o => Object.fromEntries(Object.entries(o).filter(([, w]) => w !== null)); // null: het veld ontbreekt
+const tijd = t => typeof t === "number" ? iso(t) : t;
+const cap = (identifier, { type = "Alert", status = "Actual", vervangt = [], sent = type === "Alert" ? -60 : -30, sender = AFZENDER, van = AFZENDER, wanneer = -60, ...i } = {}) => ({ alert: { ...metWaarde({ identifier, sender, sent: tijd(sent), status, msgType: type }),
+  ...(vervangt.length ? { references: vervangt.map(v => `${van},${v},${tijd(wanneer)}`).join(" ") } : {}), info: info(i) } });
 
 let teller = 0; // iedere vraag een eigen coördinaat, anders antwoordt de routecache
 /* Vraagt de route op. feed: grote MeteoAlarm-feed; atom: landfeed; nws: NWS-features. */
@@ -56,7 +60,7 @@ await kleuren("Cancel verwijdert alleen het bericht waarnaar hij verwijst", [a, 
 await kleuren("Cancel zonder verwijzing verwijdert niets anders", [a, cap("c", { type: "Cancel" })], ["geel"]);
 await kleuren("Update vervangt het oude bericht", [a, los, cap("b", { type: "Update", vervangt: ["a"], kleur: "rood" })], ["oranje", "rood"]);
 await kleuren("volgorde in de feed maakt niet uit", [cap("b", { type: "Update", vervangt: ["a"], kleur: "rood" }), a], ["rood"]);
-await kleuren("keten van updates: alleen de laatste", [a, cap("b", { type: "Update", vervangt: ["a"], kleur: "oranje", sent: -20 }), cap("d", { type: "Update", vervangt: ["b", "a"], kleur: "rood", sent: -10 })], ["rood"]);
+await kleuren("keten van updates: alleen de laatste", [a, cap("b", { type: "Update", vervangt: ["a"], kleur: "oranje", sent: -20 }), { alert: { ...cap("d", { type: "Update", kleur: "rood", sent: -10 }).alert, references: `${AFZENDER},b,${iso(-20)} ${AFZENDER},a,${iso(-60)}` } }], ["rood"]);
 await kleuren("één Update vervangt twee berichten", [a, cap("a2"), cap("b", { type: "Update", vervangt: ["a", "a2"], kleur: "oranje" })], ["oranje"]);
 await kleuren("groene, al verlopen Update (KNMI, zachte intrekking) haalt het oude bericht weg", [a, los, cap("b", { type: "Update", vervangt: ["a"], kleur: "groen", tot: -31, actie: ["AllClear"], urgency: "Past" })], ["oranje"]);
 await kleuren("Update met AllClear die geel blijft (Duitsland) is geen waarschuwing en haalt het oude bericht weg", [a, los, cap("b", { type: "Update", vervangt: ["a"], actie: ["AllClear"] })], ["oranje"]);
@@ -69,20 +73,48 @@ await test("AllClear in maar één taal is tegenstrijdig en blijft staan", async
   for (const taal of ["", "en"]) assert.equal((await vraag({ feed: [b], taal })).n, 1);
 });
 await kleuren("urgency Past alleen is in Europa geen intrekking", [cap("b", { type: "Update", vervangt: ["x"], urgency: "Past" })], ["geel"]);
-await kleuren("verwijzing van een andere afzender telt niet", [a, cap("c", { type: "Cancel", vervangt: ["a"], van: "iemand@anders" })], ["geel"]);
-await kleuren("een ouder bericht kan een nieuwer niet vervangen", [cap("a", { sent: -10 }), cap("b", { type: "Update", vervangt: ["a"], kleur: "oranje", sent: -20 })], ["geel", "oranje"]);
-await kleuren("twee berichten die naar elkaar verwijzen wissen elkaar niet allebei", [cap("a", { type: "Update", vervangt: ["b"], sent: -10 }), cap("b", { type: "Update", vervangt: ["a"], kleur: "oranje", sent: -20 })], ["geel"]);
-await kleuren("bericht dat naar zichzelf verwijst blijft staan", [cap("a", { type: "Update", vervangt: ["a"] })], ["geel"]);
+
+await test("testhulp: null laat een veld echt weg", () => assert.deepEqual(Object.keys(cap("a", { sender: null, sent: null, status: null, type: null }).alert), ["identifier", "info"]));
+/* ---------- identiteit en tijd van een verwijzing ---------- */
+/* Verdringen mag alleen als afzender (drie keer), identifier en verzendtijd kloppen. Ieder geval als Update en als Cancel. */
+const VERWIJZING = {
+  "Update van een andere afzender": { sender: "iemand@anders" }, "verwijzing naar een andere afzender": { van: "iemand@anders" }, "beide van een andere afzender dan het oude bericht": { sender: "iemand@anders", van: "iemand@anders" },
+  "eigen afzender ontbreekt": { sender: null }, "afzender in de verwijzing ontbreekt": { van: "" }, "eigen afzender is leeg": { sender: " " },
+  "eigen verzendtijd ongeldig": { sent: "gisteren" }, "eigen verzendtijd ontbreekt": { sent: null }, "eigen verzendtijd zonder tijdzone": { sent: "2026-12-23T11:30:00" }, "eigen verzendtijd bestaat niet": { sent: "2026-12-32T11:30:00+00:00" },
+  "eigen verzendtijd in de toekomst": { sent: 60 }, "ouder dan het bericht waarnaar het verwijst": { sent: -61 },
+  "tijd in de verwijzing wijkt af": { wanneer: -59 }, "tijd in de verwijzing ongeldig": { wanneer: "gisteren" }, "tijd in de verwijzing zonder tijdzone": { wanneer: "2026-12-23T11:00:00" }, "tijd in de verwijzing ontbreekt": { wanneer: "" },
+  "status ontbreekt": { status: null }, "status onbekend": { status: "Nieuw" }, "status Test": { status: "Test" }
+};
+for (const [naam, afwijking] of Object.entries(VERWIJZING)) {
+  const getoond = afwijking.status === "Test" ? ["geel"] : ["geel", "oranje"];
+  await kleuren("Update verdringt niet: " + naam, [a, cap("b", { type: "Update", vervangt: ["a"], kleur: "oranje", ...afwijking })], getoond);
+  await kleuren("Cancel verdringt niet: " + naam, [a, cap("b", { type: "Cancel", vervangt: ["a"], ...afwijking })], ["geel"]);
+}
+for (const [naam, ref] of [["alleen een identifier", "a"], ["zonder tijd", `${AFZENDER},a`], ["vier delen", `${AFZENDER},a,extra,${iso(-60)}`], ["andere hoofdletters in de identifier", `${AFZENDER},A,${iso(-60)}`], ["leeg", ""]])
+  await kleuren("onvolledige verwijzing verdringt niet: " + naam, [a, { alert: { ...cap("c", { type: "Cancel" }).alert, references: ref } }], ["geel"]);
+for (const [naam, oud] of [["afzender", { sender: null }], ["verzendtijd", { sent: null }], ["geldige verzendtijd", { sent: "gisteren" }]]) await kleuren("oud bericht zonder " + naam + " blijft staan", [cap("a", oud), cap("c", { type: "Cancel", vervangt: ["a"] })], ["geel"]);
+await test("oud bericht zonder identifier blijft staan", async () => { const o = cap("a"); delete o.alert.identifier; assert.equal((await vraag({ feed: [o, cap("c", { type: "Cancel", vervangt: ["undefined", ""] })] })).n, 1); });
+await test("bericht zonder eigen identifier verdringt niet", async () => { const c = cap("c", { type: "Cancel", vervangt: ["a"] }); delete c.alert.identifier; assert.equal((await vraag({ feed: [a, c] })).n, 1); });
+/* Dat moet juist wel werken. */
+await kleuren("zelfde moment in een andere tijdzone is dezelfde tijd", [a, cap("c", { type: "Cancel", vervangt: ["a"], wanneer: "2026-12-23T12:00:00+01:00" })], []);
+await kleuren("hoofdletters en spaties in de afzender maken niet uit", [a, cap("c", { type: "Cancel", vervangt: ["a"], sender: " Dienst@Voorbeeld ", van: "DIENST@voorbeeld" })], []);
+await kleuren("meerdere verwijzingen, één fout: alleen de juiste telt", [a, cap("a2", { kleur: "oranje" }), { alert: { ...cap("c", { type: "Cancel" }).alert, references: `${AFZENDER},a,${iso(-60)}\n  ${AFZENDER},a2,${iso(-5)}` } }], ["oranje"]);
+await kleuren("België: Update houdt de verzendtijd van het oude bericht", [a, cap("b", { type: "Update", vervangt: ["a"], kleur: "groen", sent: -60 })], []);
+await kleuren("een kleine klokafwijking van de bron is toegestaan", [a, cap("c", { type: "Cancel", vervangt: ["a"], sent: 3 })], []);
+await kleuren("twee berichten met dezelfde tijd die naar elkaar verwijzen blijven allebei", [cap("a", { type: "Update", vervangt: ["b"], sent: -60 }), cap("b", { type: "Update", vervangt: ["a"], kleur: "oranje", sent: -60 })], ["geel", "oranje"]);
+await kleuren("kring van drie met dezelfde tijd: allemaal blijven", [cap("a", { type: "Update", vervangt: ["b"], sent: -60 }), cap("b", { type: "Update", vervangt: ["c"], kleur: "oranje", sent: -60 }), cap("c", { type: "Update", vervangt: ["a"], kleur: "rood", sent: -60 })], ["geel", "oranje", "rood"]);
+await kleuren("keten met dezelfde tijd zonder kring: alleen de laatste", [a, cap("b", { type: "Update", vervangt: ["a"], kleur: "oranje", sent: -60 }), cap("c", { type: "Update", vervangt: ["b"], kleur: "rood", sent: -60 })], ["rood"]);
+await kleuren("bericht dat naar zichzelf verwijst blijft staan", [cap("a", { type: "Update", vervangt: ["a"], sent: -60 })], ["geel"]);
 await kleuren("Alert met een verwijzing vervangt niets", [a, cap("b", { vervangt: ["a"], kleur: "oranje" })], ["geel", "oranje"]);
 await kleuren("verwijzing naar een onbekend bericht heeft geen gevolg", [a, cap("b", { type: "Update", vervangt: ["weg"], kleur: "oranje" })], ["geel", "oranje"]);
 await test("onbruikbare Update verdringt een bruikbare waarschuwing niet", async () => {
   for (const kapot of [{ info: [] }, { info: undefined }, { info: [{ language: "nl-NL" }] }]) { const b = cap("b", { type: "Update", vervangt: ["a"] }); Object.assign(b.alert, kapot); assert.equal((await vraag({ feed: [a, b] })).n, 1, JSON.stringify(kapot)); }
 });
-await kleuren("onbekend of ontbrekend berichttype blijft zichtbaar", [cap("a", { type: "Nieuw" }), cap("b", { type: undefined, kleur: "oranje" })], ["geel", "oranje"]);
+await kleuren("onbekend of ontbrekend berichttype blijft zichtbaar", [cap("a", { type: "Nieuw" }), cap("b", { type: null, kleur: "oranje" })], ["geel", "oranje"]);
 
 /* ---------- status ---------- */
 for (const status of ["Test", "Exercise", "System", "Draft"]) await kleuren(`status ${status} is geen waarschuwing en trekt niets in`, [a, cap("t", { status, kleur: "rood" }), cap("tc", { status, type: "Cancel", vervangt: ["a"] })], ["geel"]);
-await kleuren("ontbrekende status blijft zichtbaar", [cap("a", { status: undefined })], ["geel"]);
+await kleuren("ontbrekende, lege en onbekende status blijven zichtbaar", [cap("a", { status: null }), cap("b", { status: "", kleur: "oranje" }), cap("c", { status: "Nieuw", kleur: "rood" })], ["geel", "oranje", "rood"]);
 for (const type of ["Ack", "Error"]) await kleuren(`${type} is een bericht tussen systemen en trekt niets in`, [a, cap("s", { type, vervangt: ["a"], kleur: "rood" })], ["geel"]);
 
 /* ---------- kleur ---------- */
@@ -103,13 +135,13 @@ await test("Duitsland: oranje met severity Moderate wordt een oranje kaart", asy
 });
 await test("Duitsland: echte opheffing houdt kleur geel en is toch geen waarschuwing, ook niet als hij langer geldig zou zijn", () => {
   const b = structuredClone(ECHT["duitsland-opheffing-geel"]); for (const i of b.info) i.expires = "2026-12-18T00:00:00+01:00";
-  const nu = Date.parse(b.sent) + 60000, oud = structuredClone(ECHT["duitsland-oranje-moderate"]); assert.match(b.info[0].parameter.find(p => p.valueName === "awareness_level").value, /^2/);
-  const [, id] = b.references.split(/\s+/)[0].split(","); Object.assign(oud, { identifier: id, sent: "2026-12-15T18:52:00+01:00" }); for (const i of oud.info) Object.assign(i, { onset: "2026-12-15T18:52:00+01:00", expires: "2026-12-18T00:00:00+01:00" });
+  const nu = Date.parse(b.sent) + 60000, oud = structuredClone(ECHT["duitsland-oranje-moderate"]), [, , verzonden] = b.references.split(/\s+/)[0].split(","); assert.match(b.info[0].parameter.find(p => p.valueName === "awareness_level").value, /^2/);
+  const [, id] = b.references.split(/\s+/)[0].split(","); Object.assign(oud, { identifier: id, sent: verzonden }); for (const i of oud.info) Object.assign(i, { onset: "2026-12-15T18:52:00+01:00", expires: "2026-12-18T00:00:00+01:00" });
   const toon = l => uitCap({ warnings: l.map(alert => ({ alert })) }, 47.55, 7.65, nu, "en").length; assert.deepEqual([toon([oud]), toon([oud, b]), toon([b])], [1, 0, 0]);
 });
 for (const naam of ["knmi-opheffing-groen", "spanje-opheffing-groen", "belgie-opheffing-groen"]) await test("echte opheffing haalt alleen het genoemde bericht weg: " + naam, () => {
-  const b = ECHT[naam], [afz, id] = b.references.split(/\s+/)[0].split(","), nu = Date.parse(b.sent) + 60000, tijd = t => new Date(nu + t * 60000).toISOString();
-  const oud = i => { const c = cap(i, { sender: afz }); c.alert.sent = tijd(-500); for (const x of c.alert.info) Object.assign(x, { onset: tijd(-400), expires: tijd(400) }); return c; };
+  const b = ECHT[naam], [afz, id, verzonden] = b.references.split(/\s+/)[0].split(","), nu = Date.parse(b.sent) + 60000, op = t => new Date(nu + t * 60000).toISOString();
+  const oud = i => { const c = cap(i, { sender: afz }); c.alert.sent = verzonden; for (const x of c.alert.info) Object.assign(x, { onset: op(-400), expires: op(400) }); return c; };
   const toon = l => uitCap({ warnings: l }, HIER.lat, HIER.lon, nu).length; assert.deepEqual([toon([oud(id)]), toon([oud(id), { alert: b }]), toon([oud(id), oud("ander"), { alert: b }])], [1, 0, 1]);
 });
 
@@ -129,7 +161,7 @@ await test("landfeed: Update, onbekend type en onbekende titel blijven zichtbaar
 });
 
 /* ---------- NWS ---------- */
-const nws = (id, o = {}) => ({ properties: { id, identifier: undefined, sender: "w-nws.webmaster@noaa.gov", sent: iso(-30), status: "Actual", messageType: "Alert", event: "Winter Storm Warning", severity: "Severe", urgency: "Expected", onset: iso(-60), expires: iso(300), ends: iso(600), references: [], ...o } });
+const nws = (id, o = {}) => ({ properties: { id, identifier: undefined, sender: "w-nws.webmaster@noaa.gov", sent: iso(o.messageType === "Update" || o.messageType === "Cancel" ? -30 : -90), status: "Actual", messageType: "Alert", event: "Winter Storm Warning", severity: "Severe", urgency: "Expected", onset: iso(-60), expires: iso(300), ends: iso(600), references: [], ...o } });
 const naar = (...ids) => ids.map(i => ({ "@id": "https://api.weather.gov/alerts/" + i, identifier: i, sender: "w-nws.webmaster@noaa.gov", sent: iso(-90) })), vtec = (...c) => ({ VTEC: c.map(x => `/O.${x}.KIWX.WS.A.0008.000000T0000Z-251111T0000Z/`) });
 const vs = async (naam, F, verwacht) => test("NWS: " + naam, async () => { for (const taal of ["", "en"]) { const v = await vraag({ nws: F, land: "US", taal, punt: { lat: 41.68, lon: -86.25 } }); assert.deepEqual(v.titels, verwacht); assert.equal(v.body.dekking, true); assert.match(v.pad, /^nws;/); } });
 const W = "Winter Storm Warning", K = "Winter Storm Watch";
@@ -144,6 +176,14 @@ await vs("CAN zonder Past is tegenstrijdig en blijft staan", [nws("k", { paramet
 await vs("Cancel is geen waarschuwing en haalt alleen het genoemde bericht weg", [nws("a"), nws("b", { event: K }), nws("c", { messageType: "Cancel", references: naar("a") })], [K]);
 await vs("Update vervangt het oude bericht dat nog in het antwoord staat", [nws("a", { event: K }), nws("b", { messageType: "Update", references: naar("a") })], [W]);
 await vs("Update verwijst via expiredReferences", [nws("a", { event: K }), nws("b", { messageType: "Update", parameters: { expiredReferences: [`w-nws.webmaster@noaa.gov,a,${iso(-90)}`] } })], [W]);
+for (const [naam, eigen, ref] of [["Update van een andere afzender", { sender: "iemand@anders" }], ["verwijzing naar een andere afzender", {}, { sender: "iemand@anders" }], ["afzender ontbreekt in de verwijzing", {}, { sender: undefined }], ["eigen afzender ontbreekt", { sender: undefined }],
+  ["eigen verzendtijd ongeldig", { sent: "gisteren" }], ["eigen verzendtijd ontbreekt", { sent: undefined }], ["eigen verzendtijd in de toekomst", { sent: iso(60) }], ["ouder dan het oude bericht", { sent: iso(-91) }],
+  ["tijd in de verwijzing wijkt af", {}, { sent: iso(-89) }], ["tijd in de verwijzing ontbreekt", {}, { sent: undefined }], ["tijd in de verwijzing zonder tijdzone", {}, { sent: "2026-12-23T10:30:00" }], ["identifier wijkt af", {}, { identifier: "x" }], ["status onbekend", { status: "Nieuw" }], ["status ontbreekt", { status: undefined }]]) {
+  await vs("Update verdringt niet: " + naam, [nws("a", { event: K }), nws("b", { messageType: "Update", references: [{ ...naar("a")[0], ...ref }], ...eigen })], [K, W]);
+  await vs("Cancel verdringt niet: " + naam, [nws("a", { event: K }), nws("b", { messageType: "Cancel", references: [{ ...naar("a")[0], ...ref }], ...eigen })], [K]);
+}
+await vs("expiredReferences met een andere tijd telt niet", [nws("a", { event: K }), nws("b", { messageType: "Update", parameters: { expiredReferences: [`w-nws.webmaster@noaa.gov,a,${iso(-80)}`] } })], [K, W]);
+await vs("onbekende status blijft zichtbaar", [nws("a", { status: "Nieuw" })], [W]);
 await vs("onbruikbare Update verdringt niets", [nws("a"), nws("b", { messageType: "Update", event: "", headline: "", references: naar("a") })], [W]);
 await vs("Test trekt niets in", [nws("a"), nws("t", { status: "Test", messageType: "Cancel", references: naar("a") })], [W]);
 await vs("ontbrekende velden: blijft zichtbaar", [nws("a", { messageType: undefined, urgency: undefined, references: undefined, parameters: undefined, id: undefined })], [W]);
@@ -152,8 +192,8 @@ await test("NWS: kleur en ernst ongewijzigd", async () => { const [w] = (await v
 /* ---------- cache ---------- */
 await test("ingetrokken bericht komt niet terug uit de cache; na verversing geldt de nieuwe feed", async () => {
   const eerst = await vraag({ feed: [a] }); assert.equal(eerst.n, 1); klok += 6 * 60000;
-  const oud = await vraag({ feed: [a, cap("c", { type: "Cancel", vervangt: ["a"], sent: 0 })], cache: eerst.cache }); assert.match(oud.pad, /^feedcache_stale;/); assert.equal(oud.n, 1, "bestaand gedrag: één keer de vorige kopie, terwijl de nieuwe wordt opgehaald");
-  const nieuw = await vraag({ feed: null, cache: eerst.cache }); assert.match(nieuw.pad, /^feedcache_vers;/); assert.equal(nieuw.n, 0);
+  const oud = await vraag({ feed: [a, cap("c", { type: "Cancel", vervangt: ["a"], sent: 0 }), cap("d", { type: "Cancel", vervangt: ["los"], wanneer: -59 }), los], cache: eerst.cache }); assert.match(oud.pad, /^feedcache_stale;/); assert.equal(oud.n, 1, "bestaand gedrag: één keer de vorige kopie, terwijl de nieuwe wordt opgehaald");
+  const nieuw = await vraag({ feed: null, cache: eerst.cache }); assert.match(nieuw.pad, /^feedcache_vers;/); assert.deepEqual(nieuw.body.lijst.map(w => w.kleur), ["oranje"], "juiste intrekking verwerkt, onjuiste genegeerd");
 });
 
 console.log(`Berichttypen: ${n} controles geslaagd${fout ? ", " + fout + " mislukt" : ""} (intrekkingen, vervangen berichten, status, kleur, landfeed, NWS en cache).`);
