@@ -388,6 +388,16 @@ await test("update vervangt de oude melding, ook als beide nog in de feed staan"
   const oud = melding(1), nieuw = melding(2, { niveau: 3, type: "Update", vervangt: [oud.id] });
   assert.deepEqual((await vraag({ feed: landfeed([oud, nieuw]), meldingen: [oud, nieuw] })).body.lijst.map(w => w.titel), ["Code oranje: wind"]);
 });
+await test("opheffing in de landfeed (Update met AllClear) is geen waarschuwing en haalt alleen het genoemde bericht weg", async () => {
+  const oud = melding(1), ander = melding(2, { niveau: 3 }), b = melding(3, { type: "Update", vervangt: [oud.id] }), weg = { ...b, xml: b.xml.replaceAll("<urgency>", "<responseType>AllClear</responseType><urgency>") };
+  const v = await vraag({ feed: landfeed([oud, ander, weg]), meldingen: [oud, ander, weg] }); assert.deepEqual([v.body.lijst.map(w => w.titel), v.body.onvolledig], [["Code oranje: wind"], undefined]);
+  const half = { ...b, xml: b.xml.replace("<urgency>", "<responseType>AllClear</responseType><urgency>") };
+  assert.equal((await vraag({ feed: landfeed([half]), meldingen: [half] })).body.lijst.length, 1, "alleen in één taal: tegenstrijdig, blijft staan");
+});
+await test("intrekking van een andere afzender haalt niets weg", async () => {
+  const oud = melding(1), c = melding(2, { type: "Cancel", vervangt: [oud.id] }), vreemd = { ...c, xml: c.xml.replaceAll("noreply@knmi.nl,", "iemand@anders,") }; assert.notEqual(vreemd.xml, c.xml);
+  assert.equal((await vraag({ feed: landfeed([oud, vreemd]), meldingen: [oud, vreemd] })).body.lijst.length, 1); assert(bevestigtGeen(await vraag({ feed: landfeed([oud, c]), meldingen: [oud, c] })));
+});
 await test("intrekking en testbericht zijn geen waarschuwing", async () => {
   const oud = melding(1), weg = melding(2, { type: "Cancel", vervangt: [oud.id] }), proef = melding(3, { status: "Test", niveau: 4 });
   assert(bevestigtGeen(await vraag({ feed: landfeed([oud, weg, proef]), meldingen: [oud, weg, proef] })));

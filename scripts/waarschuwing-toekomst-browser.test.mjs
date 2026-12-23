@@ -33,9 +33,10 @@ let bron = { cap: null, atom: null };
 const antwoord = (t, status = 200) => new Response(t, { status });
 globalThis.fetch = async url => {
   const u = String(url);
-  if (/reverse/.test(u) && /nominatim/i.test(u)) return antwoord(JSON.stringify({ address: { country_code: "nl" } }));
+  if (/reverse/.test(u) && /nominatim/i.test(u)) return antwoord(JSON.stringify({ address: { country_code: bron.land || "nl" } }));
   if (u.includes("/warnings/feeds-")) return bron.cap ? antwoord(bron.cap) : antwoord("", 503);
   if (u.includes("legacy-atom")) return bron.atom ? antwoord(bron.atom) : antwoord("", 503);
+  if (u.includes("api.weather.gov") && bron.nws) return antwoord(JSON.stringify({ features: bron.nws }));
   throw new Error("onverwachte fetch: " + u);
 };
 const stel = lijst => { bron = { cap: CAP(lijst), atom: ATOM(lijst) }; };
@@ -162,4 +163,28 @@ try {
     assert.match(r.status, taal === "nl" ? /^Vanaf morgen 06:00: code oranje voor / : /^From tomorrow 06:00: /); assert.match(r.kaarten[0], taal === "nl" ? /Gaat in: morgen 06:00\./ : /Starts: tomorrow 06:00\./);
   });
   console.log(`Aangekondigde waarschuwingen (route tot browser): ${n} situaties geslaagd (NL/EN, 320 tot 1440px): begintijd zichtbaar, nooit als nu geldend, overgang zonder herladen, ook zonder plaatskoppeling.`);
+
+  /* Berichttypen (docs/meteoalarm/berichttypen.md): intrekking, vervanging en officiële kleur tot op het scherm. */
+  globalThis.fetch = nws; // weer de gewone nagebootste bron
+  const GEEN = /^(Geen officiële weerwaarschuwingen|No official weather warnings)/, voor = n;
+  const alert = (m, velden, wijzig = {}) => { const { alert: a } = JSON.parse(CAP([m])).warnings[0]; for (const i of a.info) Object.assign(i, wijzig); return { alert: { sender: "dienst", sent: iso(-30), status: "Actual", msgType: "Alert", ...velden, info: a.info } }; };
+  const verwijs = id => `dienst,${id},${iso(-90)}`, geel = { van: -60, tot: 600 }, oranje = { ...geel, kleur: "orange", fenomeen: "wind" }, oud = alert(geel, { identifier: "a" });
+  const groenItem = `<entry><cap:areaDesc>Namur</cap:areaDesc><cap:expires>${iso(600)}</cap:expires><cap:message_type>Update</cap:message_type><cap:status>Actual</cap:status><title>Green Fog Warning issued for Belgium - Namur</title></entry>`;
+  const usMelding = (id, event, o) => ({ properties: { id, event, sender: "w-nws", sent: iso(-30), status: "Actual", messageType: "Alert", severity: "Severe", urgency: "Expected", onset: iso(-60), expires: iso(300), ends: iso(600), description: "Official text.", ...o } });
+  const GEVALLEN = [
+    ["oranje met lagere severity", { cap: [alert(oranje, { identifier: "a" }, { severity: "Moderate" })] }, [/^Code oranje 1 officiële waarschuwing: wind\./, /^Code orange 1 official warning: wind\./], "oranje", 1],
+    ["ingetrokken", { cap: [oud, alert(geel, { identifier: "c", msgType: "Cancel", references: verwijs("a") })] }, [GEEN, GEEN], null, 0],
+    ["opgeheven met groene update, andere blijft", { cap: [oud, alert(oranje, { identifier: "b" }), alert({ ...geel, tot: -31 }, { identifier: "c", msgType: "Update", references: verwijs("a") }, { responseType: ["AllClear"], parameter: [{ valueName: "awareness_level", value: "1; green; Minor" }] })] }, [/^Code oranje 1 officiële waarschuwing: wind\./, /^Code orange 1 official warning: wind\./], "oranje", 1],
+    ["vervangen door oranje", { cap: [oud, alert(oranje, { identifier: "b", msgType: "Update", references: verwijs("a") })] }, [/^Code oranje 1 officiële waarschuwing: wind\./, /^Code orange 1 official warning: wind\./], "oranje", 1],
+    ["groene landfeed België", { atom: `<feed>${groenItem}</feed>` }, [GEEN, GEEN], null, 0, "lat=50.46&lon=4.86&plaats=Namen&land=BE"],
+    ["NWS watch opgewaardeerd", { nws: [usMelding("k", "Winter Storm Watch", { urgency: "Past", parameters: { VTEC: ["/O.UPG.KIWX.WS.A.0008.000000T0000Z-251111T0000Z/"] } }), usMelding("w", "Winter Storm Warning")] }, [/ 1 officiële waarschuwing/, / 1 official warning/], undefined, 1, "lat=41.68&lon=-86.25&plaats=South+Bend&land=US"]
+  ];
+  for (const [naam, b, verwacht, ernst, kaarten, plek] of GEVALLEN) for (const taal of ["nl", "en"]) for (const breed of [390, 1440]) {
+    bron = { cap: b.cap ? JSON.stringify({ warnings: b.cap }) : null, atom: b.atom || null, nws: b.nws, land: (/land=(\w\w)/.exec(plek || "") || ["", "nl"])[1].toLowerCase() };
+    await geval(`${naam} ${taal} ${breed}`, { taal, breed, ...(plek ? { plek } : {}) }, (r, page) => page.evaluate(() => [...document.querySelectorAll("#waarschuwingen .waarsch")].map(k => k.getAttribute("data-ui-severity"))).then(kleur => {
+      assert.match(r.status, verwacht[taal === "en" ? 1 : 0]); assert.equal(r.kaarten.length, kaarten); if (ernst !== undefined) { assert.equal(r.ernst, ernst); assert.deepEqual(kleur, ernst ? [ernst] : [], "kaartkleur gelijk aan de kop"); }
+      assert(!/Watch|waakzaamheid/i.test(r.status + r.blok), "vervangen melding is nergens zichtbaar");
+    }));
+  }
+  console.log(`Berichttypen op het scherm: ${n - voor} situaties geslaagd (NL/EN, 390 en 1440px): intrekking, opheffing, vervanging, kleur, groene landfeed en NWS.`);
 } finally { await browser.close(); server.close(); }
