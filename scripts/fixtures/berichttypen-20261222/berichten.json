@@ -1,0 +1,894 @@
+{
+ "duitsland-oranje-moderate": {
+  "code": [
+   "id:2.49.0.0.276.0.DWD.PVW.1797611820000.3bce01ed-23a5-4ad9-a3fa-fea917a73297",
+   "MCP:v2.0"
+  ],
+  "identifier": "2.49.0.0.276.0.DWD.PVW.1797611820000.3bce01ed-23a5-4ad9-a3fa-fea917a73297.MUL",
+  "incidents": "Alert",
+  "info": [
+   {
+    "area": [
+     {
+      "altitude": 3280.8399,
+      "areaDesc": "Schwarzwald-Baar-Kreis",
+      "ceiling": 9842.5197,
+      "geocode": [
+       {
+        "value": "DE408",
+        "valueName": "EMMA_ID"
+       },
+       {
+        "value": "108326000",
+        "valueName": "WARNCELLID"
+       }
+      ]
+     },
+     {
+      "altitude": 3280.8399,
+      "areaDesc": "Kreis Emmendingen",
+      "ceiling": 9842.5197,
+      "geocode": [
+       {
+        "value": "DE227",
+        "valueName": "EMMA_ID"
+       },
+       {
+        "value": "108316000",
+        "valueName": "WARNCELLID"
+       }
+      ]
+     },
+     {
+      "altitude": 3280.8399,
+      "areaDesc": "Kreis Lörrach",
+      "ceiling": 9842.5197,
+      "geocode": [
+       {
+        "value": "DE312",
+        "valueName": "EMMA_ID"
+       },
+       {
+        "value": "108336000",
+        "valueName": "WARNCELLID"
+       }
+      ]
+     },
+     {
+      "altitude": 3280.8399,
+      "areaDesc": "Kreis Freudenstadt",
+      "ceiling": 9842.5197,
+      "geocode": [
+       {
+        "value": "DE404",
+        "valueName": "EMMA_ID"
+       },
+       {
+        "value": "108237000",
+        "valueName": "WARNCELLID"
+       }
+      ]
+     },
+     {
+      "altitude": 3280.8399,
+      "areaDesc": "Ortenaukreis",
+      "ceiling": 9842.5197,
+      "geocode": [
+       {
+        "value": "DE329",
+        "valueName": "EMMA_ID"
+       },
+       {
+        "value": "108317000",
+        "valueName": "WARNCELLID"
+       }
+      ]
+     },
+     {
+      "altitude": 3280.8399,
+      "areaDesc": "Kreis Breisgau-Hochschwarzwald und Stadt Freiburg",
+      "ceiling": 9842.5197,
+      "geocode": [
+       {
+        "value": "DE035",
+        "valueName": "EMMA_ID"
+       },
+       {
+        "value": "908315999",
+        "valueName": "WARNCELLID"
+       }
+      ]
+     },
+     {
+      "altitude": 3280.8399,
+      "areaDesc": "Kreis Waldshut",
+      "ceiling": 9842.5197,
+      "geocode": [
+       {
+        "value": "DE281",
+        "valueName": "EMMA_ID"
+       },
+       {
+        "value": "108337000",
+        "valueName": "WARNCELLID"
+       }
+      ]
+     }
+    ],
+    "category": [
+     "Met"
+    ],
+    "certainty": "Likely",
+    "contact": "Deutscher Wetterdienst",
+    "description": "Es treten oberhalb 1000 m Sturmböen mit Geschwindigkeiten zwischen 70 km/h (20 m/s, 38 kn, Bft 8) und 85 km/h (24 m/s, 47 kn, Bft 9) aus südwestlicher Richtung auf. In exponierten Lagen muss mit schweren Sturmböen bis 100 km/h (28 m/s, 55 kn, Bft 10) gerechnet werden.",
+    "event": "STURMBÖEN",
+    "eventCode": [
+     {
+      "value": "2.1.14",
+      "valueName": "PROFILE_VERSION"
+     },
+     {
+      "value": "© GeoBasis-DE / BKG 2021 (Daten modifiziert)",
+      "valueName": "LICENSE"
+     },
+     {
+      "value": "52",
+      "valueName": "II"
+     },
+     {
+      "value": "WIND",
+      "valueName": "GROUP"
+     },
+     {
+      "value": "251 140 0",
+      "valueName": "AREA_COLOR"
+     }
+    ],
+    "expires": "2026-12-20T04:00:00+01:00",
+    "headline": "Amtliche WARNUNG vor STURMBÖEN",
+    "instruction": "Gefahr durch: einzelne herabstürzende Äste; umherfliegende Gegenstände. \nHandlungsempfehlungen: \nfrei stehende Objekte sichern (z.B. Leinwände und Möbel); z.B. Zelte und Abdeckungen befestigen; im Freien auf herabfallende Gegenstände (z.B. Äste) achten",
+    "language": "de-DE",
+    "onset": "2026-12-19T08:00:00+01:00",
+    "parameter": [
+     {
+      "value": "70-85 [km/h]",
+      "valueName": "gusts"
+     },
+     {
+      "value": "<100 [km/h]",
+      "valueName": "exposed gusts"
+     },
+     {
+      "value": "south-west",
+      "valueName": "wind direction"
+     },
+     {
+      "value": "einzelne herabstürzende Äste",
+      "valueName": "impacts"
+     },
+     {
+      "value": "umherfliegende Gegenstände",
+      "valueName": "impacts"
+     },
+     {
+      "value": "3; orange; Severe",
+      "valueName": "awareness_level"
+     },
+     {
+      "value": "1; Wind",
+      "valueName": "awareness_type"
+     }
+    ],
+    "responseType": [
+     "Prepare"
+    ],
+    "senderName": "Deutscher Wetterdienst",
+    "severity": "Moderate",
+    "urgency": "Immediate",
+    "web": "https://dwd.de/warnungen"
+   },
+   {
+    "area": [
+     {
+      "altitude": 3280.8399,
+      "areaDesc": "Schwarzwald-Baar-Kreis",
+      "ceiling": 9842.5197,
+      "geocode": [
+       {
+        "value": "DE408",
+        "valueName": "EMMA_ID"
+       },
+       {
+        "value": "108326000",
+        "valueName": "WARNCELLID"
+       }
+      ]
+     },
+     {
+      "altitude": 3280.8399,
+      "areaDesc": "Kreis Emmendingen",
+      "ceiling": 9842.5197,
+      "geocode": [
+       {
+        "value": "DE227",
+        "valueName": "EMMA_ID"
+       },
+       {
+        "value": "108316000",
+        "valueName": "WARNCELLID"
+       }
+      ]
+     },
+     {
+      "altitude": 3280.8399,
+      "areaDesc": "Kreis Lörrach",
+      "ceiling": 9842.5197,
+      "geocode": [
+       {
+        "value": "DE312",
+        "valueName": "EMMA_ID"
+       },
+       {
+        "value": "108336000",
+        "valueName": "WARNCELLID"
+       }
+      ]
+     },
+     {
+      "altitude": 3280.8399,
+      "areaDesc": "Kreis Freudenstadt",
+      "ceiling": 9842.5197,
+      "geocode": [
+       {
+        "value": "DE404",
+        "valueName": "EMMA_ID"
+       },
+       {
+        "value": "108237000",
+        "valueName": "WARNCELLID"
+       }
+      ]
+     },
+     {
+      "altitude": 3280.8399,
+      "areaDesc": "Ortenaukreis",
+      "ceiling": 9842.5197,
+      "geocode": [
+       {
+        "value": "DE329",
+        "valueName": "EMMA_ID"
+       },
+       {
+        "value": "108317000",
+        "valueName": "WARNCELLID"
+       }
+      ]
+     },
+     {
+      "altitude": 3280.8399,
+      "areaDesc": "Kreis Breisgau-Hochschwarzwald und Stadt Freiburg",
+      "ceiling": 9842.5197,
+      "geocode": [
+       {
+        "value": "DE035",
+        "valueName": "EMMA_ID"
+       },
+       {
+        "value": "908315999",
+        "valueName": "WARNCELLID"
+       }
+      ]
+     },
+     {
+      "altitude": 3280.8399,
+      "areaDesc": "Kreis Waldshut",
+      "ceiling": 9842.5197,
+      "geocode": [
+       {
+        "value": "DE281",
+        "valueName": "EMMA_ID"
+       },
+       {
+        "value": "108337000",
+        "valueName": "WARNCELLID"
+       }
+      ]
+     }
+    ],
+    "category": [
+     "Met"
+    ],
+    "certainty": "Likely",
+    "contact": "Deutscher Wetterdienst",
+    "description": "There is a risk of gale-force gusts (level 2 of 4).\nHeight range: > 1000 m; Max. gusts: 70-85 km/h; Wind direction: south-west; Increased gusts: in exposed locations < 100 km/h",
+    "event": "gale-force gusts",
+    "eventCode": [
+     {
+      "value": "2.1.14",
+      "valueName": "PROFILE_VERSION"
+     },
+     {
+      "value": "© GeoBasis-DE / BKG 2021 (Daten modifiziert)",
+      "valueName": "LICENSE"
+     },
+     {
+      "value": "52",
+      "valueName": "II"
+     },
+     {
+      "value": "WIND",
+      "valueName": "GROUP"
+     },
+     {
+      "value": "251 140 0",
+      "valueName": "AREA_COLOR"
+     }
+    ],
+    "expires": "2026-12-20T04:00:00+01:00",
+    "headline": "Official WARNING of GALE-FORCE GUSTS",
+    "instruction": "Hazard(s) caused by: single branches falling; objects flying through the air. \nRecommendations for what to do: \nSecure free-standing objects (e.g. screens and furniture). For example, fasten tents and coverings. Watch out for falling objects outdoors (e.g. branches).",
+    "language": "en",
+    "onset": "2026-12-19T08:00:00+01:00",
+    "parameter": [
+     {
+      "value": "70-85 [km/h]",
+      "valueName": "gusts"
+     },
+     {
+      "value": "<100 [km/h]",
+      "valueName": "exposed gusts"
+     },
+     {
+      "value": "south-west",
+      "valueName": "wind direction"
+     },
+     {
+      "value": "single branches falling",
+      "valueName": "impacts"
+     },
+     {
+      "value": "objects flying through the air",
+      "valueName": "impacts"
+     },
+     {
+      "value": "3; orange; Severe",
+      "valueName": "awareness_level"
+     },
+     {
+      "value": "1; Wind",
+      "valueName": "awareness_type"
+     }
+    ],
+    "responseType": [
+     "Prepare"
+    ],
+    "senderName": "Deutscher Wetterdienst",
+    "severity": "Moderate",
+    "urgency": "Immediate",
+    "web": "https://dwd.de/warnungen"
+   }
+  ],
+  "msgType": "Alert",
+  "scope": "Public",
+  "sender": "opendata@dwd.de",
+  "sent": "2026-12-18T17:37:00+01:00",
+  "source": "PVW",
+  "status": "Actual"
+ },
+ "duitsland-opheffing-geel": {
+  "code": [
+   "id:2.49.0.0.276.0.DWD.PVW.1797473460000.5ce39d5d-38c1-4e22-a8ec-7a8b3bf24c2e",
+   "MCP:v2.0"
+  ],
+  "identifier": "2.49.0.0.276.0.DWD.PVW.1797473460000.5ce39d5d-38c1-4e22-a8ec-7a8b3bf24c2e.MUL",
+  "incidents": "Update",
+  "info": [
+   {
+    "area": [
+     {
+      "altitude": 0.0,
+      "areaDesc": "Ostfriesische Küste",
+      "ceiling": 9842.5197,
+      "geocode": [
+       {
+        "value": "DE802",
+        "valueName": "EMMA_ID"
+       },
+       {
+        "value": "501000001",
+        "valueName": "WARNCELLID"
+       }
+      ]
+     },
+     {
+      "altitude": 0.0,
+      "areaDesc": "Elbe-/Wesermündung",
+      "ceiling": 9842.5197,
+      "geocode": [
+       {
+        "value": "DE805",
+        "valueName": "EMMA_ID"
+       },
+       {
+        "value": "501000003",
+        "valueName": "WARNCELLID"
+       }
+      ]
+     }
+    ],
+    "category": [
+     "Met"
+    ],
+    "certainty": "Likely",
+    "contact": "Deutscher Wetterdienst",
+    "description": "AUFHEBUNG des Seewetterdienstes Hamburg.",
+    "event": "BÖEN",
+    "eventCode": [
+     {
+      "value": "2.1.14",
+      "valueName": "PROFILE_VERSION"
+     },
+     {
+      "value": "© GeoBasis-DE / BKG 2021 (Daten modifiziert)",
+      "valueName": "LICENSE"
+     },
+     {
+      "value": "11",
+      "valueName": "II"
+     },
+     {
+      "value": "WIND",
+      "valueName": "GROUP"
+     },
+     {
+      "value": "255 235 59",
+      "valueName": "AREA_COLOR"
+     }
+    ],
+    "expires": "2026-12-17T03:11:00+01:00",
+    "headline": "AUFHEBUNG der WARNUNG vor STARKWIND (Küste)",
+    "language": "de-DE",
+    "onset": "2026-12-15T18:52:00+01:00",
+    "parameter": [
+     {
+      "value": "2; yellow; Moderate",
+      "valueName": "awareness_level"
+     },
+     {
+      "value": "7; coastalevent",
+      "valueName": "awareness_type"
+     }
+    ],
+    "responseType": [
+     "AllClear"
+    ],
+    "senderName": "DWD / Seewetterdienst Hamburg",
+    "severity": "Minor",
+    "urgency": "Immediate",
+    "web": "https://dwd.de/warnungen"
+   },
+   {
+    "area": [
+     {
+      "altitude": 0.0,
+      "areaDesc": "Ostfriesische Küste",
+      "ceiling": 9842.5197,
+      "geocode": [
+       {
+        "value": "DE802",
+        "valueName": "EMMA_ID"
+       },
+       {
+        "value": "501000001",
+        "valueName": "WARNCELLID"
+       }
+      ]
+     },
+     {
+      "altitude": 0.0,
+      "areaDesc": "Elbe-/Wesermündung",
+      "ceiling": 9842.5197,
+      "geocode": [
+       {
+        "value": "DE805",
+        "valueName": "EMMA_ID"
+       },
+       {
+        "value": "501000003",
+        "valueName": "WARNCELLID"
+       }
+      ]
+     }
+    ],
+    "category": [
+     "Met"
+    ],
+    "certainty": "Likely",
+    "contact": "Deutscher Wetterdienst",
+    "description": "This event no longer poses a threat.",
+    "event": "near gale",
+    "eventCode": [
+     {
+      "value": "2.1.14",
+      "valueName": "PROFILE_VERSION"
+     },
+     {
+      "value": "© GeoBasis-DE / BKG 2021 (Daten modifiziert)",
+      "valueName": "LICENSE"
+     },
+     {
+      "value": "11",
+      "valueName": "II"
+     },
+     {
+      "value": "WIND",
+      "valueName": "GROUP"
+     },
+     {
+      "value": "255 235 59",
+      "valueName": "AREA_COLOR"
+     }
+    ],
+    "expires": "2026-12-17T03:11:00+01:00",
+    "headline": "Cancellation of Official NEAR GALE WARNING",
+    "language": "en",
+    "onset": "2026-12-15T18:52:00+01:00",
+    "parameter": [
+     {
+      "value": "2; yellow; Moderate",
+      "valueName": "awareness_level"
+     },
+     {
+      "value": "7; coastalevent",
+      "valueName": "awareness_type"
+     }
+    ],
+    "responseType": [
+     "AllClear"
+    ],
+    "senderName": "DWD / Seewetterdienst Hamburg",
+    "severity": "Minor",
+    "urgency": "Immediate",
+    "web": "https://dwd.de/warnungen"
+   }
+  ],
+  "msgType": "Update",
+  "references": "opendata@dwd.de,2.49.0.0.276.0.DWD.PVW.1797357120000.234ec026-5025-4672-85c1-f6e1493cb081.MUL,2026-12-15T18:52:00+01:00",
+  "scope": "Public",
+  "sender": "opendata@dwd.de",
+  "sent": "2026-12-17T03:11:00+01:00",
+  "source": "PVW",
+  "status": "Actual"
+ },
+ "knmi-opheffing-groen": {
+  "code": [
+   "MCP:v2.0"
+  ],
+  "identifier": "2.49.0.0.528.0.NL.20261221055942.aef4d1f1-0e39-4053-a83a-d74828d704bf_12",
+  "incidents": "Update",
+  "info": [
+   {
+    "area": [
+     {
+      "areaDesc": "Northern Netherlands",
+      "polygon": [
+       "53.04446,5.37599 53.04753,5.37635 53.04880,5.38050 53.05280,5.37800 53.05325,5.37701 53.07350,5.37937 53.07350,5.38150 53.07250,5.38360 53.06820,5.38730 53.06370,5.38890 53.05990,5.39320 53.05580,5.39580 53.05600,5.40160 53.06490,5.39280 53.07070,5.39030 53.07410,5.39190 53.07970,5.38860 53.08610,5.38300 53.08983,5.38127 53.11046,5.38368 53.11550,5.39670 53.11780,5.40080 53.12250,5.40500 53.13070,5.40830 53.15780,5.41270 53.16620,5.41600 53.17040,5.41470 53.17100,5.41200 53.17390,5.40860 53.17540,5.40430 53.17930,5.41200 53.18250,5.41200 53.18410,5.41390 53.18580,5.42230 53.19730,5.42890 53.21390,5.44080 53.21910,5.44610 53.22330,5.45210 53.23010,5.46620 53.23530,5.47310 53.23870,5.48000 53.24180,5.48330 53.24260,5.48970 53.24700,5.49800 53.25310,5.51550 53.25440,5.51620 53.25580,5.52200 53.26050,5.53130 53.27000,5.54240 53.27700,5.55550 53.28590,5.56140 53.29800,5.58050 53.30240,5.58910 53.30930,5.61210 53.31230,5.62550 53.31920,5.64480 53.32200,5.65610 53.32590,5.68500 53.33660,5.72120 53.33990,5.72750 53.35460,5.77190 53.36730,5.82040 53.37980,5.85570 53.38410,5.87440 53.38550,5.87760 53.38770,5.87890 53.38890,5.88210 53.38920,5.88650 53.39680,5.87910 53.39630,5.88230 53.39220,5.88810 53.39070,5.89360 53.38970,5.93580 53.39530,5.96290 53.39560,5.97020 53.39900,5.97320 53.39690,5.97590 53.40410,6.01880 53.40510,6.04240 53.40850,6.07000 53.40670,6.07780 53.40760,6.08230 53.40500,6.08770 53.40910,6.09340 53.40580,6.13460 53.40430,6.13900 53.41580,6.17840 53.41580,6.18280 53.41240,6.19110 53.41230,6.19110 53.41230,6.19100 53.41220,6.19020 53.41170,6.19040 53.41100,6.18960 53.41080,6.18780 53.41240,6.18580 53.41160,6.18370 53.41230,6.18110 53.41370,6.17990 53.41380,6.17830 53.40940,6.16280 53.40100,6.15660 53.39340,6.15500 53.38700,6.15700 53.38390,6.16080 53.38340,6.16000 53.38410,6.15720 53.38280,6.15610 53.38160,6.16010 53.37790,6.16420 53.36870,6.16200 53.36710,6.16350 53.36500,6.16250 53.36150,6.16370 53.36070,6.16560 53.36240,6.16720 53.36070,6.16880 53.35600,6.16630 53.34890,6.16750 53.34310,6.17220 53.34240,6.17520 53.34520,6.17450 53.34600,6.17590 53.34260,6.17820 53.34180,6.17560 53.33950,6.17900 53.33580,6.17640 53.33870,6.18230 53.33620,6.18570 53.33450,6.19000 53.33600,6.19220 53.33800,6.18860 53.35070,6.17440 53.35490,6.17550 53.35730,6.18110 53.35280,6.19660 53.34930,6.19780 53.34450,6.19610 53.34440,6.19870 53.34330,6.20020 53.34370,6.20110 53.34680,6.20050 53.35400,6.20470 53.35470,6.20660 53.35390,6.20890 53.35370,6.21750 53.35200,6.21880 53.34800,6.21750 53.34530,6.21860 53.34230,6.22140 53.33920,6.22830 53.33510,6.23030 53.33720,6.23510 53.34700,6.22200 53.34880,6.22080 53.35120,6.22330 53.34460,6.22810 53.34300,6.23020 53.34140,6.23600 53.34330,6.24320 53.34750,6.25000 53.34790,6.25340 53.34580,6.26420 53.34500,6.27290 53.34260,6.27840 53.34190,6.28250 53.34260,6.28240 53.34570,6.27410 53.34720,6.26390 53.34870,6.25940 53.34940,6.25250 53.34900,6.24880 53.34430,6.23990 53.34390,6.23380 53.34520,6.23210 53.34700,6.23360 53.35250,6.23240 53.35210,6.23500 53.35440,6.24640 53.35810,6.25190 53.35760,6.25560 53.35810,6.25660 53.36020,6.25460 53.36130,6.25120 53.36140,6.24800 53.35970,6.24520 53.35860,6.24090 53.35870,6.23810 53.36030,6.23390 53.36360,6.23760 53.36490,6.24130 53.36630,6.24080 53.36820,6.24660 53.36910,6.24620 53.36900,6.24280 53.37230,6.24030 53.37080,6.23910 53.36760,6.24000 53.36760,6.23870 53.36900,6.23840 53.36930,6.23720 53.36680,6.23290 53.36660,6.22910 53.36550,6.22580 53.36570,6.22060 53.36380,6.21690 53.36620,6.21530 53.36720,6.20980 53.36900,6.20990 53.36980,6.21240 53.37180,6.21370 53.37160,6.22080 53.37250,6.23000 53.37310,6.23040 53.37380,6.22910 53.37440,6.22590 53.37400,6.22020 53.37570,6.21270 53.37570,6.20060 53.37790,6.19160 53.37850,6.18460 53.38090,6.18340 53.38280,6.18500 53.38260,6.19800 53.38510,6.20130 53.38910,6.19850 53.39050,6.19630 53.39070,6.19270 53.39250,6.19160 53.39340,6.18870 53.39450,6.18000 53.39690,6.18030 53.39840,6.18270 53.40040,6.18140 53.40220,6.18260 53.40330,6.18510 53.40310,6.19820 53.39930,6.20250 53.39550,6.21130 53.39020,6.21630 53.38820,6.22170 53.38780,6.22400 53.38880,6.22610 53.38910,6.23360 53.39120,6.23650 53.39250,6.23440 53.39560,6.23250 53.39640,6.22450 53.39740,6.22270 53.39670,6.22030 53.39830,6.21860 53.39970,6.21370 53.40060,6.21330 53.40230,6.20970 53.40430,6.21050 53.40510,6.20980 53.40430,6.20290 53.40510,6.20310 53.40540,6.20690 53.40650,6.20670 53.40640,6.20210 53.40540,6.20010 53.40850,6.19270 53.41020,6.19220 53.41090,6.19040 53.41130,6.19090 53.41040,6.19330 53.41120,6.19570 53.41180,6.19490 53.41260,6.20020 53.41090,6.20160 53.41260,6.21370 53.41040,6.21550 53.41640,6.24620 53.41650,6.25210 53.41630,6.25670 53.41270,6.26830 53.40430,6.29220 53.40190,6.29760 53.39820,6.30230 53.39740,6.30690 53.39810,6.31280 53.40230,6.32480 53.40710,6.33450 53.41320,6.35100 53.41320,6.35450 53.41680,6.36580 53.42060,6.38560 53.42640,6.45190 53.42720,6.46990 53.42930,6.48090 53.43250,6.51010 53.43320,6.54130 53.43880,6.57790 53.44030,6.57820 53.44150,6.58040 53.44060,6.58490 53.44420,6.59720 53.44580,6.61130 53.44840,6.62280 53.45690,6.64980 53.45960,6.66560 53.45970,6.67640 53.46340,6.69870 53.46470,6.71380 53.46690,6.74220 53.46680,6.75190 53.46290,6.77470 53.45950,6.78710 53.45530,6.79790 53.46440,6.81460 53.46050,6.83070 53.45940,6.83400 53.45790,6.83480 53.45570,6.83520 53.45480,6.83480 53.45290,6.84160 53.45680,6.84330 53.45250,6.86240 53.44090,6.88290 53.43910,6.88430 53.43570,6.88330 53.42200,6.87550 53.40890,6.87460 53.40630,6.87930 53.39660,6.88870 53.39510,6.88610 53.39340,6.88570 53.39310,6.88880 53.38950,6.89120 53.38290,6.88940 53.37700,6.89240 53.37440,6.89240 53.37240,6.89360 53.37110,6.89630 53.36390,6.89560 53.36250,6.89700 53.35150,6.89990 53.34850,6.90300 53.34860,6.90920 53.33550,6.93240 53.33460,6.93770 53.33350,6.93860 53.33050,6.94530 53.32780,6.94370 53.32920,6.94060 53.33420,6.93460 53.33320,6.93200 53.32920,6.92930 53.32720,6.93290 53.32920,6.93300 53.32940,6.93420 53.32810,6.93480 53.32520,6.94280 53.32210,6.94060 53.32180,6.94190 53.32440,6.94630 53.32000,6.96340 53.31980,6.96860 53.31570,6.98640 53.31270,6.99770 53.31060,7.00080 53.31500,7.01170 53.31190,7.01360 53.30730,7.01060 53.30340,7.02740 53.30350,7.03240 53.30490,7.03630 53.30330,7.04000 53.30240,7.04520 53.30090,7.04730 53.30060,7.06330 53.30130,7.07670 53.30480,7.08070 53.30540,7.08770 53.30700,7.09320 53.30920,7.09720 53.30920,7.10050 53.30630,7.09970 53.30630,7.09680 53.29780,7.08430 53.29030,7.08310 53.28310,7.08560 53.28080,7.08270 53.27420,7.08020 53.26810,7.07880 53.26510,7.08060 53.25630,7.09600 53.25730,7.09770 53.25380,7.10400 53.25400,7.10830 53.25170,7.11040 53.25240,7.11160 53.25100,7.13550 53.24900,7.13710 53.24740,7.14250 53.24690,7.14950 53.24530,7.15590 53.24690,7.16080 53.24010,7.18600 53.23780,7.20610 53.23790,7.20640 53.23940,7.20540 53.24060,7.20630 53.24100,7.20610 53.24380,7.20840 53.22850,7.21210 53.22860,7.21000 53.22450,7.21160 53.21470,7.21670 53.19780,7.21720 53.19570,7.21620 53.19260,7.21110 53.18840,7.20760 53.18040,7.22690 53.17720,7.21250 53.17680,7.20810 53.17680,7.20340 53.16190,7.19050 53.15960,7.19080 53.15740,7.18900 53.14810,7.18930 53.14480,7.18550 53.14240,7.18360 53.14030,7.18290 53.13830,7.18020 53.13890,7.17890 53.13830,7.17850 53.12780,7.18060 53.12470,7.18340 53.12420,7.18540 53.12170,7.18240 53.11330,7.20240 53.08140,7.19880 53.01080,7.21260 53.00700,7.21700 53.00590,7.21560 53.00570,7.21590 53.00530,7.21490 53.00060,7.20920 52.94170,7.18120 52.86410,7.10410 52.86020,7.09930 52.85990,7.09830 52.85930,7.09830 52.85522,7.09335 52.89272,6.52023 52.93217,6.04488 52.96952,5.40285 52.97560,5.39920 52.97850,5.39870 52.98220,5.40260 52.98490,5.40290 52.98770,5.40220 52.99370,5.39820 53.00440,5.39750 53.00780,5.40080 53.00850,5.40330 53.02140,5.40860 53.02230,5.40710 53.02320,5.40110 53.02430,5.39850 53.02540,5.39790 53.02920,5.39880 53.02990,5.39670 53.03080,5.39690 53.03130,5.40100 53.03200,5.40160 53.03940,5.40160 53.03960,5.40090 53.03500,5.40060 53.03310,5.39750 53.03330,5.39480 53.03610,5.39400 53.04600,5.38500 53.04410,5.37750 53.04446,5.37599"
+      ]
+     }
+    ],
+    "category": [
+     "Met"
+    ],
+    "certainty": "Likely",
+    "contact": "https://www.knmi.nl/over-het-knmi/contact/contactformulier",
+    "description": "Locally dense fog in the northeastern part of the country tonight and in the morning hours.\n\nIn dense fog visibility is less than 200 m.",
+    "event": "Moderate Fog",
+    "expires": "2026-12-21T05:59:41+00:00",
+    "headline": "Locally dense fog in the northeastern part of the country tonight and during the morning hours.",
+    "instruction": "Drive more slowly and maintain a greater distance from other road users. | Use the correct lights: front fog lights (when visibility is less than 200 metres) and rear fog lights (when visibility is less than 50 metres).",
+    "language": "en-GB",
+    "onset": "2026-12-20T19:00:00+00:00",
+    "parameter": [
+     {
+      "value": "1; green; Minor",
+      "valueName": "awareness_level"
+     },
+     {
+      "value": "4; Fog",
+      "valueName": "awareness_type"
+     },
+     {
+      "value": "True",
+      "valueName": "use_polygon_over_geocode"
+     },
+     {
+      "value": "60-90",
+      "valueName": "probability_percentage_range"
+     },
+     {
+      "value": "Expect longer journey times and delays on the roads.",
+      "valueName": "impacts"
+     },
+     {
+      "value": "Risk of dangerous situations, such as poor road-surface visibility.",
+      "valueName": "impacts"
+     }
+    ],
+    "responseType": [
+     "AllClear"
+    ],
+    "senderName": "KNMI Royal Netherlands Meteorological Institute",
+    "severity": "Moderate",
+    "urgency": "Past",
+    "web": "https://www.knmi.nl/nederland-nu/weer/waarschuwingen/"
+   },
+   {
+    "area": [
+     {
+      "areaDesc": "Noord-Nederland",
+      "polygon": [
+       "53.04446,5.37599 53.04753,5.37635 53.04880,5.38050 53.05280,5.37800 53.05325,5.37701 53.07350,5.37937 53.07350,5.38150 53.07250,5.38360 53.06820,5.38730 53.06370,5.38890 53.05990,5.39320 53.05580,5.39580 53.05600,5.40160 53.06490,5.39280 53.07070,5.39030 53.07410,5.39190 53.07970,5.38860 53.08610,5.38300 53.08983,5.38127 53.11046,5.38368 53.11550,5.39670 53.11780,5.40080 53.12250,5.40500 53.13070,5.40830 53.15780,5.41270 53.16620,5.41600 53.17040,5.41470 53.17100,5.41200 53.17390,5.40860 53.17540,5.40430 53.17930,5.41200 53.18250,5.41200 53.18410,5.41390 53.18580,5.42230 53.19730,5.42890 53.21390,5.44080 53.21910,5.44610 53.22330,5.45210 53.23010,5.46620 53.23530,5.47310 53.23870,5.48000 53.24180,5.48330 53.24260,5.48970 53.24700,5.49800 53.25310,5.51550 53.25440,5.51620 53.25580,5.52200 53.26050,5.53130 53.27000,5.54240 53.27700,5.55550 53.28590,5.56140 53.29800,5.58050 53.30240,5.58910 53.30930,5.61210 53.31230,5.62550 53.31920,5.64480 53.32200,5.65610 53.32590,5.68500 53.33660,5.72120 53.33990,5.72750 53.35460,5.77190 53.36730,5.82040 53.37980,5.85570 53.38410,5.87440 53.38550,5.87760 53.38770,5.87890 53.38890,5.88210 53.38920,5.88650 53.39680,5.87910 53.39630,5.88230 53.39220,5.88810 53.39070,5.89360 53.38970,5.93580 53.39530,5.96290 53.39560,5.97020 53.39900,5.97320 53.39690,5.97590 53.40410,6.01880 53.40510,6.04240 53.40850,6.07000 53.40670,6.07780 53.40760,6.08230 53.40500,6.08770 53.40910,6.09340 53.40580,6.13460 53.40430,6.13900 53.41580,6.17840 53.41580,6.18280 53.41240,6.19110 53.41230,6.19110 53.41230,6.19100 53.41220,6.19020 53.41170,6.19040 53.41100,6.18960 53.41080,6.18780 53.41240,6.18580 53.41160,6.18370 53.41230,6.18110 53.41370,6.17990 53.41380,6.17830 53.40940,6.16280 53.40100,6.15660 53.39340,6.15500 53.38700,6.15700 53.38390,6.16080 53.38340,6.16000 53.38410,6.15720 53.38280,6.15610 53.38160,6.16010 53.37790,6.16420 53.36870,6.16200 53.36710,6.16350 53.36500,6.16250 53.36150,6.16370 53.36070,6.16560 53.36240,6.16720 53.36070,6.16880 53.35600,6.16630 53.34890,6.16750 53.34310,6.17220 53.34240,6.17520 53.34520,6.17450 53.34600,6.17590 53.34260,6.17820 53.34180,6.17560 53.33950,6.17900 53.33580,6.17640 53.33870,6.18230 53.33620,6.18570 53.33450,6.19000 53.33600,6.19220 53.33800,6.18860 53.35070,6.17440 53.35490,6.17550 53.35730,6.18110 53.35280,6.19660 53.34930,6.19780 53.34450,6.19610 53.34440,6.19870 53.34330,6.20020 53.34370,6.20110 53.34680,6.20050 53.35400,6.20470 53.35470,6.20660 53.35390,6.20890 53.35370,6.21750 53.35200,6.21880 53.34800,6.21750 53.34530,6.21860 53.34230,6.22140 53.33920,6.22830 53.33510,6.23030 53.33720,6.23510 53.34700,6.22200 53.34880,6.22080 53.35120,6.22330 53.34460,6.22810 53.34300,6.23020 53.34140,6.23600 53.34330,6.24320 53.34750,6.25000 53.34790,6.25340 53.34580,6.26420 53.34500,6.27290 53.34260,6.27840 53.34190,6.28250 53.34260,6.28240 53.34570,6.27410 53.34720,6.26390 53.34870,6.25940 53.34940,6.25250 53.34900,6.24880 53.34430,6.23990 53.34390,6.23380 53.34520,6.23210 53.34700,6.23360 53.35250,6.23240 53.35210,6.23500 53.35440,6.24640 53.35810,6.25190 53.35760,6.25560 53.35810,6.25660 53.36020,6.25460 53.36130,6.25120 53.36140,6.24800 53.35970,6.24520 53.35860,6.24090 53.35870,6.23810 53.36030,6.23390 53.36360,6.23760 53.36490,6.24130 53.36630,6.24080 53.36820,6.24660 53.36910,6.24620 53.36900,6.24280 53.37230,6.24030 53.37080,6.23910 53.36760,6.24000 53.36760,6.23870 53.36900,6.23840 53.36930,6.23720 53.36680,6.23290 53.36660,6.22910 53.36550,6.22580 53.36570,6.22060 53.36380,6.21690 53.36620,6.21530 53.36720,6.20980 53.36900,6.20990 53.36980,6.21240 53.37180,6.21370 53.37160,6.22080 53.37250,6.23000 53.37310,6.23040 53.37380,6.22910 53.37440,6.22590 53.37400,6.22020 53.37570,6.21270 53.37570,6.20060 53.37790,6.19160 53.37850,6.18460 53.38090,6.18340 53.38280,6.18500 53.38260,6.19800 53.38510,6.20130 53.38910,6.19850 53.39050,6.19630 53.39070,6.19270 53.39250,6.19160 53.39340,6.18870 53.39450,6.18000 53.39690,6.18030 53.39840,6.18270 53.40040,6.18140 53.40220,6.18260 53.40330,6.18510 53.40310,6.19820 53.39930,6.20250 53.39550,6.21130 53.39020,6.21630 53.38820,6.22170 53.38780,6.22400 53.38880,6.22610 53.38910,6.23360 53.39120,6.23650 53.39250,6.23440 53.39560,6.23250 53.39640,6.22450 53.39740,6.22270 53.39670,6.22030 53.39830,6.21860 53.39970,6.21370 53.40060,6.21330 53.40230,6.20970 53.40430,6.21050 53.40510,6.20980 53.40430,6.20290 53.40510,6.20310 53.40540,6.20690 53.40650,6.20670 53.40640,6.20210 53.40540,6.20010 53.40850,6.19270 53.41020,6.19220 53.41090,6.19040 53.41130,6.19090 53.41040,6.19330 53.41120,6.19570 53.41180,6.19490 53.41260,6.20020 53.41090,6.20160 53.41260,6.21370 53.41040,6.21550 53.41640,6.24620 53.41650,6.25210 53.41630,6.25670 53.41270,6.26830 53.40430,6.29220 53.40190,6.29760 53.39820,6.30230 53.39740,6.30690 53.39810,6.31280 53.40230,6.32480 53.40710,6.33450 53.41320,6.35100 53.41320,6.35450 53.41680,6.36580 53.42060,6.38560 53.42640,6.45190 53.42720,6.46990 53.42930,6.48090 53.43250,6.51010 53.43320,6.54130 53.43880,6.57790 53.44030,6.57820 53.44150,6.58040 53.44060,6.58490 53.44420,6.59720 53.44580,6.61130 53.44840,6.62280 53.45690,6.64980 53.45960,6.66560 53.45970,6.67640 53.46340,6.69870 53.46470,6.71380 53.46690,6.74220 53.46680,6.75190 53.46290,6.77470 53.45950,6.78710 53.45530,6.79790 53.46440,6.81460 53.46050,6.83070 53.45940,6.83400 53.45790,6.83480 53.45570,6.83520 53.45480,6.83480 53.45290,6.84160 53.45680,6.84330 53.45250,6.86240 53.44090,6.88290 53.43910,6.88430 53.43570,6.88330 53.42200,6.87550 53.40890,6.87460 53.40630,6.87930 53.39660,6.88870 53.39510,6.88610 53.39340,6.88570 53.39310,6.88880 53.38950,6.89120 53.38290,6.88940 53.37700,6.89240 53.37440,6.89240 53.37240,6.89360 53.37110,6.89630 53.36390,6.89560 53.36250,6.89700 53.35150,6.89990 53.34850,6.90300 53.34860,6.90920 53.33550,6.93240 53.33460,6.93770 53.33350,6.93860 53.33050,6.94530 53.32780,6.94370 53.32920,6.94060 53.33420,6.93460 53.33320,6.93200 53.32920,6.92930 53.32720,6.93290 53.32920,6.93300 53.32940,6.93420 53.32810,6.93480 53.32520,6.94280 53.32210,6.94060 53.32180,6.94190 53.32440,6.94630 53.32000,6.96340 53.31980,6.96860 53.31570,6.98640 53.31270,6.99770 53.31060,7.00080 53.31500,7.01170 53.31190,7.01360 53.30730,7.01060 53.30340,7.02740 53.30350,7.03240 53.30490,7.03630 53.30330,7.04000 53.30240,7.04520 53.30090,7.04730 53.30060,7.06330 53.30130,7.07670 53.30480,7.08070 53.30540,7.08770 53.30700,7.09320 53.30920,7.09720 53.30920,7.10050 53.30630,7.09970 53.30630,7.09680 53.29780,7.08430 53.29030,7.08310 53.28310,7.08560 53.28080,7.08270 53.27420,7.08020 53.26810,7.07880 53.26510,7.08060 53.25630,7.09600 53.25730,7.09770 53.25380,7.10400 53.25400,7.10830 53.25170,7.11040 53.25240,7.11160 53.25100,7.13550 53.24900,7.13710 53.24740,7.14250 53.24690,7.14950 53.24530,7.15590 53.24690,7.16080 53.24010,7.18600 53.23780,7.20610 53.23790,7.20640 53.23940,7.20540 53.24060,7.20630 53.24100,7.20610 53.24380,7.20840 53.22850,7.21210 53.22860,7.21000 53.22450,7.21160 53.21470,7.21670 53.19780,7.21720 53.19570,7.21620 53.19260,7.21110 53.18840,7.20760 53.18040,7.22690 53.17720,7.21250 53.17680,7.20810 53.17680,7.20340 53.16190,7.19050 53.15960,7.19080 53.15740,7.18900 53.14810,7.18930 53.14480,7.18550 53.14240,7.18360 53.14030,7.18290 53.13830,7.18020 53.13890,7.17890 53.13830,7.17850 53.12780,7.18060 53.12470,7.18340 53.12420,7.18540 53.12170,7.18240 53.11330,7.20240 53.08140,7.19880 53.01080,7.21260 53.00700,7.21700 53.00590,7.21560 53.00570,7.21590 53.00530,7.21490 53.00060,7.20920 52.94170,7.18120 52.86410,7.10410 52.86020,7.09930 52.85990,7.09830 52.85930,7.09830 52.85522,7.09335 52.89272,6.52023 52.93217,6.04488 52.96952,5.40285 52.97560,5.39920 52.97850,5.39870 52.98220,5.40260 52.98490,5.40290 52.98770,5.40220 52.99370,5.39820 53.00440,5.39750 53.00780,5.40080 53.00850,5.40330 53.02140,5.40860 53.02230,5.40710 53.02320,5.40110 53.02430,5.39850 53.02540,5.39790 53.02920,5.39880 53.02990,5.39670 53.03080,5.39690 53.03130,5.40100 53.03200,5.40160 53.03940,5.40160 53.03960,5.40090 53.03500,5.40060 53.03310,5.39750 53.03330,5.39480 53.03610,5.39400 53.04600,5.38500 53.04410,5.37750 53.04446,5.37599"
+      ]
+     }
+    ],
+    "category": [
+     "Met"
+    ],
+    "certainty": "Likely",
+    "contact": "https://www.knmi.nl/over-het-knmi/contact/contactformulier",
+    "description": "Tot en met maandagochtend plaatselijk dichte mist in het noordoosten.\n\nIn dichte mist is het zicht minder dan 200 m.",
+    "event": "Matige Mist",
+    "expires": "2026-12-21T05:59:41+00:00",
+    "headline": "Tot en met de ochtend plaatselijk dichte mist in het noordoosten.",
+    "instruction": "Rijd langzamer, houd grotere afstand tot andere weggebruikers. | Doe de juiste autolichten aan: mistlampen voor (bij minder dan 200 meter zicht), ook mistlampen achter (bij minder dan 50 meter zicht).",
+    "language": "nl-NL",
+    "onset": "2026-12-20T19:00:00+00:00",
+    "parameter": [
+     {
+      "value": "1; green; Minor",
+      "valueName": "awareness_level"
+     },
+     {
+      "value": "4; Fog",
+      "valueName": "awareness_type"
+     },
+     {
+      "value": "True",
+      "valueName": "use_polygon_over_geocode"
+     },
+     {
+      "value": "60-90",
+      "valueName": "probability_percentage_range"
+     },
+     {
+      "value": "Houd rekening met vertragingen op de weg.",
+      "valueName": "impacts"
+     },
+     {
+      "value": "Er is kans op gevaarlijke situaties, bijvoorbeeld omdat de weg opeens slecht te zien is.",
+      "valueName": "impacts"
+     }
+    ],
+    "responseType": [
+     "AllClear"
+    ],
+    "senderName": "KNMI Royal Netherlands Meteorological Institute",
+    "severity": "Moderate",
+    "urgency": "Past",
+    "web": "https://www.knmi.nl/nederland-nu/weer/waarschuwingen/"
+   }
+  ],
+  "msgType": "Update",
+  "references": "noreply@knmi.nl,2.49.0.0.528.0.NL.20261221023512.aef4d1f1-0e39-4053-a83a-d74828d704bf_11,2026-12-21T02:35:12+00:00",
+  "scope": "Public",
+  "sender": "noreply@knmi.nl",
+  "sent": "2026-12-21T05:59:42+00:00",
+  "status": "Actual"
+ },
+ "spanje-opheffing-groen": {
+  "identifier": "2.49.0.0.724.0.ES.261217030409.614101PRVV170476649",
+  "incidents": "Update",
+  "info": [
+   {
+    "area": [
+     {
+      "areaDesc": "Sierra norte de Sevilla",
+      "geocode": [
+       {
+        "value": "ES096",
+        "valueName": "EMMA_ID"
+       }
+      ]
+     }
+    ],
+    "category": [
+     "Met"
+    ],
+    "certainty": "Likely",
+    "contact": "AEMET",
+    "effective": "2026-12-17T04:04:09+01:00",
+    "event": "Minor rain warning",
+    "expires": "2026-12-17T04:04:09+01:00",
+    "headline": "Minor rain warning. Sierra norte de Sevilla",
+    "language": "en-GB",
+    "onset": "2026-12-17T04:04:09+01:00",
+    "parameter": [
+     {
+      "value": "1; green; Minor",
+      "valueName": "awareness_level"
+     },
+     {
+      "value": "10; Rain",
+      "valueName": "awareness_type"
+     }
+    ],
+    "responseType": [
+     "AllClear"
+    ],
+    "senderName": "AEMET. State Meteorological Agency",
+    "severity": "Minor",
+    "urgency": "Future",
+    "web": "http://www.aemet.es/en/eltiempo/prediccion/avisos"
+   }
+  ],
+  "msgType": "Update",
+  "references": "http://www.aemet.es,2.49.0.0.724.0.ES.261216102209.614101PRP1170516529,2026-12-16T10:22:09+00:00",
+  "scope": "Public",
+  "sender": "http://www.aemet.es",
+  "sent": "2026-12-17T03:04:09+00:00",
+  "status": "Actual"
+ },
+ "belgie-opheffing-groen": {
+  "code": [
+   "MCP:v2.0"
+  ],
+  "identifier": "2.49.0.0.56.0.BE.20261221054500.1619968",
+  "incidents": "Update",
+  "info": [
+   {
+    "area": [
+     {
+      "areaDesc": "Oost-Vlaanderen",
+      "geocode": [
+       {
+        "value": "BE23",
+        "valueName": "NUTS2"
+       }
+      ]
+     }
+    ],
+    "category": [
+     "Met"
+    ],
+    "certainty": "Likely",
+    "description": "Geen verhoogde waakzaamheid is benodigd",
+    "effective": "2026-12-21T05:45:00+01:00",
+    "event": "Groene waarschuwing voor mist",
+    "expires": "2026-12-21T09:00:00+01:00",
+    "headline": "Groene waarschuwing voor mist in België - Oost-Vlaanderen",
+    "instruction": "Be vigilant",
+    "language": "nl-BE",
+    "onset": "2026-12-21T05:45:00+01:00",
+    "parameter": [
+     {
+      "value": "1; Green; Minor",
+      "valueName": "awareness_level"
+     },
+     {
+      "value": "4; Fog",
+      "valueName": "awareness_type"
+     },
+     {
+      "value": "4; Fog may threat public safety and/or damage infrastructure",
+      "valueName": "impacts"
+     }
+    ],
+    "responseType": [
+     "None"
+    ],
+    "senderName": "Koninklijk Meteorologisch Instituut van België",
+    "severity": "Moderate",
+    "urgency": "Expected",
+    "web": "https://www.meteo.be/nl/weer/waarschuwingen/overzichtskaart-belgie"
+   },
+   {
+    "area": [
+     {
+      "areaDesc": "East Flanders",
+      "geocode": [
+       {
+        "value": "BE23",
+        "valueName": "NUTS2"
+       }
+      ]
+     }
+    ],
+    "category": [
+     "Met"
+    ],
+    "certainty": "Likely",
+    "description": "No special attention necessary",
+    "effective": "2026-12-21T05:45:00+01:00",
+    "event": "Green warning for fog",
+    "expires": "2026-12-21T09:00:00+01:00",
+    "headline": "Green warning for fog in Belgium - East Flanders",
+    "instruction": "Be vigilant",
+    "language": "en-GB",
+    "onset": "2026-12-21T05:45:00+01:00",
+    "parameter": [
+     {
+      "value": "1; Green; Minor",
+      "valueName": "awareness_level"
+     },
+     {
+      "value": "4; Fog",
+      "valueName": "awareness_type"
+     },
+     {
+      "value": "4; Fog may threat public safety and/or damage infrastructure",
+      "valueName": "impacts"
+     }
+    ],
+    "responseType": [
+     "None"
+    ],
+    "senderName": "Royal Meteorological Institute of Belgium",
+    "severity": "Moderate",
+    "urgency": "Expected",
+    "web": "https://www.meteo.be/en/weather/warnings/overview-belgium"
+   },
+   {
+    "area": [
+     {
+      "areaDesc": "Ostflandern",
+      "geocode": [
+       {
+        "value": "BE23",
+        "valueName": "NUTS2"
+       }
+      ]
+     }
+    ],
+    "category": [
+     "Met"
+    ],
+    "certainty": "Likely",
+    "description": "Keine besondere Aufmerkzamheit notwendig",
+    "effective": "2026-12-21T05:45:00+01:00",
+    "event": "Grüne Warnung fur Nebel",
+    "expires": "2026-12-21T09:00:00+01:00",
+    "headline": "Grüne Warnung fur Nebel in Belgien - Ostflandern",
+    "instruction": "Be vigilant",
+    "language": "de-DE",
+    "onset": "2026-12-21T05:45:00+01:00",
+    "parameter": [
+     {
+      "value": "1; Green; Minor",
+      "valueName": "awareness_level"
+     },
+     {
+      "value": "4; Fog",
+      "valueName": "awareness_type"
+     },
+     {
+      "value": "4; Fog may threat public safety and/or damage infrastructure",
+      "valueName": "impacts"
+     }
+    ],
+    "responseType": [
+     "None"
+    ],
+    "senderName": "Königliche Meteorologische Institut van Belgien",
+    "severity": "Moderate",
+    "urgency": "Expected",
+    "web": "https://www.meteo.be/de/wetter/warnungen/belgien"
+   }
+  ],
+  "msgType": "Update",
+  "references": "kmi-irm,2.49.0.0.56.0.BE.20261220192920.1619952,2026-12-20T20:30:00+01:00",
+  "scope": "Public",
+  "sender": "kmi-irm",
+  "sent": "2026-12-20T20:30:00+01:00",
+  "status": "Actual"
+ }
+}

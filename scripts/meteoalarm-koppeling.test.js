@@ -135,3 +135,5 @@ console.log("MeteoAlarm-koppeling: regiovormen (CC BY 4.0), plaatsen in de juist
 
 /* Landfeed en afzonderlijke berichten: eigen proces, omdat die test de klok vastzet. */
 if (require("child_process").spawnSync(process.execPath, [require("path").join(__dirname, "landfeed-meldingen.test.mjs")], { stdio: "inherit" }).status !== 0) process.exit(1);
+/* Intrekkingen, vervangen berichten en kleur per bron: om dezelfde reden een eigen proces. */
+if (require("child_process").spawnSync(process.execPath, [require("path").join(__dirname, "waarschuwing-berichttypen.test.mjs")], { stdio: "inherit" }).status !== 0) process.exit(1);
