@@ -251,4 +251,6 @@ async function meet(page) {
     }
     console.log(`Waarschuwingen: ${n} situaties (NL/EN, desktop en 390 px): specifieke gebeurtenis in elke kop, ernstlabel uit de bron, volgorde op bronernst, alle meldingen bereikbaar via toegankelijke uitklap, identieke objecten één kaart, briefing noemt de dringendste melding eenmaal.`);
   } finally { await browser.close(); }
+  /* Landfeed en losse berichten tot in de browser: eigen proces, omdat die test de klok vastzet. */
+  if (require("child_process").spawnSync(process.execPath, [require("path").join(__dirname, "landfeed-weergave-browser.test.mjs")], { stdio: "inherit" }).status !== 0) process.exit(1);
 })().catch(e => { console.error(e); process.exit(1); });

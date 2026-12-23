@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:cap="urn:oasis:names:tc:emergency:cap:1.2">
+  <link rel="hub" href="https://pubsubhubbub.appspot.com/"/>
+  <link type="application/atom+xml" rel="self" href="https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-netherlands"/>
+  <link type="text/html" rel="alternate" href="https://meteoalarm.org"/>
+  <rights>Copyright © 2026 MeteoAlarm.Org. Licensed under terms equivalent to CC BY 4.0, with additional requirements for redistributing outlined in our Terms and Conditions.</rights>
+  <generator>MeteoAlarm Producer Server</generator>
+  <logo>https://feeds.meteoalarm.org/images/logo.svg</logo>
+  <author>
+    <name>meteoalarm.org</name>
+    <uri>https://meteoalarm.org</uri>
+    <email>meteoalarm@geosphere.at</email>
+  </author>
+  <id>tag:meteoalarm.org,2021-02-19:NL</id>
+  <title>MeteoAlarm - Alerting Europe for Extreme Weather</title>
+  <updated>2026-12-22T06:10:23.351326Z</updated>
+  <entry>
+    <cap:geocode>
+      <valueName>EMMA_ID</valueName>
+      <value>NL801</value>
+    </cap:geocode>
+    <link title="Flushing" href="https://meteoalarm.org?geocode=EMMA_ID:NL801" hreflang="en"/>
+    <cap:areaDesc>Flushing</cap:areaDesc>
+    <cap:event>Moderate Wind</cap:event>
+    <cap:sent>2026-12-22T04:43:25+00:00</cap:sent>
+    <cap:expires>2026-12-23T04:43:24+00:00</cap:expires>
+    <cap:onset>2026-12-21T10:47:51+00:00</cap:onset>
+    <cap:certainty>Observed</cap:certainty>
+    <cap:severity>Moderate</cap:severity>
+    <cap:urgency>Expected</cap:urgency>
+    <cap:scope>Public</cap:scope>
+    <cap:message_type>Update</cap:message_type>
+    <cap:status>Actual</cap:status>
+    <cap:identifier>2.49.0.0.528.0.NL.20261222044325.eab08b1e-2db9-4ad2-9b8c-d7b61e22737e_4</cap:identifier>
+    <link type="application/cap+xml" href="https://feeds.meteoalarm.org/api/v1/warnings/feeds-netherlands/520b0b00-db73-44a4-99cc-b8687afda283"/>
+    <link title="The Netherlands" rel="related" href="https://meteoalarm.org?region=NL" hreflang="en"/>
+    <author>
+      <name>meteoalarm.org</name>
+      <uri>https://meteoalarm.org</uri>
+    </author>
+    <published>2026-12-22T04:43:25Z</published>
+    <id>https://feeds.meteoalarm.org/api/v1/warnings/feeds-netherlands/520b0b00-db73-44a4-99cc-b8687afda283?index_info=0&amp;index_area=0&amp;index_geocode=0</id>
+    <title>Yellow Wind Warning issued for The Netherlands - Flushing</title>
+    <updated>2026-12-22T04:43:25Z</updated>
+  </entry>
+  <entry>
+    <cap:polygon>51.40700,3.50450 51.38350,3.36140 51.38350,2.30180 51.84920,2.95980 51.84920,3.98230 51.82490,3.86800 51.80700,3.85360 51.78510,3.86360 51.76260,3.85130 51.75900,3.82610 51.74230,3.82190 51.74550,3.78020 51.73360,3.69730 51.71900,3.67840 51.69140,3.67560 51.67050,3.70060 51.66500,3.72220 51.65120,3.72080 51.62960,3.68650 51.59900,3.67870 51.58900,3.62900 51.59700,3.57760 51.54200,3.43300 51.52550,3.43560 51.50970,3.46020 51.49370,3.49580 51.45830,3.53380 51.44890,3.55170 51.43900,3.57600 51.40500,3.55000 51.40700,3.50450</cap:polygon>
+    <link title="Flushing" href="https://meteoalarm.org?polygon=520b0b00-db73-44a4-99cc-b8687afda283,0,0,0" hreflang="en"/>
+    <cap:areaDesc>Flushing</cap:areaDesc>
+    <cap:event>Moderate Wind</cap:event>
+    <cap:sent>2026-12-22T04:43:25+00:00</cap:sent>
+    <cap:expires>2026-12-23T04:43:24+00:00</cap:expires>
+    <cap:onset>2026-12-21T10:47:51+00:00</cap:onset>
+    <cap:certainty>Observed</cap:certainty>
+    <cap:severity>Moderate</cap:severity>
+    <cap:urgency>Expected</cap:urgency>
+    <cap:scope>Public</cap:scope>
+    <cap:message_type>Update</cap:message_type>
+    <cap:status>Actual</cap:status>
+    <cap:identifier>2.49.0.0.528.0.NL.20261222044325.eab08b1e-2db9-4ad2-9b8c-d7b61e22737e_4</cap:identifier>
+    <link type="application/cap+xml" href="https://feeds.meteoalarm.org/api/v1/warnings/feeds-netherlands/520b0b00-db73-44a4-99cc-b8687afda283"/>
+    <link title="The Netherlands" rel="related" href="https://meteoalarm.org?region=NL" hreflang="en"/>
+    <author>
+      <name>meteoalarm.org</name>
+      <uri>https://meteoalarm.org</uri>
+    </author>
+    <published>2026-12-22T04:43:25Z</published>
+    <id>https://feeds.meteoalarm.org/api/v1/warnings/feeds-netherlands/520b0b00-db73-44a4-99cc-b8687afda283?index_info=0&amp;index_area=0&amp;index_polygon=0</id>
+    <title>Yellow Wind Warning issued for The Netherlands - Flushing</title>
+    <updated>2026-12-22T04:43:25Z</updated>
+  </entry>
+</feed>

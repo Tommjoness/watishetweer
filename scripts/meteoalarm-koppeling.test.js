@@ -132,3 +132,6 @@ assert.equal(v.vertaal("In Nederland geldt nu code geel voor wind (Drenthe). Of 
 require("./belgie-waarschuwingen.test.js");
 
 console.log("MeteoAlarm-koppeling: regiovormen (CC BY 4.0), plaatsen in de juiste regio, waarschuwing per regiocode, kustwater telt mee, niets van elders, kop en meldingen voor alle 12 soorten in Nederlands en Engels geslaagd.");
+
+/* Landfeed en afzonderlijke berichten: eigen proces, omdat die test de klok vastzet. */
+if (require("child_process").spawnSync(process.execPath, [require("path").join(__dirname, "landfeed-meldingen.test.mjs")], { stdio: "inherit" }).status !== 0) process.exit(1);
