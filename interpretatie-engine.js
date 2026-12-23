@@ -597,11 +597,21 @@ function laterVandaagNeerslag(data,twee){
   return kansen.length>=2?{kans:Math.round(Math.max(...kansen))}:null;
 }
 
-/* De briefing noemt alleen de eerste plaatsgebonden waarschuwing (titel en niveau); dezelfde
-   selectie als in de briefing hieronder. Lege tekst = geen waarschuwing in de briefing. */
+/* Een officiële melding waarvan de begintijd nog moet komen. Onbekende begintijd = geldend. */
+function waarschuwingNogNietActief(w,nu=Date.now()){
+  return Date.parse(String(w&&w.van||""))>nu;
+}
+/* De briefing noemt één plaatsgebonden waarschuwing: de eerste die nu geldt, anders de eerste aangekondigde.
+   Bij de Amerikaanse weerdienst (geen officiële kleur) blijft de zwaarste melding leidend; de begintijd staat erachter. */
+function waarschuwingVoorBriefing(lijst,nu=Date.now()){
+  const plaats=(Array.isArray(lijst)?lijst:[]).filter(x=>x&&x.plaatsSpecifiek!==false);
+  if(plaats[0]&&plaats[0].niveauIsOfficieel===false)return plaats[0];
+  return plaats.find(w=>!waarschuwingNogNietActief(w,nu))||plaats[0]||null;
+}
+/* Dezelfde selectie als in de briefing hieronder. Lege tekst = geen waarschuwing in de briefing. */
 function waarschuwingBriefingSleutel(lijst){
-  const w=(Array.isArray(lijst)?lijst:[]).filter(x=>x&&x.plaatsSpecifiek!==false)[0];
-  return w?JSON.stringify([String(w.titel||""),String(w.niveau||""),w.niveauIsOfficieel===false?0:1]):"";
+  const w=waarschuwingVoorBriefing(lijst);
+  return w?JSON.stringify([String(w.titel||""),String(w.niveau||""),w.niveauIsOfficieel===false?0:1].concat(waarschuwingNogNietActief(w)?[String(w.van)]:[])):"";
 }
 
 const publiekeApi={
@@ -755,7 +765,7 @@ if(typeof document!=="undefined" && typeof S!=="undefined"){
       // fallback blijft zichtbaar in het waarschuwingenblok, maar niet dominant.
       const waars=(S.actieveWaarschuwingen||[]).filter(w=>w&&w.plaatsSpecifiek!==false);
       if(waars.length){
-        const w=waars[0];
+        const w=waarschuwingVoorBriefing(waars),modeltekst=voor;
         // Noemt de titel het niveau al ("Code geel: windstoten"), dan niet nog
         // eens "(geel)" in de kop.
         // Ook "Gele waarschuwing voor mist" en de Engelse brontitel "Yellow warning for fog" noemen het niveau al.
@@ -772,6 +782,12 @@ if(typeof document!=="undefined" && typeof S!=="undefined"){
         const genoemd=codeKop?"code "+codeKop[1]+" voor "+esc(codeKop[2]):esc(w.titel);
         voor="<b>"+waarschKop+":</b> "+genoemd+". "+voor
           +" De officiële waarschuwing heeft voorrang op de modelverwachting.";
+        if(waarschuwingNogNietActief(w)){
+          /* Aangekondigd: met begintijd en zonder voorrang op de modeltekst, want nu geldt zij nog niet. */
+          const vanaf=(typeof waarschuwingGeldigTot==="function"?waarschuwingGeldigTot(w.van):null)||"een later moment";
+          voor=w.niveauIsOfficieel===false?"<b>"+waarschKop+":</b> "+genoemd+". Gaat in: "+esc(vanaf)+". "+modeltekst
+            :"<b>"+waarschKop.replace(/^Officiële/,"Aangekondigde officiële")+":</b> "+genoemd+", vanaf "+esc(vanaf)+". "+modeltekst;
+        }
       }
       el.innerHTML=nbsp(voor+" "+rest);
     };

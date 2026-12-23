@@ -220,6 +220,7 @@ function verrijkNwsWaarschuwingen(){
     else{const naam=document.createElement("span");naam.lang="en";naam.textContent=kop.officieel||"Weather alert";h3.appendChild(naam);}
     card.appendChild(h3);
     const meta=[],ernstZin=A.nwsErnstZin(w);if(ernstZin)meta.push(ernstZin);
+    if(Date.parse(String(w.van||""))>Date.now())meta.push("Nog niet van kracht. Gaat in: "+((typeof waarschuwingGeldigTot==="function"&&waarschuwingGeldigTot(w.van))||"een later moment")+".");
     if(geldig)meta.push("Geldig tot "+geldig+".");if(w.landelijk)meta.push("Geldt voor een groter gebied, niet per se voor deze plaats.");
     if(meta.length){const p=document.createElement("p");p.className="waarsch-meta";p.textContent=meta.join(" ");card.appendChild(p);}
     const vertaling=!engels&&w.tekstIngekort!==true&&w.vertaling&&w.vertaling.automatisch===true?String(w.vertaling.tekst||"").trim():"";
