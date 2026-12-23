@@ -2,8 +2,10 @@
    API-laag, handler, plaatsfilter, diagnosegrens, P35-classificatie) met nagebootste antwoorden. Geen netwerk.
    De fixtures zijn echte MeteoAlarm-antwoorden van 22 december 2026 (CC BY 4.0); zie docs/meteoalarm/landfeed-proef.md. */
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { createRequire } from "node:module";
+import { ongeldigeFeeds } from "./fixtures/ongeldige-xml.mjs";
 import { onRequest } from "../functions/api/waarschuwingen.js";
 import { valideerWaarschuwingDiagnose } from "../lib/waarschuwing-diagnose.mjs";
 import { classificeer, valideerResultaat, EPOCH } from "./waarschuwing-responscontrole.mjs";
@@ -166,6 +168,46 @@ const KAPOT = {
 for (const [naam, feed] of Object.entries(KAPOT)) await test("kapotte landfeed: " + naam, async () => {
   const v = await vraag({ feed, meldingen: [M9] });
   assert(!bevestigtGeen(v), "bevestigt ten onrechte geen waarschuwing"); assert.equal(L.leesLandfeed(feed, "netherlands", "NL").volledig, false, "niet volledig"); assert(![...v.cache.keys()].some(k => k.includes("legacy-atom")), "niet in de cache");
+});
+await test("meegeleverde XML-parser is gelijk aan saxes 6.0.0 en xmlchars 2.2.0 van npm", () => {
+  /* sha256 van de bestanden uit de npm-pakketten; alleen de licentiekop en de drie verwijzingen zijn aangepast. */
+  const namen = { "./xmlchars-xml10-ed5.cjs": "xmlchars/xml/1.0/ed5", "./xmlchars-xml11-ed2.cjs": "xmlchars/xml/1.1/ed2", "./xmlchars-xmlns10-ed3.cjs": "xmlchars/xmlns/1.0/ed3" };
+  for (const [bestand, som] of Object.entries({
+    "saxes": "d00e2ba27ed7d6ac961d03ff14d6b8c0eb5bf063ed2c996c22c6df06ac121423", "xmlchars-xml10-ed5": "ea350479ab6f6553c0c3395c30ec440fb39821f6902081939831ddf1b5e8fd0f",
+    "xmlchars-xml11-ed2": "461d5c71cc6076dc16aebbfd2d3c506481df5a74f43631d82372a6ffdc239d69", "xmlchars-xmlns10-ed3": "ff14ffa3a2cdfdd1b6077c4a8443dc949f53d5bb56de5ed89d4dbc5d9fdf08f7" })) {
+    let t = fs.readFileSync(new URL(`../lib/extern/${bestand}.cjs`, import.meta.url), "utf8"); t = t.slice(t.indexOf("\n*/\n") + 4);
+    for (const [hier, npm] of Object.entries(namen)) t = t.replace(`require("${hier}")`, `require("${npm}")`);
+    assert.equal(createHash("sha256").update(t).digest("hex"), som, bestand);
+  }
+});
+const X = ongeldigeFeeds(iso(-3));
+await test("ongeldige XML, ijkpunt: hetzelfde document zonder fout is wel bewijs", async () => assert(bevestigtGeen(await vraag({ feed: X.goed }))));
+for (const [soort, lijst] of [["ongeldige XML", X.ongeldig], ["niet te beoordelen XML", X.nietBeoordeelbaar]])
+  for (const [naam, feed] of Object.entries(lijst)) await test(soort + ": " + naam, async () => {
+    for (const taal of ["", "en"]) {
+      const v = await vraag({ feed, taal });
+      assert(!bevestigtGeen(v), "bevestigt ten onrechte geen waarschuwing"); assert.equal(v.body.reden, "bron onbereikbaar");
+      assert(v.ttl.startsWith("s-maxage=30")); assert(![...v.cache.keys()].some(k => k.includes("legacy-atom")), "niet in de cache"); assert.equal(p35(v).terugval, "totale_uitval");
+    }
+    assert.deepEqual([L.leesLandfeed(feed, "netherlands", "NL").volledig, L.leesLandfeed(feed, "netherlands", "NL").meldingen.length], [false, 0]);
+  });
+await test("ongeldige UTF-8 in de landfeed: geen bewijs", async () => {
+  const [a, b] = X.goed.split("</feed>"), bytes = Buffer.concat([Buffer.from(a + "<rights>"), Buffer.from([0xff, 0xc3]), Buffer.from("</rights></feed>" + b)]);
+  assert(!bevestigtGeen(await vraag({ atom: () => new Response(bytes) })));
+});
+await test("vervallen melding met velden die alleen in commentaar staan: geen bewijs", async () => {
+  const items = OUD.items.replace(/<cap:expires>.*?<\/cap:expires>/, x => `<!--${x}-->`); assert.notEqual(items, OUD.items);
+  assert(!bevestigtGeen(await vraag({ feed: landfeed([{ items }]) })));
+});
+await test("item in commentaar telt niet mee tegen een echt item met voorvoegsel", async () => {
+  const echt = M9.items.replaceAll("entry>", "atom:entry>"), feed = landfeed([{ items: `<!--${OUD.items}-->` + echt }]).replace("<feed ", '<feed xmlns:atom="http://www.w3.org/2005/Atom" ');
+  assert(!bevestigtGeen(await vraag({ feed, meldingen: [M9] })));
+});
+await test("ongeldig CAP-bericht wordt afgekeurd: dubbel attribuut, stuurteken, ]]>", async () => {
+  const m = melding(1);
+  for (const xml of [m.xml.replace("<alert ", '<alert a="1" a="2" '), m.xml.replace("Nederlandse tekst", "\u0001"), m.xml.replace("Nederlandse tekst", "]]>")]) {
+    const v = await vraag({ punt: GRONINGEN, feed: landfeed([m]), bericht: { [m.link]: () => ok(xml) } }); assert(!bevestigtGeen(v)); assert.equal(v.body.elders.groepen[0].kleur, "geel");
+  }
 });
 await test("kapotte landfeed met een leesbare melding: die waarschuwing blijft zichtbaar, met voorbehoud", async () => {
   const v = await vraag({ feed: landfeed([M9]).replace("</feed>", "<author></feed>"), meldingen: [M9] });

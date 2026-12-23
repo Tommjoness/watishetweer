@@ -25,7 +25,7 @@ De link naar het bericht staat per item in `<link type="application/cap+xml" hre
 
 ## Regels
 
-1. "Geen waarschuwing" volgt alleen uit een complete landfeed (het hele document is welgevormd en iedere melding staat rechtstreeks in de feed) met precies één geldig Nederlands land-ID en precies één tijdstempel met tijdzone, hooguit 30 minuten oud, waarvan ieder bericht is opgehaald en goedgekeurd.
+1. "Geen waarschuwing" volgt alleen uit een complete landfeed (het hele document is welgevormde XML, het is een Atom-feed en iedere melding staat rechtstreeks in de feed) met precies één geldig Nederlands land-ID en precies één tijdstempel met tijdzone, hooguit 30 minuten oud, waarvan ieder bericht is opgehaald en goedgekeurd.
 2. Ontbreekt er iets, dan blijft die melding als niet te plaatsen in het antwoord staan. Een onvolledig antwoord wordt 30 seconden bewaard in plaats van 10 minuten.
    Is er voor de plaats wel een waarschuwing bekend, dan blijft die zichtbaar en meldt de site boven de kaarten en in de statusregel dat de lijst mogelijk niet compleet is (`onvolledig: true`).
 3. Bij HTTP 404 of 410 op een bericht wordt de landfeed één keer opnieuw gelezen. Berichten die al waren geladen, worden opnieuw met de nieuwe itemgegevens vergeleken.
@@ -34,3 +34,19 @@ De link naar het bericht staat per item in `<link type="application/cap+xml" hre
 6. Een ontbrekend bericht dat nog moet ingaan, wordt als aangekondigd vermeld met de begintijd uit de landfeed. Zonder begintijd telt het als geldend. De gebiedsnaam staat in de taal van de bezoeker.
 7. Spreken een bericht en de landfeed elkaar tegen, dan is de melding niet te bepalen en geldt regel 2. Dat is zo bij een lagere kleur, een latere begintijd, een eerdere vervaltijd, een ontbrekend gebied, een andere polygoon, een andere status of een ander berichttype. Hetzelfde geldt als de taalblokken in één bericht verschillen in kleur, tijd of gebied, of als een taal twee keer voorkomt: de site toont maar één blok. Een hogere kleur of eerdere begintijd in het bericht verbergt niets en wordt gewoon getoond.
 8. Begintijden zijn in CAP 1.2 optioneel. Ontbreekt de begintijd in de landfeed, dan is er geen tegenspraak en telt het bericht. Ontbreekt `onset` in het bericht, dan telt `effective`; ontbreekt ook dat, dan geldt het bericht als nu actief. Een veld dat dubbel, leeg of onleesbaar is, maakt de melding niet te bepalen.
+
+## XML-controle
+
+De landfeed en de afzonderlijke berichten worden gelezen met `saxes` 6.0.0 (ISC) en `xmlchars` 2.2.0 (MIT). Die staan als bestand in `lib/extern`, omdat npm-pakketten niet meegaan in de bundel voor Cloudflare. Een test vergelijkt ze met de originele bestanden van npm.
+
+Bovenop saxes weigeren we wat de bron nooit stuurt of wat saxes niet beoordeelt: een DTD, verwerkingsinstructies, XML 1.1, een andere opgegeven codering dan UTF-8, losse surrogaten en namen als `cap:1x`. In de landfeed weigeren we ook onleesbare bytes (U+FFFD) en een andere naamruimte dan Atom. De velden per melding moeten in de tekst en in de gelezen XML gelijk zijn, zodat niets uit commentaar of CDATA meetelt.
+
+Vergelijking op 23 december: bij 400.000 willekeurig beschadigde landfeeds en berichten keurde de lezer geen enkel document goed dat `expat` afkeurde.
+
+Grenzen:
+
+- De controle gaat over welgevormdheid, niet over het Atom- of CAP-schema. Onbekende extra elementen zijn toegestaan.
+- Een naamruimte-adres met een vormfout wordt alleen geweigerd als het de Atom-naamruimte van de feed zelf is.
+- Namen volgen XML 1.0, vijfde editie. Die staat meer tekens toe dan eerdere edities.
+- In een afzonderlijk bericht is een vervangingsteken (U+FFFD) in de tekst toegestaan: de waarschuwing blijft dan zichtbaar.
+- Een geldige feed die een melding simpelweg niet noemt, is hiermee niet te herkennen.

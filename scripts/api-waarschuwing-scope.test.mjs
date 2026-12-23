@@ -7,9 +7,10 @@ try {
      de officiële landfeed succesvol en leeg wordt opgehaald, is nul actieve
      waarschuwingen wél bewezen. Een lege landelijke set kan immers nergens een
      lokale waarschuwing bevatten. */
-  /* Een echte lege landfeed heeft altijd een land-ID en een recente tijdstempel. */
+  /* Een echte lege landfeed is een Atom-feed met altijd een land-ID en een recente tijdstempel. */
   const nlKop=`<id>tag:meteoalarm.org,2021-02-19:NL</id><updated>${new Date().toISOString()}</updated>`;
-  let nlFeed=`<feed>${nlKop}</feed>`;
+  const nlOpen='<feed xmlns="http://www.w3.org/2005/Atom">';
+  let nlFeed=`${nlOpen}${nlKop}</feed>`;
   globalThis.fetch=async url=>{
     const u=String(url);
     if(u.includes("feeds.meteoalarm.org/api/v1/warnings/feeds-netherlands"))return {ok:false,status:503};
@@ -28,7 +29,7 @@ try {
   assert.deepEqual(nlBody.lijst,[]);
   assert.equal(nlBody.reden,undefined);
   /* Tegenproef: een lege feed zonder land-ID, zonder tijdstempel of zonder beide bewijst niets. */
-  for(const kaal of ["<feed></feed>",`<feed>${nlKop.replace(/<id>.*<\/id>/,"")}</feed>`,`<feed>${nlKop.replace(/<updated>.*/,"")}</feed>`]){
+  for(const kaal of ["<feed></feed>",`${nlOpen}${nlKop.replace(/<id>.*<\/id>/,"")}</feed>`,`${nlOpen}${nlKop.replace(/<updated>.*/,"")}</feed>`]){
     nlFeed=kaal;
     const b=await (await api.fetch(new Request("https://watishetweer.nl/api/waarschuwingen?lat=51.95&lon=5.10&land=NL"))).json();
     assert.deepEqual([b.dekking,b.lijst.length,b.reden],[false,0,"bron onbereikbaar"],"onbewezen lege landfeed: "+kaal);

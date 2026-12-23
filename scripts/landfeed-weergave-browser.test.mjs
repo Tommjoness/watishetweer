@@ -6,6 +6,7 @@ import http from "node:http";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { ongeldigeFeeds } from "./fixtures/ongeldige-xml.mjs";
 import { onRequest } from "../functions/api/waarschuwingen.js";
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -22,7 +23,8 @@ function melding(n, gebied, niveau, kleur, tot = 600, van = null) {
   return { url: BASIS + uuid(n), xml: `<alert><identifier>id${n}</identifier><status>Actual</status><msgType>Alert</msgType>${info("en-GB", "Official English text.")}${info("nl-NL", "Officiële tekst.")}</alert>`,
     item: `<entry><cap:areaDesc>Flevoland</cap:areaDesc>${van === null ? "" : `<cap:onset>${iso(van)}</cap:onset>`}<cap:expires>${iso(tot)}</cap:expires><cap:identifier>id${n}</cap:identifier><link type="application/cap+xml" href="${BASIS + uuid(n)}"/><title>${kleur} Wind Warning issued for The Netherlands - Flevoland</title></entry>` };
 }
-const feed = (m, min = -3) => `<feed><id>tag:meteoalarm.org,2021-02-19:NL</id><updated>${iso(min)}</updated>${m.map(x => x.item).join("")}</feed>`;
+const OPEN = '<feed xmlns="http://www.w3.org/2005/Atom" xmlns:cap="urn:oasis:names:tc:emergency:cap:1.2">';
+const feed = (m, min = -3) => `${OPEN}<id>tag:meteoalarm.org,2021-02-19:NL</id><updated>${iso(min)}</updated>${m.map(x => x.item).join("")}</feed>`;
 let bron = {};
 const A = t => new Response(t), WEG = () => new Response("", { status: 503 });
 globalThis.fetch = async url => { const u = String(url);
@@ -49,7 +51,7 @@ const SITUATIES = [
   ["alleen elders, volledig opgehaald", { feed: feed([elders]), meldingen: [elders] }, [GEEN, GEEN], 0],
   ["lege recente landfeed", { feed: feed([]) }, [GEEN, GEEN], 0],
   ["één link onbereikbaar", { feed: feed([elders]) }, [/^In Nederland geldt nu code oranje voor wind \(Flevoland\)\. Of dit ook voor deze plaats geldt, kunnen we nog niet bepalen\./, /^In the Netherlands: orange warning for wind \(Flevoland\)/], 0],
-  ...[["kale landfeed", "<feed></feed>"], ["landfeed zonder land-ID", `<feed><updated>${iso(-3)}</updated></feed>`], ["landfeed zonder tijdstempel", "<feed><id>tag:meteoalarm.org,2021-02-19:NL</id></feed>"]]
+  ...[["kale landfeed", "<feed></feed>"], ["landfeed zonder land-ID", `${OPEN}<updated>${iso(-3)}</updated></feed>`], ["landfeed zonder tijdstempel", `${OPEN}<id>tag:meteoalarm.org,2021-02-19:NL</id></feed>`]]
     .map(([k, f]) => [k, { feed: f }, [/^Officiële weerwaarschuwingen konden tijdelijk niet worden opgehaald\.$/, /^Official weather warnings are temporarily unavailable\.$/], 0]),
   ["hier bekend, ander bericht onbereikbaar", { feed: feed([hier, elders]), meldingen: [hier] },
     [/^Code geel 1 officiële waarschuwing: wind\. Mogelijk niet compleet\. Bekijk de waarschuwing$/, /^Code yellow 1 official warning: wind\. May be incomplete\. View the warning$/], 1,
@@ -70,10 +72,16 @@ const SITUATIES = [
   ["bericht gaat later in dan de landfeed zegt", { feed: feed([{ item: hierStraks.item.replace(iso(960), iso(-60)) }]), meldingen: [hierStraks] },
     [/^In Nederland geldt nu code geel voor wind \(Flevoland\)\. Of dit ook voor deze plaats geldt, kunnen we nog niet bepalen\./, /^In the Netherlands: yellow warning for wind \(Flevoland\)/], 0],
   ["lege landfeed met kapotte XML", { feed: feed([]).replace("</feed>", "<author><name>x</author></name></feed>") }, [/konden tijdelijk niet worden opgehaald/, /temporarily unavailable/], 0],
+  ["lege landfeed met dubbel attribuut", { feed: ongeldigeFeeds(iso(-3)).ongeldig["dubbel attribuut op feed"] }, [/konden tijdelijk niet worden opgehaald/, /temporarily unavailable/], 0],
   ["verouderde lege landfeed", { feed: feed([], -45) }, [/konden tijdelijk niet worden opgehaald/, /temporarily unavailable/], 0]
 ];
 let n = 0;
 try {
+  /* Onafhankelijk oordeel: de XML-lezer van de browser zelf noemt ieder document in de lijst ongeldig en het ijkpunt geldig. */
+  const X = ongeldigeFeeds(iso(-3)), toets = await browser.newPage(), oordeel = await toets.evaluate(lijst => lijst.map(([naam, x]) => {
+    const d = new DOMParser().parseFromString(x, "application/xml"); return [naam, d.getElementsByTagName("parsererror").length > 0]; }), Object.entries({ ijkpunt: X.goed, ...X.ongeldig }));
+  assert.deepEqual(oordeel.filter(([naam, fout]) => fout === (naam === "ijkpunt")).map(([naam]) => naam), [], "de browser oordeelt anders over deze documenten");
+  await toets.close(); const documenten = oordeel.length - 1;
   for (const [naam, b, verwacht, kaarten, blok] of SITUATIES) for (const taal of ["nl", "en"]) for (const breed of [390, 1440]) {
     bron = b;
     const context = await browser.newContext({ viewport: { width: breed, height: 900 }, serviceWorkers: "block" }), page = await context.newPage(), fouten = [];
@@ -94,6 +102,6 @@ try {
     if (blok && process.env.WIW_BEELDEN) await page.locator("#waarschuwingen").screenshot({ path: path.join(process.env.WIW_BEELDEN, `blok-${taal}-${breed}.png`) }); if (!verwacht.includes(GEEN)) assert.doesNotMatch(r.status, GEEN, L);
     assert(r.over <= 0, L); assert.deepEqual(fouten, [], L); n++; await context.close();
   }
-  log(`Landfeed in de browser: ${n} situaties geslaagd (NL/EN, 390 en 1440 px): kaart, bewezen geen waarschuwing, onvolledig en verouderd elk met de juiste tekst.`);
+  log(`Landfeed in de browser: ${n} situaties geslaagd (NL/EN, 390 en 1440 px): kaart, bewezen geen waarschuwing, onvolledig en verouderd elk met de juiste tekst; ${documenten} ongeldige XML-documenten ook door de browser zelf afgekeurd.`);
 } finally { await browser.close(); server.close(); }
 process.exit(0);
