@@ -149,6 +149,129 @@ await test("groen bericht dat de landfeed ook groen noemt, is geen waarschuwing"
   assert(bevestigtGeen(await vraag({ feed: landfeed([groen]), meldingen: [groen] })));
 });
 
+/* ---------- landfeed met geldige kop en afsluiting, maar kapotte binnenkant ---------- */
+/* Alle gevallen beginnen met een geldig land-ID en een recente tijdstempel en eindigen op </feed>. */
+const LEEG = landfeed([]), voor = x => LEEG.replace("</feed>", x + "</feed>"), M9 = melding(9), OUD = melding(8, { tot: -5 });
+const KAPOT = {
+  "niet gesloten element": voor("<author><name>x</name>"), "verkeerd gesloten element": voor("<author><name>x</author></name>"),
+  "sluittag zonder begin": voor("</entry>"), "dubbele afsluiting": LEEG + "</feed>", "tweede feed erachter": LEEG + LEEG,
+  "afgekapte tag": voor("<ent"), "losse &": voor("<rights>a & b</rights>"), "onbekende entiteit": voor("<rights>&foo;</rights>"),
+  "losse & in een attribuut": voor('<link href="a?b=1&c=2"/>'), "DOCTYPE": LEEG.replace("<feed", '<!DOCTYPE feed [<!ENTITY x "y">]><feed'),
+  "tekst na de feed": LEEG.replace("</feed>", "</feed>storing</feed>"), "kop niet rechtstreeks in de feed": LEEG.replace("<id>", "<wrap><id>").replace("</feed>", "</wrap></feed>"),
+  "melding in commentaar": voor("<!--" + M9.items + "-->"), "melding in CDATA": voor("<rights><![CDATA[" + M9.items + "]]></rights>"),
+  "melding een laag te diep": voor("<wrap>" + OUD.items + "</wrap>"), "melding met voorvoegsel": voor(M9.items.replaceAll("<entry", "<atom:entry").replaceAll("</entry", "</atom:entry")),
+  "vervallen melding met geneste melding": voor(OUD.items.replace("</entry>", M9.items + "</entry>")),
+  "vervallen melding verkeerd gesloten": voor(OUD.items.replace("</title>", "</titel>"))
+};
+for (const [naam, feed] of Object.entries(KAPOT)) await test("kapotte landfeed: " + naam, async () => {
+  const v = await vraag({ feed, meldingen: [M9] });
+  assert(!bevestigtGeen(v), "bevestigt ten onrechte geen waarschuwing"); assert.equal(L.leesLandfeed(feed, "netherlands", "NL").volledig, false, "niet volledig"); assert(![...v.cache.keys()].some(k => k.includes("legacy-atom")), "niet in de cache");
+});
+await test("kapotte landfeed met een leesbare melding: die waarschuwing blijft zichtbaar, met voorbehoud", async () => {
+  const v = await vraag({ feed: landfeed([M9]).replace("</feed>", "<author></feed>"), meldingen: [M9] });
+  assert.deepEqual([v.body.lijst.map(w => w.titel), v.body.onvolledig], [["Code geel: wind"], true]);
+});
+const verloop = melding(1), TIJDEN = { "twee vervaltijden": `<cap:expires>${iso(-5)}</cap:expires><cap:expires>${iso(600)}</cap:expires>`, "vervaltijd zonder tijdzone": "<cap:expires>2026-12-22T05:00:00</cap:expires>", "vervaltijd onleesbaar": "<cap:expires>straks</cap:expires>" };
+for (const [naam, x] of Object.entries(TIJDEN)) await test("landfeeditem met " + naam + " verdwijnt niet", async () => {
+  const v = await vraag({ feed: landfeed([{ items: verloop.items.replace(/<cap:expires>.*?<\/cap:expires>/, x) }]) });
+  assert(!bevestigtGeen(v));
+});
+
+for (const naam of ["cap:areaDesc", "cap:expires", "cap:onset", "cap:status", "cap:message_type"]) await test("landfeeditem met onleesbare " + naam + ": niet te bepalen", async () => {
+  const m = melding(1), leeg = `<${naam}><!-- weg --></${naam}>`, items = m.items.includes("<" + naam + ">") ? m.items.replace(new RegExp(`<${naam}>.*?</${naam}>`), leeg) : m.items.replace("<title>", leeg + "<title>");
+  assert(!bevestigtGeen(await vraag({ punt: GRONINGEN, feed: landfeed([{ items }]), meldingen: [m] })));
+});
+
+/* ---------- begintijd: landfeed naast bericht ---------- */
+/* CAP 1.2: onset is optioneel en is het verwachte begin van de gebeurtenis. Ontbreekt het, dan toont de site effective; ontbreekt
+   ook dat, dan geldt het bericht vanaf verzending en dus nu. */
+const metOnset = (m, t) => ({ ...m, items: m.items.replaceAll("<cap:expires>", `<cap:onset>${t}</cap:onset><cap:expires>`) });
+const begin = async (m, xml = m.xml, taal = "") => vraag({ feed: landfeed([m]), bericht: { [m.link]: () => ok(xml) }, taal });
+const wachtNog = m => m.xml.replaceAll(iso(-60) + "</onset>", iso(300) + "</onset>");
+for (const taal of ["", "en"]) await test("begintijd: beide taalblokken later, landfeed al actief " + (taal || "nl"), async () => {
+  const m = metOnset(melding(1), iso(-60)), xml = wachtNog(m); assert.equal(xml.split(iso(300)).length, 3, "beide blokken gewijzigd");
+  const v = await begin(m, xml, taal), g = v.body.elders?.groepen[0];
+  assert.equal(v.body.lijst.length, 0, "niet als pas later ingaand tonen: " + JSON.stringify(v.body.lijst.map(w => w.van)));
+  assert(!bevestigtGeen(v)); assert.deepEqual([g.kleur, g.vanaf], ["geel", undefined], "genoemd als nu geldend");
+  assert(v.ttl.startsWith("s-maxage=30")); assert(![...v.cache.keys()].some(k => k === m.link));
+});
+await test("begintijd: bericht later dan een ook nog komende landfeedtijd telt als tegenstrijdig", async () => {
+  const m = metOnset(melding(1), iso(120)), v = await begin(m, wachtNog(m));
+  assert.equal(v.body.lijst.length, 0); assert.equal(Date.parse(v.body.elders.groepen[0].vanaf), Date.parse(iso(120)), "de vroegste tijd blijft genoemd");
+});
+await test("begintijd: bericht eerder dan de landfeed wordt gewoon getoond als geldend", async () => {
+  const m = metOnset(melding(1), iso(300)), v = await begin(m); assert.deepEqual(v.body.lijst.map(w => w.van), [iso(-60)]);
+});
+await test("begintijd: gelijke toekomstige tijd, ook in een andere tijdzone, blijft een aankondiging", async () => {
+  const m = metOnset(melding(1), new Date(START + 360 * 60000).toISOString().replace(".000Z", "+01:00")), v = await begin(m, wachtNog(m));
+  assert.deepEqual(v.body.lijst.map(w => w.van), [iso(300)]); assert.equal(v.body.onvolledig, undefined);
+});
+await test("begintijd ontbreekt in de landfeed: de tijd uit het bericht telt", async () => {
+  const m = melding(1), v = await begin(m, wachtNog(m)); assert.deepEqual(v.body.lijst.map(w => w.van), [iso(300)]);
+});
+for (const [naam, t] of [["onleesbaar", "straks"], ["zonder tijdzone", "2026-12-22T05:00:00"], ["dubbel", `${iso(-60)}</cap:onset><cap:onset>${iso(300)}`]]) await test("begintijd in de landfeed " + naam + ": niet te bepalen", async () => {
+  const m = metOnset(melding(1), t), v = await begin(m, wachtNog(m)); assert.equal(v.body.lijst.length, 0); assert(!bevestigtGeen(v));
+});
+const zonder = m => m.xml.replaceAll(/<onset>.*?<\/onset>/g, "");
+await test("begintijd ontbreekt in het bericht: telt als nu geldend", async () => {
+  const m = metOnset(melding(1), iso(300)), v = await begin(m, zonder(m)); assert.deepEqual([v.body.lijst.length, v.body.lijst[0]?.van], [1, null]);
+});
+await test("begintijd ontbreekt in één taalblok: niet te bepalen", async () => {
+  const m = metOnset(melding(1), iso(-60)), v = await begin(m, m.xml.replace(/<onset>.*?<\/onset>/, "")); assert.equal(v.body.lijst.length, 0); assert(!bevestigtGeen(v));
+});
+for (const [naam, t] of [["later dan de landfeed", iso(300)], ["onleesbaar", "straks"]]) await test("zonder onset maar met effective " + naam + ": niet te bepalen", async () => {
+  const m = metOnset(melding(1), iso(-60)), v = await begin(m, m.xml.replaceAll(/<onset>.*?<\/onset>/g, `<effective>${t}</effective>`));
+  assert.equal(v.body.lijst.length, 0); assert(!bevestigtGeen(v));
+});
+
+/* ---------- na een 404: eerder geladen bericht opnieuw naast de nieuwe landfeed ---------- */
+/* In beide feeds staat dezelfde link. Alleen de gegevens in het landfeeditem zijn in de tweede feed anders. */
+const vast = metOnset(melding(1), iso(-60)), weg = melding(2, { gebieden: [BIJ.groningen] }), komt = metOnset(melding(1, { van: 300 }), iso(300));
+const TWEEDE = {
+  "hogere kleur": [vast, m => m.items.replaceAll("Yellow", "Red"), "rood"],
+  "eerdere begintijd": [komt, m => m.items.replaceAll(iso(300), iso(-60)), "geel"],
+  "latere vervaltijd": [vast, m => m.items.replaceAll(iso(600), iso(900)), "geel"],
+  "ander gebied": [vast, m => m.items.replaceAll("Gebied 1.0", "Heel ander gebied"), "geel"],
+  "extra regiocode": [vast, m => m.items.replaceAll("<cap:areaDesc>", "<cap:geocode><valueName>EMMA_ID</valueName><value>NL804</value></cap:geocode><cap:areaDesc>"), "geel"],
+  "ander berichttype": [vast, m => m.items.replaceAll(">Alert<", ">Update<"), "geel"],
+  "andere identifier": [vast, m => m.items.replaceAll(m.id, m.id + "9"), "geel"]
+};
+for (const [naam, [m, maak, kleur]] of Object.entries(TWEEDE)) await test("na 404 gewijzigd landfeeditem: " + naam, async () => {
+  const items = maak(m); assert.notEqual(items, m.items);
+  for (const punt of [GRONINGEN, ALMERE]) {
+    const v = await vraag({ punt, atom: (s, n) => ok(landfeed(n === 1 ? [m, weg] : [{ items }])), meldingen: [m] });
+    assert.equal(v.urls.filter(u => u === ATOM).length, 2, "landfeed opnieuw gelezen");
+    assert(!bevestigtGeen(v), "bevestigt ten onrechte geen waarschuwing"); assert.equal(v.body.lijst.length, 0, "oud oordeel niet hergebruikt");
+    assert.equal(v.body.elders.groepen[0].kleur, kleur); assert(v.ttl.startsWith("s-maxage=30"));
+  }
+});
+const metVlak = (m, g) => ({ ...m, items: m.items.replaceAll("<cap:areaDesc>", `<cap:polygon>${g}</cap:polygon><cap:areaDesc>`) });
+await test("na 404 gewijzigde polygoon bij dezelfde gebiedsnaam: niet te bepalen", async () => {
+  const m = metVlak(vast, BIJ.almere), v = await vraag({ punt: GRONINGEN, atom: (s, n) => ok(landfeed(n === 1 ? [m, weg] : [metVlak(vast, BIJ.groningen)])), meldingen: [m] });
+  assert(!bevestigtGeen(v), "bevestigt ten onrechte geen waarschuwing"); assert.equal(v.body.elders.groepen[0].kleur, "geel");
+});
+await test("polygoon in de landfeed: gelijk is goed, anders of onleesbaar niet te bepalen", async () => {
+  const vorm = async g => vraag({ punt: GRONINGEN, feed: landfeed([metVlak(vast, g)]), meldingen: [vast] });
+  assert(bevestigtGeen(await vorm(BIJ.almere)), "zelfde vorm"); assert(bevestigtGeen(await vorm(BIJ.almere.replaceAll(" ", "\n").replaceAll("52.5,", "52.50000,"))), "zelfde getallen");
+  for (const g of [BIJ.groningen, "", "x"]) assert(!bevestigtGeen(await vorm(g)), "afwijkende polygoon " + g);
+});
+await test("na 404 een kapotte tweede landfeed: geen bewijs van geen waarschuwing", async () => {
+  assert(!bevestigtGeen(await vraag({ atom: (s, n) => ok(n === 1 ? landfeed([vast, weg]) : KAPOT["verkeerd gesloten element"]), meldingen: [vast], punt: GRONINGEN })));
+});
+await test("bericht uit de cache wordt ook met een nieuwere landfeed vergeleken", async () => {
+  const cache = new Map(), voorKlok = klok; await vraag({ cache, feed: landfeed([vast]), meldingen: [vast], rust: true });
+  assert([...cache.keys()].some(k => k === vast.link || k.includes(vast.link.slice(-36))), "bericht staat in de cache");
+  klok += 6 * 60000;
+  try {
+    const v = await vraag({ cache, punt: GRONINGEN, feed: landfeed([{ items: TWEEDE["hogere kleur"][1](vast) }]), meldingen: [vast] });
+    assert(!bevestigtGeen(v)); assert.equal(v.body.elders.groepen[0].kleur, "rood");
+  } finally { klok = voorKlok; }
+});
+await test("na 404 ongewijzigd landfeeditem: bericht blijft bruikbaar en wordt niet opnieuw opgehaald", async () => {
+  const v = await vraag({ atom: (s, n) => ok(landfeed(n === 1 ? [vast, weg] : [vast])), meldingen: [vast] });
+  assert.deepEqual([v.body.lijst.length, v.body.onvolledig, v.los.filter(u => u === vast.link).length], [1, undefined, 1]);
+});
+
 /* ---------- meerdere meldingen, updates, intrekkingen ---------- */
 await test("meerdere gelijktijdige meldingen: alle voor de plaats, geen van elders, juiste kleuren", async () => {
   const m = [melding(1), melding(2, { niveau: 3, soort: 2 }), melding(3, { niveau: 4, gebieden: [BIJ.groningen] }), melding(4, { soort: 4, gebieden: [BIJ.zee, BIJ.almere, BIJ.groningen] })];

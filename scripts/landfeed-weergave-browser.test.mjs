@@ -66,6 +66,10 @@ const SITUATIES = [
   ["geldt hier, een geldend en een aangekondigd bericht onbereikbaar", { feed: feed([hier, elders, eldersStraks]), meldingen: [hier] },
     [/^Code geel 1 officiële waarschuwing: wind\. Mogelijk niet compleet\./, /^Code yellow 1 official warning: wind\. May be incomplete\./], 1,
     [/In Nederland geldt nu code oranje voor wind \(Flevoland\)\. Aangekondigd: code oranje voor wind \(Flevoland\) vanaf morgen 06:00\. Of dit ook/, /In the Netherlands: orange warning for wind \(Flevoland\)\. Announced: orange warning for wind \(Flevoland\) from tomorrow 06:00\. We cannot/]],
+  /* Landfeed: al actief. Bericht: in beide talen pas morgen. Nooit als aankondiging en nooit als "geen waarschuwing". */
+  ["bericht gaat later in dan de landfeed zegt", { feed: feed([{ item: hierStraks.item.replace(iso(960), iso(-60)) }]), meldingen: [hierStraks] },
+    [/^In Nederland geldt nu code geel voor wind \(Flevoland\)\. Of dit ook voor deze plaats geldt, kunnen we nog niet bepalen\./, /^In the Netherlands: yellow warning for wind \(Flevoland\)/], 0],
+  ["lege landfeed met kapotte XML", { feed: feed([]).replace("</feed>", "<author><name>x</author></name></feed>") }, [/konden tijdelijk niet worden opgehaald/, /temporarily unavailable/], 0],
   ["verouderde lege landfeed", { feed: feed([], -45) }, [/konden tijdelijk niet worden opgehaald/, /temporarily unavailable/], 0]
 ];
 let n = 0;
