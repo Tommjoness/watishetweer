@@ -137,6 +137,13 @@ function weatherNowWaarschuwingElders(e,esc){
   if(!delen.length)return "In "+land+" is aangekondigd: "+straksDelen.join("; ")+". Of dit ook voor deze plaats geldt, kunnen we nog niet bepalen.";
   return "In "+land+" geldt nu "+delen.join("; ")+(straksDelen.length?". Aangekondigd: "+straksDelen.join("; "):"")+". Of dit ook voor deze plaats geldt, kunnen we nog niet bepalen.";
 }
+/* Onvolledige set: er is minstens één bekende waarschuwing, maar niet alles kon worden gecontroleerd. Dat staat boven
+   de kaarten, met wat er wel over de ontbrekende melding bekend is (elders). */
+function weatherNowWaarschuwingOnvolledig(d,elders){
+  if(!d||d.onvolledig!==true)return "";
+  return "<span>Deze lijst is mogelijk niet compleet: we konden niet alle officiële waarschuwingen controleren.</span>"
+    +(elders?" <span>"+elders+"</span>":"")+(d.land==="NL"?" <span>Kijk voor de zekerheid op knmi.nl.</span>":"");
+}
 const DEKKING_PRODUCTIE=`    if(!d||d.dekking!==true){
       const elders=d&&d.reden!=="bron onbereikbaar"?(${weatherNowWaarschuwingElders.toString()})(d.elders,esc):"";
       const melding=d&&d.reden==="bron onbereikbaar"
@@ -241,7 +248,9 @@ const EIND_PRODUCTIE=`    const bronNaam=/^MeteoAlarm\\b/i.test(String(d.bron||"
     /* Kolommen (eigenaar, 30 november 2026): desktop maximaal drie, tablet twee, telefoon één; het aantal
        kolommen volgt het aantal direct zichtbare kaarten, zodat er geen lege kolommen ontstaan. */
     el.setAttribute("data-waarsch-kolommen",String(Math.min(lijst.length,${ZICHTBARE_WAARSCHUWINGEN})));
+    const onvolledig=(${weatherNowWaarschuwingOnvolledig.toString()})(d,(${weatherNowWaarschuwingElders.toString()})(d.elders,esc));
     el.innerHTML=(lijst.length?'<h2 class="waarsch-sectiekop"><span>Officiële weerwaarschuwingen</span></h2>':"")
+      +(lijst.length&&onvolledig?'<p class="waarsch-onvolledig">'+onvolledig+"</p>":"")
       +lijst.slice(0,${ZICHTBARE_WAARSCHUWINGEN}).map(kaartHtml).join("")
       +(overig.length?'<details class="waarsch-meer"'+(meerGeopend?" open":"")+'><summary>+ '+overig.length+' andere waarschuwing'+(overig.length===1?"":"en")+'</summary><div class="waarsch-meer-raster">'+overig.map(kaartHtml).join("")+'</div></details>':"");
     /* Op het moment dat een melding ingaat of afloopt, verandert wat er geldt: dan opnieuw ophalen en tekenen. */
@@ -251,7 +260,12 @@ const EIND_PRODUCTIE=`    const bronNaam=/^MeteoAlarm\\b/i.test(String(d.bron||"
       if(over<86400000)setTimeout(()=>{if(mijnBeurt===waarschuwingTeller)waarschuwingen();},over);
     }
     if(lijst.length===0) el.innerHTML='<div class="msg">Geen officiële weerwaarschuwingen voor deze locatie.</div>';
-    S.waarschuwingStatus=lijst.length?"actief":"leeg";`;
+    S.waarschuwingStatus=lijst.length?"actief":"leeg";
+    /* De enige bekende melding is net verlopen, maar de set was onvolledig: dat bewijst niet dat er niets geldt. */
+    if(lijst.length===0&&onvolledig){
+      el.innerHTML='<div class="msg">Officiële weerwaarschuwingen konden tijdelijk niet worden opgehaald.</div>';
+      S.waarschuwingStatus="onbereikbaar";
+    }`;
 
 const FOUT_BRON=`    el.innerHTML='<div class="msg">Officiële weerwaarschuwingen konden niet worden gecontroleerd.</div>';`;
 const FOUT_PRODUCTIE=`    el.innerHTML='<div class="msg">Officiële weerwaarschuwingen konden tijdelijk niet worden opgehaald.</div>';
@@ -331,6 +345,7 @@ function weatherNowWaarschuwingStatusRegel(){
       +(zwaarste?'<span class="waarsch-status-ernst">Code '+esc2(zwaarste)+"</span> ":"")
       +(n?'<span class="waarsch-status-tekst">'+n+" officiële waarschuwing"+(n===1?"":"en")+(soortTekst?": "+esc2(soortTekst):"")+".</span> ":"")
       +straksHtml
+      +(el.querySelector(".waarsch-onvolledig")?'<span class="waarsch-status-onvolledig">Mogelijk niet compleet.</span> ':"")
       +'<a class="waarsch-status-link" href="#waarschuwingen">'+(totaal===1?"Bekijk de waarschuwing":"Bekijk de waarschuwingen")+"</a></p>";
   }
   el.hidden=!kaarten.length;
@@ -437,6 +452,8 @@ const CSS_PRODUCTIE=`  /* waarschuwingen */
   .waarsch-status-regel[data-ui-severity="oranje"] .waarsch-status-ernst{color:var(--warning-orange)}
   .waarsch-status-regel[data-ui-severity="rood"] .waarsch-status-ernst{color:var(--carmine)}
   .waarsch-status-straks{font-weight:600}
+  .waarsch-status-onvolledig{font-weight:600}
+  #waarschuwingen .waarsch-onvolledig{grid-column:1/-1;margin:var(--s2) 0 0;font-size:14px;line-height:1.5;color:var(--ink);max-width:92ch}
   .waarsch-status-link{color:inherit;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
   #waarschuwingen.waarsch-blok{scroll-margin-top:16px}
   /* Kaartenraster: telefoon één kolom; tablet twee en desktop maximaal drie gelijke kolommen, nooit meer

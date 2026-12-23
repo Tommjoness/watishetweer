@@ -1,0 +1,316 @@
+/* Landfeed plus afzonderlijke CAP-berichten (Nederland): volledige bestaande route (functions/api, edge-cache,
+   API-laag, handler, plaatsfilter, diagnosegrens, P35-classificatie) met nagebootste antwoorden. Geen netwerk.
+   De fixtures zijn echte MeteoAlarm-antwoorden van 22 december 2026 (CC BY 4.0); zie docs/meteoalarm/landfeed-proef.md. */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { createRequire } from "node:module";
+import { onRequest } from "../functions/api/waarschuwingen.js";
+import { valideerWaarschuwingDiagnose } from "../lib/waarschuwing-diagnose.mjs";
+import { classificeer, valideerResultaat, EPOCH } from "./waarschuwing-responscontrole.mjs";
+
+const require = createRequire(import.meta.url);
+const L = require("../lib/landfeed-meldingen.cjs");
+const { uitCap, compacteFeed } = require("../lib/waarschuwingen.cjs")._intern;
+const fixture = n => fs.readFileSync(new URL("./fixtures/landfeed-20261222/" + n, import.meta.url), "utf8");
+
+/* Vaste klok: vlak na de echte landfeed van 22 december, 06:10 UTC. Timers lopen gewoon door. */
+const START = Date.parse("2026-12-22T06:13:00Z");
+let klok = START - performance.now();
+Date.now = () => Math.round(performance.now() + klok);
+const iso = min => new Date(START + min * 60000).toISOString().replace(".000Z", "+00:00");
+const stil = { log: console.log, warn: console.warn, error: console.error };
+const BASIS = "https://feeds.meteoalarm.org/api/v1/warnings/feeds-netherlands";
+const ATOM = "https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-netherlands";
+const ALMERE = { lat: 52.35, lon: 5.26 }, GRONINGEN = { lat: 53.22, lon: 6.57 }, ZEE = { lat: 51.6, lon: 3.2 };
+
+/* ---------- synthetische meldingen in exact de vorm van de echte ---------- */
+const vlak = (z, w, n, o) => `${z},${w} ${z},${o} ${n},${o} ${n},${w} ${z},${w}`;
+const BIJ = { almere: vlak(52.2, 5.0, 52.5, 5.5), groningen: vlak(53.0, 6.2, 53.4, 7.0), zee: vlak(51.4, 2.9, 51.8, 3.4) };
+const uuid = n => `${String(n).padStart(8, "0")}-0000-4000-8000-000000000000`;
+const KLEUR = { 2: ["Yellow", "yellow", "Moderate"], 3: ["Orange", "orange", "Severe"], 4: ["Red", "red", "Extreme"] };
+const SOORT = { 1: "Wind", 2: "Snow-ice", 4: "Fog" };
+function melding(n, { niveau = 2, soort = 1, gebieden = [BIJ.almere], emma = "NL801", van = -60, tot = 600, type = "Alert", status = "Actual", vervangt = [], id = `2.49.0.0.528.0.NL.20261222.${uuid(n)}_1` } = {}) {
+  const [K, k, ernst] = KLEUR[niveau], link = `${BASIS}/${uuid(n)}`;
+  const area = (naam, g) => `<area><areaDesc>${naam}</areaDesc>${g ? `<polygon>${g}</polygon>` : ""}${emma && !g ? `<geocode><valueName>EMMA_ID</valueName><value>${emma}</value></geocode>` : ""}</area>`;
+  const info = (taal, tekst) => `<info><language>${taal}</language><category>Met</category><event>${SOORT[soort]}</event><severity>${ernst}</severity><onset>${iso(van)}</onset><expires>${iso(tot)}</expires><headline>${tekst} ${n}</headline><description>${tekst} &amp; meer ${n}.</description><instruction></instruction>`
+    + `<parameter><valueName>awareness_level</valueName><value>${niveau}; ${k}; ${ernst}</value></parameter><parameter><valueName>awareness_type</valueName><value>${soort}; ${SOORT[soort]}</value></parameter>${gebieden.map((g, i) => area("Gebied " + n + "." + i, g)).join("")}</info>`;
+  const xml = `<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2"><identifier>${id}</identifier><sender>noreply@knmi.nl</sender><sent>${iso(-60)}</sent><status>${status}</status><msgType>${type}</msgType><scope>Public</scope>`
+    + `${vervangt.length ? `<references>${vervangt.map(v => `noreply@knmi.nl,${v},${iso(-90)}`).join(" ")}</references>` : ""}${info("en-GB", "English text") + info("nl-NL", "Nederlandse tekst")}</alert>`;
+  const items = gebieden.map((g, i) => `<entry><cap:areaDesc>Gebied ${n}.${i}</cap:areaDesc><cap:expires>${iso(tot)}</cap:expires><cap:message_type>${type}</cap:message_type><cap:status>${status}</cap:status><cap:identifier>${id}</cap:identifier><link type="application/cap+xml" href="${link}"/><title>${K} ${SOORT[soort]} Warning issued for The Netherlands - Gebied ${n}.${i}</title></entry>`).join("");
+  return { n, id, link, xml, items };
+}
+const landfeed = (meldingen, { updated = iso(-3), id = "tag:meteoalarm.org,2021-02-19:NL", einde = "</feed>" } = {}) =>
+  `<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom" xmlns:cap="urn:oasis:names:tc:emergency:cap:1.2">${id ? `<id>${id}</id>` : ""}<title>MeteoAlarm</title>${updated ? `<updated>${updated}</updated>` : ""}${meldingen.map(m => m.items).join("")}${einde}`;
+
+/* ---------- nagebootste bron ---------- */
+const wacht = (ms, signal) => new Promise((klaar, nee) => { const t = setTimeout(klaar, ms); signal?.addEventListener("abort", () => { clearTimeout(t); nee(signal.reason); }, { once: true }); });
+const ok = t => new Response(t);
+/* De grote feed zoals nu: snelle headers met content-length 37 MB, body die niet op tijd binnen is. */
+const TE_GROOT = async signal => { await wacht(500, signal); return { ok: true, status: 200, headers: new Headers({ "content-length": "36711788" }), text: () => wacht(60000, signal) }; };
+let teller = 0;
+async function vraag({ punt = ALMERE, land = "NL", taal = "", compat = () => new Response("", { status: 503 }), feed = "", bericht = {}, meldingen = [], atom, cache = new Map(), rust = false } = {}) {
+  const urls = [], achtergrond = [], logs = [], oud = { fetch: globalThis.fetch, caches: globalThis.caches };
+  let tegelijk = 0, piek = 0, atomBeurt = 0;
+  const bron = new Map(meldingen.map(m => [m.link, m.xml]));
+  globalThis.caches = { default: { match: async r => { const h = cache.get(r.url); return h && new Response(h.t, { headers: h.h }); }, put: async (r, a) => { cache.set(r.url, { t: await a.text(), h: [...a.headers] }); } } };
+  globalThis.fetch = async (url, { signal } = {}) => {
+    const u = String(url); urls.push(u); tegelijk++; piek = Math.max(piek, tegelijk);
+    try {
+      if (/\/warnings\/feeds-[a-z-]+$/.test(u)) return await compat(signal);
+      if (u.includes("legacy-atom")) return atom ? await atom(signal, ++atomBeurt) : ok(feed);
+      if (bericht[u]) return await bericht[u](signal);
+      if (bericht.alle) return await bericht.alle(signal, bron.get(u));
+      return bron.has(u) ? ok(bron.get(u)) : new Response("", { status: 404 });
+    } finally { tegelijk--; }
+  };
+  for (const k of Object.keys(stil)) console[k] = (...a) => logs.push(...a);
+  const start = performance.now();
+  try {
+    const q = new URLSearchParams({ lat: (punt.lat + ++teller * 1e-7).toFixed(7), lon: String(punt.lon), land }); if (taal) q.set("taal", taal);
+    const r = await onRequest({ request: new Request("https://watishetweer.nl/api/waarschuwingen?" + q), env: {}, waitUntil: b => achtergrond.push(Promise.resolve(b).catch(() => {})) });
+    const ms = Math.round(performance.now() - start), text = await r.text(), pad = r.headers.get("x-wiw-waarschuwing-pad");
+    if (rust) await Promise.all(achtergrond);
+    assert.equal(valideerWaarschuwingDiagnose(pad).header, pad, "bestaande diagnosegrens laat de header ongewijzigd door: " + pad);
+    const los = urls.filter(u => /feeds-netherlands\/./.test(u));
+    return { r, text, body: JSON.parse(text), pad, urls, los, ms, piek, cache, log: logs.filter(l => l && l.soort === "losse_meldingen").map(l => l.uitkomst), ttl: r.headers.get("cloudflare-cdn-cache-control") };
+  } finally { Object.assign(globalThis, oud); Object.assign(console, stil); }
+}
+const p35 = v => classificeer({ response: v.r, text: v.text }, () => {});
+const geldigSample = s => valideerResultaat({ epoch: EPOCH, compleet: true, uitkomst: "upstream", gemetenOp: Date.now(), waarschuwing: true, samples: [s, s, s] });
+const bevestigtGeen = v => v.body.dekking === true && v.body.lijst.length === 0;
+let geslaagd = 0;
+const levend = setInterval(() => {}, 1000);
+async function test(naam, f) { try { await f(); geslaagd++; } catch (e) { stil.error("FOUT: " + naam); throw e; } }
+
+/* ---------- echte berichten ---------- */
+await test("echt bericht: losse XML geeft op elk punt hetzelfde als de grote feed", () => {
+  const los = L.capNaarAlert(fixture("cap-520b0b00.xml")), groot = JSON.parse(fixture("groot-520b0b00.json")), nu = Date.now();
+  assert.deepEqual(compacteFeed({ warnings: [{ alert: los }] }, nu), compacteFeed(groot, nu));
+  let raak = 0;
+  for (let lat = 50.7; lat < 53.7; lat += 0.1) for (let lon = 2.3; lon < 7.3; lon += 0.1) for (const t of ["nl", "en"]) {
+    const a = uitCap({ warnings: [{ alert: los }] }, lat, lon, nu, t); raak += a.length; assert.deepEqual(a, uitCap(groot, lat, lon, nu, t));
+  }
+  assert(raak > 0);
+});
+const ECHT = { feed: fixture("landfeed-0610.xml"), bericht: { [BASIS + "/520b0b00-db73-44a4-99cc-b8687afda283"]: () => ok(fixture("cap-520b0b00.xml")) } };
+await test("echte landfeed van 06:10: Vlissingen heeft de waarschuwing, Almere bewezen niet", async () => {
+  const zee = await vraag({ ...ECHT, punt: ZEE }), [k] = zee.body.lijst;
+  assert.deepEqual([zee.body.lijst.length, k.titel, k.taal, k.gebied, k.plaatsSpecifiek], [1, "Code geel: wind", "nl-NL", "Vlissingen", true]);
+  assert(k.tekst.includes("Deze weersituatie is nog onzeker"));
+  assert.equal(zee.body.onvolledig, undefined, "volledige set: geen voorbehoud");
+  const almere = await vraag(ECHT); assert(bevestigtGeen(almere)); assert.equal(almere.body.elders, undefined);
+  assert.deepEqual([almere.urls.length, almere.los.length, almere.log], [3, 1, ["volledig_1_van_1"]]);
+  assert.equal((await vraag({ ...ECHT, punt: ZEE, taal: "en" })).body.lijst[0].taal, "en-GB");
+});
+await test("echte landfeed van 00:02: acht items zijn vier berichten; drie zijn weg, dus geen bevestiging", async () => {
+  const f = L.leesLandfeed(fixture("landfeed-0002.xml"), "netherlands", "NL", Date.parse("2026-12-22T00:05:00Z"));
+  assert.deepEqual([f.volledig, f.meldingen.length, f.meldingen.flatMap(m => m.items).length, f.los.length], [true, 4, 8, 0]);
+  const v = await vraag({ feed: fixture("landfeed-0002.xml").replace("2026-12-22T00:02:41.893243Z", iso(-3)), bericht: { [BASIS + "/6c0f6e22-302a-4262-abe4-448648192e42"]: () => ok(fixture("cap-6c0f6e22.xml")) } });
+  assert(!bevestigtGeen(v)); assert.equal(v.body.reden, "geen plaats-specifieke dekking"); assert(v.log[0].startsWith("deels_1_van_4"), v.log[0]);
+});
+await test("echte lege landfeed heeft land-ID, tijdstempel en afsluiting", () => {
+  const f = L.leesLandfeed(fixture("landfeed-leeg-malta.xml"), "malta", "MT", START); assert.deepEqual([f.volledig, f.meldingen.length], [true, 0]);
+  assert.equal(L.leesLandfeed(fixture("landfeed-leeg-malta.xml"), "netherlands", "NL", START).volledig, false, "feed van een ander land bewijst niets");
+});
+
+/* ---------- bericht en landfeed spreken elkaar tegen ---------- */
+/* De site toont per taal één tekstblok. Wat alleen in een ander blok staat, of afwijkt van de landfeed, mag nooit
+   als "geldt hier niet" wegvallen: dan is het bericht niet te bepalen. */
+const TEGENSTRIJDIG = {
+  "tweede Nederlands blok voor een ander gebied": m => { const [en, nl] = m.xml.match(/<info>[\s\S]*?<\/info>/g); return m.xml.replace(nl, nl.replace(BIJ.almere, BIJ.zee) + nl); },
+  "Nederlands blok noemt een ander gebied dan het Engelse": m => { const [, nl] = m.xml.match(/<info>[\s\S]*?<\/info>/g); return m.xml.replace(nl, nl.replace(BIJ.almere, BIJ.zee)); },
+  "bericht groen, landfeed geel": m => m.xml.replaceAll("2; yellow; Moderate", "1; green; Minor"),
+  "alleen het Nederlandse blok groen": m => { const [, nl] = m.xml.match(/<info>[\s\S]*?<\/info>/g); return m.xml.replace(nl, nl.replace("2; yellow; Moderate", "1; green; Minor")); },
+  "bericht al verlopen, landfeed nog geldig": m => m.xml.replaceAll(iso(600), iso(-5)),
+  "alleen het Nederlandse blok verlopen": m => { const [, nl] = m.xml.match(/<info>[\s\S]*?<\/info>/g); return m.xml.replace(nl, nl.replace(iso(600), iso(-5))); },
+  "alleen het Nederlandse blok gaat later in": m => { const [, nl] = m.xml.match(/<info>[\s\S]*?<\/info>/g); return m.xml.replace(nl, nl.replace(iso(-60), iso(120))); },
+  "gebied uit de landfeed ontbreekt in het bericht": m => m.xml.replaceAll("Gebied 1.0", "Heel ander gebied").replaceAll(BIJ.almere, BIJ.zee),
+  "bericht is een test, landfeed niet": m => m.xml.replace("<status>Actual<", "<status>Test<"),
+  "bericht is een intrekking, landfeed niet": m => m.xml.replace("<msgType>Alert<", "<msgType>Cancel<")
+};
+for (const [naam, maak] of Object.entries(TEGENSTRIJDIG)) await test("tegenstrijdig: " + naam, async () => {
+  const m = melding(1), xml = maak(m); assert.notEqual(xml, m.xml);
+  for (const taal of ["", "en"]) {
+    const v = await vraag({ feed: landfeed([m]), bericht: { [m.link]: () => ok(xml) }, taal });
+    assert(!bevestigtGeen(v), (taal || "nl") + " bevestigt ten onrechte geen waarschuwing"); assert(![...v.cache.keys()].some(k => k === m.link), "tegenstrijdig bericht niet in de cache");
+    assert.equal(v.body.elders.groepen[0].kleur, "geel", "de melding uit de landfeed blijft genoemd");
+  }
+});
+await test("bericht lager dan de landfeed: de hogere kleur uit de landfeed blijft genoemd", async () => {
+  const m = melding(1, { niveau: 3 }), v = await vraag({ feed: landfeed([m]), bericht: { [m.link]: () => ok(m.xml.replaceAll("3; orange; Severe", "2; yellow; Moderate")) } });
+  assert(!bevestigtGeen(v)); assert.equal(v.body.elders.groepen[0].kleur, "oranje");
+});
+await test("bericht hoger dan de landfeed: de waarschuwing voor deze plaats blijft gewoon zichtbaar", async () => {
+  const m = melding(1), v = await vraag({ feed: landfeed([m]), bericht: { [m.link]: () => ok(m.xml.replaceAll("2; yellow; Moderate", "3; orange; Severe")) } });
+  assert.deepEqual(v.body.lijst.map(w => w.titel), ["Code oranje: wind"]);
+});
+await test("groen bericht dat de landfeed ook groen noemt, is geen waarschuwing", async () => {
+  const m = melding(1), groen = { ...m, xml: m.xml.replaceAll("2; yellow; Moderate", "1; green; Minor"), items: m.items.replaceAll("Yellow", "Green") };
+  assert(bevestigtGeen(await vraag({ feed: landfeed([groen]), meldingen: [groen] })));
+});
+
+/* ---------- meerdere meldingen, updates, intrekkingen ---------- */
+await test("meerdere gelijktijdige meldingen: alle voor de plaats, geen van elders, juiste kleuren", async () => {
+  const m = [melding(1), melding(2, { niveau: 3, soort: 2 }), melding(3, { niveau: 4, gebieden: [BIJ.groningen] }), melding(4, { soort: 4, gebieden: [BIJ.zee, BIJ.almere, BIJ.groningen] })];
+  const a = await vraag({ feed: landfeed(m), meldingen: m }), g = await vraag({ feed: landfeed(m), meldingen: m, punt: GRONINGEN });
+  assert.deepEqual(a.body.lijst.map(w => w.titel).sort(), ["Code geel: mist", "Code geel: wind", "Code oranje: sneeuw en ijzel"]);
+  assert.deepEqual(g.body.lijst.map(w => w.titel).sort(), ["Code geel: mist", "Code rood: wind"]); assert.equal(a.los.length, 4, "één verzoek per bericht, niet per gebied");
+  assert.equal(a.body.lijst.find(w => w.type === "wind").tekst, "Nederlandse tekst & meer 1.");
+});
+await test("update vervangt de oude melding, ook als beide nog in de feed staan", async () => {
+  const oud = melding(1), nieuw = melding(2, { niveau: 3, type: "Update", vervangt: [oud.id] });
+  assert.deepEqual((await vraag({ feed: landfeed([oud, nieuw]), meldingen: [oud, nieuw] })).body.lijst.map(w => w.titel), ["Code oranje: wind"]);
+});
+await test("intrekking en testbericht zijn geen waarschuwing", async () => {
+  const oud = melding(1), weg = melding(2, { type: "Cancel", vervangt: [oud.id] }), proef = melding(3, { status: "Test", niveau: 4 });
+  assert(bevestigtGeen(await vraag({ feed: landfeed([oud, weg, proef]), meldingen: [oud, weg, proef] })));
+});
+await test("vervallen melding wordt niet opgehaald; aangekondigde melding houdt haar begintijd", async () => {
+  const oud = melding(1, { tot: -5 }), straks = melding(2, { van: 300 }), v = await vraag({ feed: landfeed([oud, straks]), meldingen: [oud, straks] });
+  assert.equal(v.los.length, 1); assert.deepEqual(v.body.lijst.map(w => w.van), [iso(300)]);
+});
+await test("gebied alleen via bekende regiocode wordt bepaald; onbekende code blijft open", async () => {
+  const bekend = melding(1, { gebieden: [null] }); assert(bevestigtGeen(await vraag({ feed: landfeed([bekend]), meldingen: [bekend] })));
+  const onbekend = melding(2, { gebieden: [BIJ.groningen, null], emma: "NL999" }), v = await vraag({ feed: landfeed([onbekend]), meldingen: [onbekend] });
+  assert(!bevestigtGeen(v), "één onbepaalbaar gebied naast een bekend gebied mag niet als elders gelden"); assert.equal(v.body.lijst.length, 0);
+});
+
+/* ---------- vervangen tijdens het ophalen ---------- */
+await test("404 op een vervangen bericht: één keer de actuele landfeed, daarna volledig", async () => {
+  const oud = melding(1), nieuw = melding(2, { niveau: 3, type: "Update", vervangt: [oud.id] }), blijft = melding(3, { soort: 4 });
+  const v = await vraag({ atom: (s, n) => ok(landfeed(n === 1 ? [oud, blijft] : [nieuw, blijft])), meldingen: [nieuw, blijft] });
+  assert.deepEqual(v.body.lijst.map(w => w.titel).sort(), ["Code geel: mist", "Code oranje: wind"]);
+  assert.equal(v.los.filter(u => u === blijft.link).length, 1, "al opgehaald bericht niet opnieuw"); assert.equal(v.urls.filter(u => u === ATOM).length, 2);
+});
+await test("ingetrokken tijdens het ophalen: actuele feed is leeg, dus bewezen geen waarschuwing", async () => {
+  assert(bevestigtGeen(await vraag({ atom: (s, n) => ok(landfeed(n === 1 ? [melding(1)] : [])) })));
+});
+await test("blijvende 404: geen eindeloze herhaling en geen bevestiging", async () => {
+  const v = await vraag({ feed: landfeed([melding(1)]) }); assert(!bevestigtGeen(v)); assert.deepEqual([v.los.length, v.urls.filter(u => u === ATOM).length], [2, 2]);
+});
+
+/* ---------- één link kapot ---------- */
+const A = melding(1, { gebieden: [BIJ.groningen] }), B = melding(2, { niveau: 3, soort: 2 });
+const kapot = {
+  "503": () => new Response("", { status: 503 }), "406": () => new Response("Not Acceptable", { status: 406 }), "429": () => new Response("", { status: 429 }),
+  "netwerkfout": () => { throw new TypeError("fetch failed"); }, "lege body": () => ok(""), "HTML": () => ok("<html><body>storing</body></html>"), "JSON": () => ok("{}"),
+  "afgekapt": () => ok(B.xml.slice(0, -40)), "afgekapt in tekst": () => ok(B.xml.slice(0, 900)), "DOCTYPE": () => ok(B.xml.replace("<alert", '<!DOCTYPE a [<!ENTITY x "y">]><alert')),
+  "onbekende entiteit": () => ok(B.xml.replace("&amp;", "&xyz;")), "ander bericht": () => ok(melding(9).xml), "geen info": () => ok(B.xml.replace(/<info>[\s\S]*<\/info>/, "")),
+  "geen gebied": () => ok(B.xml.replace(/<area>[\s\S]*?<\/area>/g, "")), "leeg gebied": () => ok(B.xml.replace(/<polygon>[\s\S]*?<\/polygon>/g, "")),
+  "polygoon open": () => ok(B.xml.replaceAll(" 52.2,5</polygon>", "</polygon>")), "onleesbaar polygoonpunt": () => ok(B.xml.replaceAll("52.5,5.5", "52.5,x")),
+  "geen niveau": () => ok(B.xml.replaceAll("awareness_level", "iets")), "geen eindtijd": () => ok(B.xml.replace(/<expires>[^<]*<\/expires>/g, "")),
+  "tijd zonder zone": () => ok(B.xml.replace(/(<expires>[^<+]*)\+00:00/g, "$1")), "onbekende status": () => ok(B.xml.replace("<status>Actual", "<status>Iets"))
+};
+for (const [naam, f] of Object.entries(kapot)) await test("één link kapot: " + naam, async () => {
+  const v = await vraag({ feed: landfeed([A, B]), meldingen: [A], bericht: { [B.link]: f } });
+  assert(!bevestigtGeen(v)); assert.deepEqual([v.body.dekking, v.body.lijst.length, v.body.reden], [false, 0, "geen plaats-specifieke dekking"]);
+  assert.deepEqual(v.body.elders.groepen.map(g => g.kleur + "|" + g.type), ["oranje|sneeuw-ijzel"], "alleen de onbepaalde melding wordt genoemd");
+  assert(v.ttl.startsWith("s-maxage=30"), "onvolledig antwoord hooguit kort in de cache"); assert.deepEqual(v.log, ["deels_1_van_2"]);
+  assert(![...v.cache.keys()].some(k => k.includes(uuid(2))), "afgekeurd bericht niet in de cache");
+  const s = p35(v); assert.deepEqual([s.uitkomst, s.pad, s.dekking], ["upstream", "atom", "neutraal_geen_plaatsspecifieke_dekking"]); assert(geldigSample(s));
+});
+await test("één link kapot, andere geldt hier: die waarschuwing blijft zichtbaar", async () => {
+  const v = await vraag({ feed: landfeed([A, B]), meldingen: [A], bericht: { [B.link]: kapot["503"] }, punt: GRONINGEN });
+  assert.deepEqual(v.body.lijst.map(w => w.titel), ["Code geel: wind"]); assert.equal(v.body.elders.groepen[0].kleur, "oranje"); assert.equal(v.body.onvolledig, true); assert(v.ttl.startsWith("s-maxage=30"));
+});
+await test("ontbrekend bericht: gebiedsnaam in de taal van de bezoeker", async () => {
+  const kaal = { feed: ECHT.feed, bericht: { alle: () => new Response("", { status: 503 }) } };
+  assert.deepEqual((await vraag(kaal)).body.elders.groepen.map(g => g.gebieden), [["Vlissingen"]]);
+  assert.deepEqual((await vraag({ ...kaal, taal: "en" })).body.elders.groepen.map(g => g.gebieden), [["Flushing"]]);
+});
+await test("ontbrekend bericht dat nog moet ingaan: met begintijd, niet als geldend", async () => {
+  const metBegin = m => ({ ...m, items: m.items.replaceAll("<cap:expires>", `<cap:onset>${iso(m.van)}</cap:onset><cap:expires>`) });
+  const straks = metBegin({ ...melding(2, { niveau: 3, soort: 2, van: 600, tot: 900 }), van: 600 }), nu = metBegin({ ...B, van: -60 });
+  const groep = async m => (await vraag({ feed: landfeed([m]), bericht: { [m.link]: kapot["503"] } })).body.elders.groepen[0];
+  assert.equal(Date.parse((await groep(straks)).vanaf), START + 600 * 60000); assert.equal((await groep(nu)).vanaf, undefined);
+  assert.equal((await groep(B)).vanaf, undefined, "zonder begintijd in de landfeed telt de melding als geldend");
+});
+await test("alle links kapot: zelfde antwoord als de bestaande landfeedterugval", async () => {
+  const v = await vraag({ feed: landfeed([A, B]), bericht: { [A.link]: kapot["503"], [B.link]: kapot["503"] } });
+  assert.deepEqual([v.body.dekking, v.body.reden, v.body.elders.groepen.length], [false, "geen plaats-specifieke dekking", 2]);
+});
+
+/* ---------- landfeed zelf ---------- */
+const slecht = {
+  "kaal": "<feed></feed>", "kaal met naamruimte": '<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"></feed>', "zonder land-ID": landfeed([], { id: "" }),
+  "leeg land-ID": landfeed([], { id: " " }), "land-ID van een andere organisatie": landfeed([], { id: "tag:example.org,2021-02-19:NL" }), "twee land-ID's": landfeed([]).replace("<title>", "<id>tag:meteoalarm.org,2021-02-19:BE</id><title>"),
+  "twee tijdstempels": landfeed([]).replace("</feed>", `<updated>${iso(-90)}</updated></feed>`),
+  "ongeldige tijdstempel": landfeed([], { updated: "gisteren" }), "tijdstempel zonder tijdzone": landfeed([], { updated: iso(-3).slice(0, 19) }),
+  "verouderd": landfeed([], { updated: iso(-31) }), "tijd in de toekomst": landfeed([], { updated: iso(20) }), "zonder tijdstempel": landfeed([], { updated: "" }),
+  "ander land": landfeed([], { id: "tag:meteoalarm.org,2021-02-19:BE" }), "afgekapt": landfeed([], { einde: "" }), "afgekapt na vervallen melding": landfeed([melding(1, { tot: -5 })], { einde: "" })
+};
+for (const [naam, feed] of Object.entries(slecht)) await test("onbetrouwbare landfeed zonder meldingen: " + naam, async () => {
+  const v = await vraag({ feed }); assert(!bevestigtGeen(v)); assert.equal(v.body.reden, "bron onbereikbaar"); assert.match(v.pad, /^geen; .*atom=upstream_ongeldig/);
+  assert(![...v.cache.keys()].some(k => k.includes("legacy-atom")), "niet in de cache"); assert.equal(p35(v).terugval, "totale_uitval");
+});
+await test("landfeed breekt midden in een melding af: niet te bepalen, niet in de cache", async () => {
+  const v = await vraag({ feed: landfeed([A], { einde: "<entry><cap:areaDesc>Geb" }), meldingen: [A] });
+  assert(!bevestigtGeen(v)); assert.equal(v.body.reden, "geen plaats-specifieke dekking"); assert(![...v.cache.keys()].some(k => k.includes("legacy-atom")));
+});
+await test("lege, recente landfeed: bewezen geen waarschuwing", async () => { const v = await vraag({ feed: landfeed([]) }); assert(bevestigtGeen(v)); assert.equal(v.los.length, 0); });
+await test("verouderde landfeed met een melding voor deze plaats: melding blijft zichtbaar", async () => {
+  const v = await vraag({ feed: landfeed([B], { updated: iso(-40) }), meldingen: [B] }); assert.equal(v.body.lijst.length, 1); assert(v.ttl.startsWith("s-maxage=30"));
+});
+await test("item zonder bruikbare of met vreemde link wordt niet opgehaald en blijft open", async () => {
+  for (const w of [s => s.replace(/<link[^>]*>/, ""), s => s.replaceAll("https://feeds.meteoalarm.org", "https://feeds.meteoalarm.org.example.net"), s => s.replaceAll("feeds-netherlands/", "feeds-netherlands/../"), s => s.replace(/<cap:identifier>[^<]*<\/cap:identifier>/, ""), s => s.replace(/<title>[\s\S]*?<\/title>/, "").replace(/<link[^>]*>/, "")]) {
+    const v = await vraag({ feed: landfeed([{ items: w(B.items) }]), meldingen: [B] }); assert(!bevestigtGeen(v)); assert.equal(v.los.length, 0); assert.equal(v.body.dekking, false);
+  }
+});
+await test("meer dan het maximum: niets stil weglaten", async () => {
+  const veel = Array.from({ length: L.MAX_MELDINGEN + 1 }, (_, i) => melding(100 + i, { gebieden: [BIJ.groningen] })), v = await vraag({ feed: landfeed(veel), meldingen: veel });
+  assert(!bevestigtGeen(v)); assert.equal(v.los.length, L.MAX_MELDINGEN); assert.equal(v.log[0], "deels_20_van_21");
+});
+
+/* ---------- voorrang, cache en andere landen ---------- */
+await test("werkende grote feed blijft leidend en vraagt geen landfeed of losse berichten", async () => {
+  const v = await vraag({ compat: () => ok(fixture("groot-520b0b00.json")), punt: ZEE, feed: landfeed([B]), meldingen: [B] });
+  assert.equal(v.urls.length, 1); assert.match(v.pad, /^compat; klasse=ok/); assert.equal(v.body.lijst.length, 1); assert.equal(p35(v).uitkomst, "healthy");
+});
+await test("tweede plaats binnen vijf minuten: niets opnieuw opgehaald behalve de grote feed", async () => {
+  const cache = new Map(), m = [A, B]; await vraag({ feed: landfeed(m), meldingen: m, cache, rust: true });
+  const v = await vraag({ feed: landfeed(m), meldingen: m, cache, punt: GRONINGEN }); assert.equal(v.urls.length, 1); assert.match(v.pad, /atom=cache/); assert.deepEqual(v.body.lijst.map(w => w.titel), ["Code geel: wind"]);
+  assert.equal(p35(v).terugval, "atom_cache");
+});
+await test("gecachte landfeed verwijst naar vervangen bericht: actuele feed volgt", async () => {
+  const cache = new Map(), nieuw = melding(5, { niveau: 4, type: "Update", vervangt: [B.id] });
+  await vraag({ feed: landfeed([B]), cache, rust: true, meldingen: [], bericht: { [B.link]: kapot["503"] } });
+  const v = await vraag({ feed: landfeed([nieuw]), cache, meldingen: [nieuw] }); assert.deepEqual(v.body.lijst.map(w => w.titel), ["Code rood: wind"]);
+});
+await test("andere landen: ongewijzigd, nooit losse berichten", async () => {
+  const be = landfeed([B]).replaceAll("netherlands", "belgium").replace(":NL<", ":BE<");
+  const v = await vraag({ land: "BE", punt: { lat: 51, lon: 4.4 }, feed: be }); assert.equal(v.urls.length, 2); assert.deepEqual([v.body.dekking, v.body.reden, v.body.bron], [false, "geen plaats-specifieke dekking", "MeteoAlarm belgium"]);
+  for (const [land, punt] of [["DE", { lat: 51, lon: 10 }], ["BE", { lat: 51, lon: 4.4 }], ["ES", { lat: 40.4, lon: -3.7 }], ["FR", { lat: 47, lon: 2 }]]) {
+    const w = await vraag({ land, punt, feed: "<feed></feed>" });
+    assert(bevestigtGeen(w), "bestaand contract voor een lege landfeed elders: " + land); assert.equal(w.body.onvolledig, undefined);
+  }
+});
+await test("P35: plaatsgebonden via landfeed blijft een degradatie van de grote feed", async () => {
+  const v = await vraag({ feed: landfeed([B]), meldingen: [B] }), s = p35(v);
+  assert.deepEqual([s.uitkomst, s.code, s.pad, s.terugval, s.dekking], ["upstream", "upstream_http_503", "atom", "atom_ok", "gerapporteerd_plaatsspecifiek"]); assert(geldigSample(s));
+  assert(!geldigSample({ ...s, uitkomst: "healthy", code: "ok" }));
+});
+
+/* ---------- responstijd en aantal verzoeken; grote feed zoals nu: 37 MB, niet op tijd ---------- */
+const metingen = [];
+const na = ms => async (signal, xml) => { await wacht(ms, signal); return ok(xml); };
+async function meet(naam, opties, max, controle) {
+  await test("tijd: " + naam, async () => {
+    const v = await vraag({ compat: TE_GROOT, ...opties });
+    metingen.push([naam, v.ms, v.urls.length, v.piek, v.body.dekking ? v.body.lijst.length + " kaart(en)" : v.body.reden]);
+    assert(v.ms <= max, `${v.ms} ms > ${max}`); assert(v.urls.length <= 24); assert(v.piek <= 6, "hooguit zes verzoeken tegelijk"); controle(v);
+  });
+}
+const atomNa = (ms, m) => async s => { await wacht(ms, s); return ok(landfeed(m)); };
+const reeks = n => Array.from({ length: n }, (_, i) => melding(200 + i, i ? { gebieden: [BIJ.groningen] } : {}));
+for (const n of [0, 1, 5, 20]) { const m = reeks(n); await meet(`${n} berichten, 500 ms per verzoek`, { atom: atomNa(500, m), meldingen: m, bericht: { alle: na(500) } }, 4400, v => assert(n ? v.body.lijst.length === 1 : bevestigtGeen(v))); }
+{ const m = reeks(3), traag = { alle: na(500), [m[2].link]: na(2500) }; traag[m[2].link] = async s => { await wacht(2500, s); return ok(m[2].xml); };
+  await meet("3 berichten, één traag (2,5 s)", { atom: atomNa(500, m), meldingen: m, bericht: traag }, 4400, v => assert.equal(v.log[0], "volledig_3_van_3")); }
+{ const m = reeks(3); await meet("3 berichten, één hangt, melding geldt hier", { atom: atomNa(500, m), meldingen: m, bericht: { alle: na(500), [m[2].link]: s => wacht(60000, s) } }, 6100, v => assert.equal(v.body.lijst.length, 1));
+  await meet("3 berichten, één hangt, hier geen bekende melding", { punt: { lat: 51, lon: 6 }, atom: atomNa(500, m), meldingen: m, bericht: { alle: na(500), [m[2].link]: s => wacht(60000, s) } }, 6100, v => { assert(!bevestigtGeen(v)); assert.equal(v.body.reden, "geen plaats-specifieke dekking"); }); }
+{ const m = reeks(20); await meet("20 berichten, alles 1,5 s", { atom: atomNa(1500, m), meldingen: m, bericht: { alle: na(1500) } }, 6100, v => assert(!v.log[0].startsWith("volledig"))); }
+await meet("landfeed hangt", { atom: s => wacht(60000, s) }, 6100, v => assert.equal(v.body.reden, "bron onbereikbaar"));
+await meet("grote feed zonder headers, 3 berichten", { compat: s => wacht(60000, s), atom: atomNa(500, reeks(3)), meldingen: reeks(3), bericht: { alle: na(500) } }, 4400, v => assert.equal(v.body.lijst.length, 1));
+clearInterval(levend);
+console.log("Situatie | antwoord na ms | verzoeken | tegelijk | uitkomst"); for (const m of metingen) console.log("  " + m.join(" | "));
+console.log(`Landfeed en losse berichten: ${geslaagd} controles geslaagd (echte berichten, meerdere meldingen, updates, intrekkingen, uitval, cache, P35, andere landen en tijd).`);
+process.exit(0); // de nagebootste grote feed loopt anders nog 25 s op de achtergrond door
