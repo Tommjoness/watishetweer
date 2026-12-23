@@ -117,6 +117,7 @@
      omschrijving, zodat een schermlezer niet alleen "streepje" hoort). */
   function rijStatus(rij, status) {
     if (!rij) return;
+    toonDetail(rij.dataset.park, null, status === "niet" ? "Niet beschikbaar" : "…");
     const n = rij.querySelector(".nz-n .nz-w"), v = rij.querySelector(".nz-venster .nz-w");
     rij.classList.toggle("nz-niet", status === "niet");
     delete rij.dataset.nzSig;
@@ -139,6 +140,52 @@
     } else {
       n.textContent = v.textContent = "…";
     }
+  }
+  /* ---------- uitklapdeel van een park (P26) ---------- */
+  /* De waarden van vannacht in het uitklapdeel: dezelfde score, hetzelfde oordeel en hetzelfde kijkvenster als de rij.
+     Bij een hoge score ("goed", vanaf 7) zonder kijkvenster staat erbij waarom dat kan. */
+  function toonDetail(slug, n, leeg) {
+    const deel = document.getElementById("nz-d-" + slug);
+    if (!deel) return;
+    const zet = (sel, tekst) => { const el = deel.querySelector(sel); if (el) el.textContent = tekst; };
+    /* Score en oordeel in eigen delen, zoals in de rij: de vertaallaag kent ze los van elkaar. */
+    const score = deel.querySelector(".nz-d-score");
+    if (score) score.innerHTML = n ? `${esc(n.scoreTekst)} <span>${esc(n.oordeel)}</span>` : esc(leeg);
+    zet(".nz-d-venster", n ? kortVenster(n) : leeg);
+    const hoog = deel.querySelector(".nz-hoog");
+    if (!hoog) return;
+    const punt = n && /^(\d+)\/10$/.exec(n.scoreTekst), uitleg = !!punt && Number(punt[1]) >= 7 && !n.venster;
+    hoog.innerHTML = uitleg ? `<b>Waarom wel een hoge score, maar geen kijkvenster?</b><p>De score kijkt naar de rest van de nacht als geheel. Een kijkvenster vraagt minstens twee uur achter elkaar goede omstandigheden, en die zijn er vannacht niet.${n.redenen && n.redenen.length ? " Beperkend: " + esc(opsomming(n.redenen)) + "." : ""}</p>` : "";
+    hoog.hidden = !uitleg;
+  }
+  /* Eén park tegelijk open. De knop houdt de focus en blijft op dezelfde plek in beeld, ook als er een hoger park dichtklapt;
+     Escape binnen een open park sluit het en zet de focus terug op de knop. */
+  function uitklappen() {
+    const tabel = document.querySelector(".nz-tabel");
+    if (!tabel) return;
+    const knopVan = deel => tabel.querySelector(`button[aria-controls="${deel.id}"]`);
+    function zet(knop, open) {
+      knop.setAttribute("aria-expanded", String(open));
+      knop.closest("tr").classList.toggle("nz-open", open);
+      document.getElementById(knop.getAttribute("aria-controls")).hidden = !open;
+    }
+    tabel.addEventListener("click", e => {
+      const knop = e.target.closest && e.target.closest("button.nz-uitklap");
+      if (!knop) return;
+      const open = knop.getAttribute("aria-expanded") !== "true", voor = knop.getBoundingClientRect().top;
+      tabel.querySelectorAll('button.nz-uitklap[aria-expanded="true"]').forEach(k => { if (k !== knop) zet(k, false); });
+      zet(knop, open);
+      const verschil = knop.getBoundingClientRect().top - voor;
+      if (Math.abs(verschil) >= 1) window.scrollBy(0, verschil);
+    });
+    tabel.addEventListener("keydown", e => {
+      if (e.key !== "Escape") return;
+      const deel = e.target.closest("tr.nz-detail"), knop = deel ? knopVan(deel) : e.target.closest('button.nz-uitklap[aria-expanded="true"]');
+      if (!knop) return;
+      e.preventDefault();
+      zet(knop, false);
+      knop.focus();
+    });
   }
   /* Eindfout: melding met een knop om het opnieuw te proberen. */
   function melding(el, tekst, opnieuw) {
@@ -271,6 +318,7 @@ ${urenTabel(n.uren)}`;
   function overzicht() {
     const parken = cfg.parken || [], status = document.getElementById("nz-status");
     if (!parken.length) return;
+    uitklappen();
     /* Toont de uitkomst van lijst (één verwachting per park) op dit moment. Alle berekeningen gaan vóór de eerste
        DOM-wijziging; gooit als er voor geen enkel park een nacht is. Ongewijzigde rijen en antwoord blijven met rust. */
     function toon(lijst) {
@@ -292,6 +340,7 @@ ${urenTabel(n.uren)}`;
         rij.querySelector(".nz-n .nz-w").innerHTML = `${esc(n.scoreTekst)} <span>${esc(n.oordeel)}</span>${scoreMeter(n.scoreTekst)}`;
         rij.querySelector(".nz-venster .nz-w").textContent = kortVenster(n);
         rij.querySelector(".nz-venster").classList.toggle("nz-geen", !n.venster);
+        toonDetail(p.slug, n);
       }
       const antwoord = document.getElementById("nz-antwoord"), html = antwoordHtml(antwoordRijen);
       if (antwoord && html) { zetHtml(antwoord, "antwoord", html); antwoord.hidden = false; }

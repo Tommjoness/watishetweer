@@ -180,4 +180,7 @@ const NL_RESTEN=/\b(Vannacht|parken|omstandigheden|gunstige?|Elders|beperkend|He
     }
     console.log("Nachtzicht-tabel: geen overloop, compacte rijen en een stabiele tabelpositie op 320, 390, 768, 1440 en 1920 px.");
   }finally{await browser.close();server.close();}
+  /* P26: uitklapbare parkrijen en parktoegang (eigen bestand; hier aangehaakt zodat de vaste testreeks gelijk blijft). */
+  const p26=require("child_process").spawnSync(process.execPath,[path.join(__dirname,"nachtzicht-parktoegang-browser.test.js")],{stdio:"inherit"});
+  if(p26.status!==0)process.exit(p26.status||1);
 })().catch(e=>{console.error(e);process.exit(1);});
