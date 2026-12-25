@@ -1153,6 +1153,9 @@
     /* Nachtzicht: lichtvervuiling (alleen Nederland) */
     "laag tot matig": "low to moderate", "matig tot hoog": "moderate to high",
     "Weinig kunstlicht: de Melkweg is goed te zien.": "Little artificial light: the Milky Way is easy to see.",
+    "Weinig kunstlicht. Bij een heldere, donkere en maanloze nacht kan de Melkweg goed te zien zijn.": "Little artificial light. On a clear, dark, moonless night, the Milky Way may be easy to see.",
+    "Bij een heldere, donkere en maanloze nacht kan de Melkweg zwak tot goed te zien zijn.": "On a clear, dark, moonless night, the Milky Way may range from faint to easy to see.",
+    "Ook bij een heldere, donkere en maanloze nacht is de Melkweg zwak of niet te zien.": "Even on a clear, dark, moonless night, the Milky Way is faint or not visible.",
     "De Melkweg is zwak of niet te zien.": "The Milky Way is faint or not visible.",
     "Veel kunstlicht: vooral heldere sterren en planeten zijn te zien.": "A lot of artificial light: mainly bright stars and planets are visible.",
     "De Melkweg is zwak tot goed te zien.": "The Milky Way is faint to easy to see.",

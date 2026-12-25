@@ -353,6 +353,13 @@ const VERSCHIL = `<details class="nz-verschil" id="nz-verschil">
 </details>
 <script>if(window.matchMedia&&matchMedia("(min-width:768px)").matches)document.getElementById("nz-verschil").open=true;</script>`;
 
+/* Lichtvervuiling alleen zegt niet of de Melkweg vannacht te zien is. In het uitklapdeel staat de zin naast de score van
+   vannacht, dus daar noemt iedere Melkwegzin zelf de voorwaarde. */
+const LICHT_IN_DETAIL = {
+  "laag": "Weinig kunstlicht. Bij een heldere, donkere en maanloze nacht kan de Melkweg goed te zien zijn.",
+  "laag tot matig": "Bij een heldere, donkere en maanloze nacht kan de Melkweg zwak tot goed te zien zijn.",
+  "matig": "Ook bij een heldere, donkere en maanloze nacht is de Melkweg zwak of niet te zien."
+};
 /* Het uitklapdeel van één park. De runtime vult alleen de waarden van vannacht; licht en toegang staan vast in de HTML
    en blijven dus leesbaar als de verwachting ontbreekt. */
 function parkDetail(p) {
@@ -365,7 +372,7 @@ function parkDetail(p) {
 <dl class="nz-feitjes">
 <div><dt>Zichtscore vannacht</dt><dd class="nz-waarde nz-d-score">…</dd><dd>Voor de rest van de nacht als geheel.</dd></div>
 <div><dt>Kijkvenster vannacht</dt><dd class="nz-waarde nz-d-venster">…</dd><dd>Minstens twee uur achter elkaar goed.</dd></div>
-<div><dt>Lichtvervuiling</dt><dd class="nz-waarde">${esc(p.licht.naam)}</dd><dd>${esc(p.licht.tekst)}</dd></div>
+<div><dt>Lichtvervuiling</dt><dd class="nz-waarde">${esc(p.licht.naam)}</dd><dd>${esc(LICHT_IN_DETAIL[p.licht.naam] || p.licht.tekst)}</dd></div>
 </dl>
 <div class="nz-hoog" hidden></div>
 <div class="nz-dtoegang">

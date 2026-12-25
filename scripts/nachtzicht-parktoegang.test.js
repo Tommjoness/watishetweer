@@ -100,6 +100,13 @@ assert.strictEqual(eng("Parktoegang"), "Park access");
 assert.strictEqual(eng(PARKTOEGANG.lauwersmeer.tekst), "In the Lauwersmeer area, walking on roads and paths is also permitted at night. This night-access arrangement does not apply to the Marnewaard military training area, where separate rules and closures may apply.");
 assert(eng(PARKTOEGANG["nieuw-land"].letOp).startsWith("On Marker Wadden, you may not enter the nature reserve between sunset and sunrise."));
 assert.strictEqual(eng(`Gecontroleerd op ${GECONTROLEERD}.`), "Checked on 23 December 2026.");
+/* De Melkweg hangt niet alleen af van lichtvervuiling: naast de score van vannacht noemt iedere zin de voorwaarde. */
+for (const p of parken) {
+  const zin = new RegExp(`id="nz-d-${p.slug}"[\\s\\S]*?<dt>Lichtvervuiling</dt><dd class="nz-waarde">[^<]*</dd><dd>([^<]*)</dd>`).exec(html)[1];
+  if (!/Melkweg/.test(zin)) continue;
+  assert(/heldere, donkere en maanloze nacht/.test(zin), `${p.slug}: Melkwegzin zonder voorwaarde: ${zin}`);
+  assert(/on a clear, dark, moonless night/i.test(eng(zin)) && /Milky Way/.test(eng(zin)), `${p.slug}: Engelse Melkwegzin zonder voorwaarde: ${eng(zin)}`);
+}
 const uitlegTekst = uitleg.replace(/<\/(?:dt|dd|p|summary)>/g, "\n").replace(/<[^>]+>/g, "").split("\n").map(s => s.trim()).filter(Boolean);
 for (const nl of uitlegTekst) eng(nl.replace(/&amp;/g, "&"));
 
