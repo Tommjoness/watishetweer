@@ -345,7 +345,7 @@ const OVERZICHT_STIJL = `<style>
 const VERSCHIL = `<details class="nz-verschil" id="nz-verschil">
 <summary>Zichtscore, kijkvenster en parktoegang: wat is het verschil?</summary>
 <dl>
-<div><dt>Zichtscore</dt><dd>Een cijfer van 0 tot 10 voor de rest van de nacht als geheel. De bewolking telt het zwaarst; ook zicht, mist, neerslag, vocht, wind en maanlicht tellen mee.</dd></div>
+<div><dt>Zichtscore</dt><dd>Een cijfer van 0 tot 10 voor de rest van de nacht als geheel. De bewolking telt het zwaarst; ook zicht, mist, neerslag, vocht, wind en maanlicht tellen mee. Lichtvervuiling en parktoegang tellen niet mee in de zichtscore.</dd></div>
 <div><dt>Kijkvenster</dt><dd>De beste periode: minstens twee uur achter elkaar met weinig bewolking, goed zicht, droog weer en weinig maanlicht.</dd></div>
 <div><dt>Parktoegang</dt><dd>De bezoekregels van de beheerder, los van het weer. Een hoge score of een kijkvenster is geen toestemming om een gebied of parkeerplaats te betreden. In de tabel betekent "Overdag": van zonsopgang tot zonsondergang.</dd></div>
 </dl>
@@ -397,7 +397,7 @@ function overzichtPagina(parken, kern) {
 ${parkDetail(p)}`).join("\n");
   return kop({ titel, beschrijving, canonical, breed: true, extra: OVERZICHT_STIJL }) + `<p class="nz-terug"><a href="/">← Terug naar het weer</a></p>
 <h1>Sterren kijken in Nederland</h1>
-<p>Vergelijk de lichtvervuiling en de verwachte omstandigheden voor vannacht in ${parken.length} geselecteerde nationale parken. De parken zijn gegroepeerd op geschatte lichtvervuiling, van laag naar hoog. Binnen iedere categorie staan ze op alfabetische volgorde. Kies een parknaam voor de komende nachten en de bewolking per uur, of klap het park uit voor uitleg en parktoegang.</p>
+<p>Vergelijk de lichtvervuiling en de verwachte omstandigheden voor vannacht in ${parken.length} geselecteerde nationale parken. De parken zijn gegroepeerd op geschatte lichtvervuiling, van laag naar hoog. Binnen iedere categorie staan ze op alfabetische volgorde. Kies een parknaam voor de komende nachten en de bewolking per uur, of klap het park uit voor uitleg en parktoegang. De beste parken in de samenvatting zijn gekozen op kijkomstandigheden, niet op lichtvervuiling of parktoegang. Controleer de parktoegang vóór vertrek.</p>
 <div class="nz-antwoordkader">
 <p id="nz-antwoord" class="nz-antwoord" aria-live="polite" hidden></p>
 <p id="nz-status" class="klein">De verwachting voor vannacht wordt geladen.</p>

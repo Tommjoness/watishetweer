@@ -80,6 +80,9 @@ assert(!/Toegankelijkheid/.test(html.slice(html.indexOf("<main"), html.indexOf("
 assert.deepStrictEqual([...html.slice(0, html.indexOf("<tbody>")).matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map(m => m[1]), ["Park", "Lichtvervuiling", "Parktoegang", "Vannacht", "Beste periode"]);
 /* Uitleg van de drie begrippen en van een hoge score zonder kijkvenster, ook zonder uitklappen of JavaScript bereikbaar. */
 const uitleg = /<details class="nz-verschil"[^>]*>([\s\S]*?)<\/details>/.exec(html)[1];
+assert(uitleg.includes("Lichtvervuiling en parktoegang tellen niet mee in de zichtscore."), "Zichtscore moet lichtvervuiling en parktoegang uitsluiten");
+const voorSamenvatting = html.slice(html.indexOf("<main"), html.indexOf('<div class="nz-antwoordkader">'));
+assert(voorSamenvatting.includes("De beste parken in de samenvatting zijn gekozen op kijkomstandigheden, niet op lichtvervuiling of parktoegang. Controleer de parktoegang vóór vertrek."), "Zichtbare uitleg vóór de samenvatting ontbreekt");
 for (const deel of ["<dt>Zichtscore</dt>", "<dt>Kijkvenster</dt>", "<dt>Parktoegang</dt>", "Een park kan dus een hoge score hebben zonder kijkvenster.", "geen toestemming om een gebied of parkeerplaats te betreden"]) assert(uitleg.includes(deel), `uitleg mist: ${deel}`);
 assert(/<noscript><style>[^<]*\.nz-detail\[hidden\][^<]*<\/style><\/noscript>/.test(html), "zonder JavaScript blijft de toegangsinformatie verborgen");
 
@@ -97,6 +100,9 @@ for (const p of parken) {
   assert.strictEqual(eng(`Details van ${p.kort}`), `Details for ${p.kort}`);
 }
 assert.strictEqual(eng("Parktoegang"), "Park access");
+assert.strictEqual(eng("Lichtvervuiling en parktoegang tellen niet mee in de zichtscore."), "Light pollution and park access are not included in the stargazing score.");
+assert.strictEqual(eng("De beste parken in de samenvatting zijn gekozen op kijkomstandigheden, niet op lichtvervuiling of parktoegang."), "The best parks in the summary are selected by viewing conditions, not by light pollution or park access.");
+assert.strictEqual(eng("Controleer de parktoegang vóór vertrek."), "Check park access before setting off.");
 assert.strictEqual(eng(PARKTOEGANG.lauwersmeer.tekst), "In the Lauwersmeer area, walking on roads and paths is also permitted at night. This night-access arrangement does not apply to the Marnewaard military training area, where separate rules and closures may apply.");
 assert(eng(PARKTOEGANG["nieuw-land"].letOp).startsWith("On Marker Wadden, you may not enter the nature reserve between sunset and sunrise."));
 assert.strictEqual(eng(`Gecontroleerd op ${GECONTROLEERD}.`), "Checked on 23 December 2026.");
