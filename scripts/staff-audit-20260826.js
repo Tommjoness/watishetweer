@@ -147,6 +147,15 @@ function naarAnker(anker){
   }
 }
 
+/* Het adres zonder anker: pagina en plaats. Verandert bij Terug, Vooruit of een tik op Uren, 7 dagen, Nacht of
+   Lucht alleen het anker, dan blijft de bezoeker op dezelfde plaats en is er niets opnieuw op te halen. Alleen de
+   plaatsvelden tellen; andere parameters (bijvoorbeeld campagnecodes) kunnen tussentijds verdwijnen. */
+function plaatsAdres(){
+  const p=new URLSearchParams(location.search);
+  return JSON.stringify([location.pathname].concat(["lat","lon","plaats","land"].map(k=>p.get(k))));
+}
+let huidigAdres=plaatsAdres(),vastgelegd=null;
+
 urlBij=function(){
   /* URL/history is afgeleide navigatiepresentatie. Een browserbeperking op
      History API (bijvoorbeeld file:// tijdens lokale QA) mag nooit weerdata of
@@ -161,6 +170,7 @@ urlBij=function(){
 
     if(isRoute){
       history.replaceState(state,"",location.pathname+location.search+location.hash);
+      huidigAdres=plaatsAdres();vastgelegd={adres:huidigAdres,state};
       return;
     }
     const doel=rootUrlVoor(state);
@@ -187,10 +197,21 @@ urlBij=function(){
       history.replaceState(state,"",anker?doel.replace(/#.*$/,"")+anker:doel);
       naarAnker(anker);
     }
+    huidigAdres=plaatsAdres();vastgelegd={adres:huidigAdres,state};
   }catch(_){/* weerdata blijft leidend; history-sync faalt gesloten als UI-bijzaak */}
 };
 
 window.addEventListener("popstate",e=>{
+  const adres=plaatsAdres();
+  if(adres===huidigAdres){
+    /* Alleen het anker wijzigt: de browser scrolt zelf. Geef een nieuwe ankerstap wel de plaatsgegevens mee, zodat
+       Terug vanaf een andere plaats hier weer precies dezelfde plaats laadt. */
+    if(!historyStateGeldig(e.state)&&vastgelegd&&vastgelegd.adres===adres){
+      try{history.replaceState(vastgelegd.state,"",location.href);}catch(_){/* zonder History API volstaat het adres */}
+    }
+    return;
+  }
+  huidigAdres=adres;
   let state=historyStateGeldig(e.state)?e.state:null;
   const routeTerug=initieleRoute&&location.pathname===routePad(initieleRoute);
   if(!state&&routeTerug)state=historyState(initieleRoute.lat,initieleRoute.lon,initieleRoute.name,initieleRoute.country,true);
