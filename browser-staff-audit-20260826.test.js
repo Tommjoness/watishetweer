@@ -206,4 +206,7 @@ async function controleer(browserType,naam){
     await controleer(webkit,"WebKit");
     console.log("Staff-audit browser groen: eerste grafiekrender, toetsenbordtabel, NWS-mapping, 3 locaties met Back/Forward/refresh, invalid deep link, resize en 320/360/375/390/430px touch targets in Chromium/WebKit.");
   }finally{server.close();}
+  /* Sectienavigatie: tikken navigeert alleen en haalt geen weer op (eigen bestand, zelfde browsers). */
+  const nav=require("child_process").spawnSync(process.execPath,[path.join(__dirname,"browser-sectienavigatie-verzoeken.test.js")],{stdio:"inherit"});
+  if(nav.status!==0)process.exit(nav.status||1);
 })().catch(err=>{console.error(err);process.exit(1);});
