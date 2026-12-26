@@ -513,7 +513,26 @@ function zwaarsteCode(codes){
   return beste;
 }
 
+// Alleen tijdens één synchrone opbouw van de dagrijen. De renderlagen
+// lezen dezelfde analyse. Een numeriek tijdstip kan preciezer zijn.
+let dagAnalyses=null;
+function metDagAnalyses(teken){
+  const vorige=dagAnalyses;
+  dagAnalyses=new Map();
+  try{return teken();}
+  finally{dagAnalyses=vorige;}
+}
+
 function analyseerDagData(data,dagIndex,nuOverride){
+  if(!dagAnalyses||typeof nuOverride!=="string")return berekenDagData(data,dagIndex,nuOverride);
+  const eerder=dagAnalyses.get(dagIndex);
+  if(eerder&&eerder.data===data&&eerder.tijd===nuOverride)return eerder.analyse;
+  const analyse=berekenDagData(data,dagIndex,nuOverride);
+  dagAnalyses.set(dagIndex,{data,tijd:nuOverride,analyse});
+  return analyse;
+}
+
+function berekenDagData(data,dagIndex,nuOverride){
   const daily=data&&data.daily||{};
   const datum=daily.time&&daily.time[dagIndex];
   const tijdzone=data&&data.timezone||null,utcOffsetSeconden=data&&data.utc_offset_seconds;
@@ -629,6 +648,7 @@ const publiekeApi={
   kansTekst,
   neerslagSoortUitCode,
   analyseerNeerslagData,
+  metDagAnalyses,
   analyseerDagData,
   dagNeerslagUren,
   waarschuwingBriefingSleutel,
