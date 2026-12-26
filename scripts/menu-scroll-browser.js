@@ -19,6 +19,20 @@ async function focusBoven(page,locator){
   await page.evaluate(()=>{window.scrollTo({top:0,behavior:"instant"});document.querySelector(".wiw-menu-paneel").scrollTop=0;});
   assert(await locator.evaluate(e=>document.activeElement===e),"C422: doel heeft geen focus");
 }
+async function wachtStilstand(page,paneel){
+  await page.evaluate(paneel=>new Promise((resolve,reject)=>{
+    const lees=()=>paneel?document.querySelector(".wiw-menu-paneel").scrollTop:scrollY;
+    let positie=lees(), stilSinds=performance.now();
+    const deadline=stilSinds+3000;
+    function controleer(nu){
+      if(lees()!==positie){positie=lees();stilSinds=nu;}
+      if(nu-stilSinds>=200)return resolve();
+      if(nu>=deadline)return reject(new Error("C422: toets-scroll kwam niet tot stilstand"));
+      requestAnimationFrame(controleer);
+    }
+    requestAnimationFrame(controleer);
+  }),paneel);
+}
 async function kort(page,label){
   await open(page);
   const groep=page.locator(G).first();
@@ -31,6 +45,7 @@ async function kort(page,label){
       assert(voor.pagina===0&&voor.ruimte<=1&&voor.paginaRuimte>100,label+": ongeldige korte-menu-proef "+JSON.stringify(voor));
       await page.keyboard.press(toets);
       await page.waitForFunction(()=>scrollY>0,null,{timeout:2000});
+      await wachtStilstand(page,false);
       assert(await doel.evaluate(e=>document.activeElement===e),label+": "+naam+" verloor focus na "+toets);
       assert((await meet(page)).paneel===0,label+": kort paneel scrollde na "+toets);
     }
@@ -67,6 +82,7 @@ async function lang(page,label,touch){
   const na=await meet(page);
   assert(na.paneel>0&&na.pagina===0,label+": lange menu scrolt niet eerst zelf "+JSON.stringify(na));
   if(!touch){
+    await wachtStilstand(page,true);
     const laatste=page.locator(A).last();
     await laatste.evaluate(e=>e.focus({preventScroll:true}));
     await page.evaluate(()=>{const p=document.querySelector(".wiw-menu-paneel");p.scrollTop=p.scrollHeight;});
