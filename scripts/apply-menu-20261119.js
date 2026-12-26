@@ -79,7 +79,7 @@ const CSS=`
    De knop heeft translate="no" ("Menu" is in het Engels gelijk): anders herbouwt de taallaag de knop en valt het lege icoon weg. */
 .wiw-menu-icoon{position:relative;display:inline-block;flex:0 0 auto;width:16px;height:12px;box-sizing:border-box;border-top:2px solid currentColor;border-bottom:2px solid currentColor}
 .wiw-menu-icoon::after{content:"";position:absolute;left:0;right:0;top:3px;border-top:2px solid currentColor}
-.wiw-menu-paneel{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:60;display:block;padding:4px 16px;background:var(--sheet);border:1px solid var(--rule);max-height:calc(100vh - 140px);max-height:calc(100dvh - 140px);overflow:auto;overscroll-behavior:contain;text-align:left}
+.wiw-menu-paneel{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:60;display:block;padding:4px 16px;background:var(--sheet);border:1px solid var(--rule);max-height:calc(100vh - 140px);max-height:calc(100dvh - 140px);overflow:auto;overscroll-behavior:contain auto;text-align:left}
 .wiw-menu-groep+.wiw-menu-groep{border-top:1px solid var(--rule)}
 .wiw-menu-kop{list-style:none;display:flex;align-items:center;gap:12px;min-height:46px;margin:0;cursor:pointer;font-family:var(--sans);font-size:12px;font-weight:600;letter-spacing:.1em;line-height:1.35;text-transform:uppercase;color:var(--ink-70);-webkit-user-select:none;user-select:none}
 .wiw-menu-kop::-webkit-details-marker{display:none}
