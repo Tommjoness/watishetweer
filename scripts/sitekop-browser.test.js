@@ -219,6 +219,24 @@ function meet(){
         n++;
       }finally{await context.close();}
     }
+    /* C422: hetzelfde gedrag in de gedeelde sitekop, op een lange subpagina. */
+    {
+      const scroll=require("./menu-scroll-browser.js");
+      for(const [w,h,taal,soort] of [[390,844,"en","kort"],[1440,900,"nl","kort"],[1920,1200,"en","kort"],[1920,600,"nl","lang"],[390,360,"nl","touch"]]){
+        const context=await browser.newContext({viewport:{width:w,height:h},locale:taal==="en"?"en-GB":"nl-NL",serviceWorkers:"block",colorScheme:"light",isMobile:w<700,hasTouch:soort==="touch"});
+        const page=await context.newPage(),fouten=[];
+        page.on("pageerror",e=>fouten.push(e.message));
+        await page.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+        const label=`nachtzicht ${taal} ${w}×${h}`;
+        try{
+          await page.goto(root+"/nachtzicht/"+(taal==="en"?"?taal=en":""),{waitUntil:"load"});
+          await page.evaluate(()=>document.fonts.ready);
+          if(soort==="kort")await scroll.kort(page,label);
+          else await scroll.lang(page,label,soort==="touch");
+          assert.deepEqual(fouten,[],label+": runtimefouten");
+        }finally{await context.close();}
+      }
+    }
     /* Nachtzicht vanuit het menu op een subpagina (eigenaar 25 november): de homepage opent op het onderdeel
        Nachtzicht, ook nadat het weer erboven is geladen, en #nachtzicht blijft in de adresbalk staan. */
     for(const [breedte,hoogte] of [[1920,1000],[1366,800],[390,844]]){

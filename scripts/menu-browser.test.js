@@ -358,6 +358,19 @@ async function loopGroepen(page,label,eis){
         assert.deepEqual(fouten,[],`${label}: runtimefouten ${fouten.join(" | ")}`);
       }finally{await context.close();}
     }
+    /* C422: korte pop-up en rail, lange rail en echte touch-invoer. */
+    {
+      const scroll=require("./menu-scroll-browser.js");
+      for(const [w,h,taal,soort] of [[390,844,"nl","kort"],[1440,900,"en","kort"],[1920,1200,"nl","kort"],[1920,600,"en","lang"],[390,360,"en","touch"]]){
+        const {context,page,fouten}=await pagina(browser,root,w,h,"light",taal,soort==="touch");
+        const label=`weer ${taal} ${w}×${h}`;
+        try{
+          if(soort==="kort")await scroll.kort(page,label);
+          else await scroll.lang(page,label,soort==="touch");
+          assert.deepEqual(fouten,[],label+": runtimefouten");
+        }finally{await context.close();}
+      }
+    }
     /* Toetsenbordvolgorde: na de skiplink komt eerst de menuknop. */
     {
       const {context,page}=await pagina(browser,root,390,844,"light","nl");
