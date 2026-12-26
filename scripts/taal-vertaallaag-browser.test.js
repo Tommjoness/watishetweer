@@ -163,6 +163,61 @@ const html = `<!doctype html><html lang="nl"><head><meta charset="utf-8"><title>
   assert.equal(extra, "Geen vertaling voor deze beschrijving.", "metadata zonder vertaling blijft heel en Nederlands");
   assert(mr.ontbreekt.includes("Geen vertaling voor deze beschrijving."), "metadata zonder vertaling wordt gemeld aan de taalbewaker");
 
+  /* C422: de finale dagneerslag-runtime leest een al vertaalde hoeveelheid
+     terug. Test de echte runtime en het echte woordenboek, niet de teststub. */
+  for (const width of [390, 1440]) for (const taal of ["nl", "en"]) {
+    const dagPage = await browser.newPage({ viewport: { width, height: 900 } });
+    try {
+      dagPage.on("pageerror", e => fouten.push(e.message));
+      await dagPage.setContent('<html lang="nl"><body><div id="days"></div></body></html>');
+      await dagPage.evaluate(() => {
+        window.S = { d: { current: { time: "2026-12-26T14:00" }, daily: { time: ["2026-12-26", "2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01"] } } };
+        window.tekenTestDagen = () => {
+          document.getElementById("days").innerHTML = ["40%", "40%", '40%<small class="q1-dag-mm">2,4 mm</small>', "0%", "–", '80%<small class="wiw-dag-onzeker">hoeveelheid onzeker</small>', '20%<small class="q1-dag-mm">0,1 mm</small>']
+            .map((inhoud, i) => '<div class="row day" data-i="' + i + '"><div class="drain">' + inhoud + '</div></div>').join("");
+        };
+        window.tekenTestDagen();
+      });
+      for (const f of ["final-audit-20260901.js", "final-audit-runtime-20260901.js"]) {
+        await dagPage.addScriptTag({ path: path.join(__dirname, f) });
+      }
+      if (taal === "en") {
+        await dagPage.addScriptTag({ content: bron });
+        await dagPage.addScriptTag({ path: path.join(TAAL, "en.js") });
+        await dagPage.evaluate(() => window.WeatherNowVertaallaag.start({ kern: window.WeatherNowVertaalkern, eenheden: window.WeatherNowTaalEenheden, woordenboek: window.WeatherNowWoordenboekEn, taal: "en-GB" }));
+      }
+      const verwacht = taal === "en" ? [
+        "Highest hourly chance of precipitation for the rest of today 40 per cent; amount uncertain",
+        "Highest hourly chance of precipitation 40 per cent; amount uncertain",
+        "Highest hourly chance of precipitation 40 per cent; expected precipitation for the whole day 2.4 mm",
+        "Highest hourly chance of precipitation 0 per cent", "Precipitation data unknown",
+        "Highest hourly chance of precipitation 80 per cent; amount uncertain",
+        "Highest hourly chance of precipitation 20 per cent; expected precipitation for the whole day 0.1 mm"
+      ] : [
+        "Hoogste neerslagkans in één uur in de rest van vandaag 40 procent; hoeveelheid onzeker",
+        "Hoogste neerslagkans in één uur 40 procent; hoeveelheid onzeker",
+        "Hoogste neerslagkans in één uur 40 procent; verwachte neerslag over de hele dag 2,4 mm",
+        "Hoogste neerslagkans in één uur 0 procent", "Neerslaggegevens onbekend",
+        "Hoogste neerslagkans in één uur 80 procent; hoeveelheid onzeker",
+        "Hoogste neerslagkans in één uur 20 procent; verwachte neerslag over de hele dag 0,1 mm"
+      ];
+      for (const ronde of [0, 1, 2, 3]) {
+        if (ronde) await dagPage.evaluate(herbouw => {
+          if (herbouw) window.tekenTestDagen();
+          window.WeatherNowWeekNeerslagLabel();
+        }, ronde === 2);
+        // Wacht op de echte MutationObserver, daarna moet iedere naam exact kloppen.
+        await dagPage.waitForFunction(verwacht => JSON.stringify([...document.querySelectorAll("#days .drain")].map(el => el.getAttribute("aria-label"))) === JSON.stringify(verwacht), verwacht, { timeout: 5000 });
+        const staat = await dagPage.evaluate(() => ({
+          onzeker: [...document.querySelectorAll("#days .wiw-dag-onzeker")].map(el => el.textContent.trim()),
+          tijdvak: document.querySelectorAll("#days .wiw-vanaf-nu").length
+        }));
+        assert.deepEqual(staat.onzeker, Array(3).fill(taal === "en" ? "amount uncertain" : "hoeveelheid onzeker"), `C422 ${width}px ${taal} render ${ronde}: onzekerheidsklasse en tekst`);
+        assert.equal(staat.tijdvak, 1, "C422: vandaag heeft precies één tijdvaklabel");
+      }
+    } finally { await dagPage.close(); }
+  }
+
   assert.deepEqual(fouten, [], "geen paginafouten");
   await browser.close();
   console.log("Vertaallaag-browsertest geslaagd: zinsblokken met opmaak, losse labels, attributen, titel, metadata in de head, latere updates, getallen, translate=no en lusrem.");

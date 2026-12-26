@@ -146,7 +146,7 @@ function herstelWeekNeerslagEindstate(){
     /* Zelfde betekenis als de tooltip en de daghint: de hoogste kans in één
        uur van die dag (vandaag: van de resterende uren). */
     if(kans!==null)delen.push("Hoogste neerslagkans in één uur"+(isVandaag?" in de rest van vandaag":"")+" "+kans+" procent");
-    if(mm)delen.push(mm==="hoeveelheid onzeker"?"hoeveelheid onzeker":"verwachte neerslag "+tijdvak+" "+mm);
+    if(mm)delen.push(hoeveelheid.classList.contains("wiw-dag-onzeker")||mm==="hoeveelheid onzeker"?"hoeveelheid onzeker":"verwachte neerslag "+tijdvak+" "+mm);
     if(!delen.length&&/^[-–—]$/.test(vak.textContent.trim()))delen.push("Neerslaggegevens onbekend");
     if(!delen.length&&/^Droog$/i.test(vak.textContent.trim()))delen.push("Droog "+tijdvak);
     if(delen.length)vak.setAttribute("aria-label",delen.join("; "));else vak.removeAttribute("aria-label");
