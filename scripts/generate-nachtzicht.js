@@ -14,6 +14,7 @@ const SEO = require("./seo-foundation.config.js");
 const { SHARE_IMAGE } = require("./seo-foundation.js");
 const { THEMA_SCRIPT, STIJL } = require("./generate-seizoenspaginas.js");
 const { PARKEN, BASIS, MAAN, MAAN_REFERENTIE, TIJDZONE, parkUrl } = require("./nachtzicht.config.js");
+const { PARKTOEGANG, GECONTROLEERD } = require("./parktoegang.config.js");
 const { kernBron, laadKern } = require("./nachtzicht-bron.js");
 const { vernieuwServiceworkerCache } = require("./postbuild-cache.js");
 
@@ -289,20 +290,121 @@ ${BRONNEN}
 ` + staart({ soort: "park", tz: TIJDZONE, park: { slug: p.slug, lat: p.lat, lon: p.lon } }, kern);
 }
 
+/* Alleen op het overzicht (P26): de uitklapbare parkrijen, de kolom Parktoegang en de uitleg van de drie begrippen.
+   Vaste parkgegevens (lichtvervuiling, toegang) staan vóór de weerkolommen Vannacht en Beste periode. */
+const OVERZICHT_STIJL = `<style>
+.nz-verschil{margin:14px 0 18px;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.nz-verschil summary,.nz-uitklap{-webkit-tap-highlight-color:transparent}
+.nz-verschil summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:6px 0;list-style:none;cursor:pointer;font-size:15px;font-weight:600;line-height:1.35;color:var(--ink)}
+.nz-verschil summary::-webkit-details-marker{display:none}
+.nz-verschil summary::after,.nz-uitklap::before{content:"";flex:none;width:7px;height:7px;border-right:1.5px solid var(--ink-70);border-bottom:1.5px solid var(--ink-70);transform:translateY(-2px) rotate(45deg)}
+.nz-verschil summary::after{margin-right:4px}
+.nz-verschil[open] summary::after,.nz-uitklap[aria-expanded="true"]::before{transform:translateY(2px) rotate(-135deg)}
+.nz-verschil summary:focus-visible,.nz-uitklap:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+.nz-verschil dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 32px;margin:4px 0 0}
+.nz-verschil dt,.nz-dtoegang dt,.nz-hoog b{font-size:15px;font-weight:600;line-height:1.4;color:var(--ink)}
+.nz-verschil dd,.nz-verschil p,.nz-detail dd,.nz-detail p{margin:2px 0 0;max-width:none;font-size:15px;line-height:1.5;color:var(--ink-70)}
+.nz-verschil p{margin:10px 0 16px}
+.nz-uitklap{display:flex;align-items:center;justify-content:center;width:44px;height:42px;margin:0 0 0 -14px;padding:0;background:transparent;border:0;border-radius:0;cursor:pointer}
+.nz-tabel td.nz-knop,.nz-tabel thead td{width:32px;padding:0}.nz-tabel thead td{border-bottom:1px solid var(--rule)}
+.nz-tabel td.nz-toegang{padding-right:14px}.nz-lbl-t{display:none}
+.nz-tabel tr.nz-open th,.nz-tabel tr.nz-open td{border-bottom-color:transparent}
+.nz-tabel tr.nz-detail[hidden]{display:none}
+.nz-tabel tr.nz-detail>td{padding:2px 0 22px 32px}
+.nz-feitjes,.nz-dtoegang dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 32px;margin:0}
+.nz-feitjes dt{font-size:14px;font-weight:500;color:var(--muted)}
+.nz-feitjes .nz-waarde{margin:0;color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}.nz-feitjes .nz-waarde::first-letter{text-transform:uppercase}
+.nz-tabel .nz-hoog{margin:16px 0 0;padding:0 0 0 14px;border-left:2px solid var(--ink)}
+.nz-dtoegang .nz-breed{grid-column:span 2}
+.nz-dtoegang{margin:16px 0 0;padding:14px 0 0;border-top:1px solid var(--rule)}
+.nz-tabel .nz-dtoegang .klein{margin:12px 0 0;font-size:14px}
+.nz-tabel .nz-naarpark{margin:14px 0 0}
+/* Vijf kolommen naast elkaar: alles behalve de periode krijgt precies zijn eigen breedte, de periode de rest. */
+@media(min-width:768px){.nz-tabel thead th:not(:last-child),.nz-tabel thead th.nz-licht-kol{width:1%}.nz-tabel tbody th,.nz-tabel td.nz-toegang,.nz-tabel td.nz-licht-kol{white-space:nowrap}.nz-tabel tbody td.nz-venster{padding-right:0}.nz-tabel tbody td.nz-geen{padding-top:10px;font-size:14px}.nz-tabel .nz-meter{width:36px}}
+@media (pointer:coarse){.nz-tabel .nz-naarpark a,.nz-dtoegang .klein a,.nz-tabel .nz-route{display:inline-flex;align-items:center;min-height:44px}}
+/* Tablet: lichtvervuiling onder de parknaam en de meter onder de score, zodat geen rij uitloopt. */
+@media(min-width:768px) and (max-width:1023px){.nz-tabel thead th.nz-licht-kol,.nz-tabel td.nz-licht-kol{display:none}.nz-licht-mob{display:block}.nz-tabel tbody th,.nz-tabel td.nz-toegang{white-space:normal}.nz-tabel td.nz-toegang{min-width:112px}.nz-tabel .nz-licht-mob{white-space:nowrap}.nz-tabel .nz-n .nz-w{display:block}.nz-tabel .nz-n .nz-w .nz-meter{width:100%;margin-top:5px}}
+/* Telefoon: naam en score, de periode, en dan de parktoegang met rechts de uitklapknop (44px, over de regels heen). */
+@media(max-width:767px){
+.nz-verschil dl,.nz-feitjes,.nz-dtoegang dl{grid-template-columns:minmax(0,1fr);gap:10px}.nz-dtoegang .nz-breed{grid-column:auto}.nz-verschil dl{gap:2px}.nz-verschil dd{margin-bottom:8px}
+.nz-tabel tbody tr[data-park]{gap:2px 12px;padding:7px 0}.nz-tabel .nz-licht-mob{line-height:1.4}
+.nz-tabel tbody td.nz-venster{line-height:1.4}
+.nz-tabel tbody td.nz-toegang{grid-column:1/-1;grid-row:3;display:flex;align-items:baseline;gap:12px;padding:0 44px 0 0;line-height:1.4;color:var(--ink)}
+.nz-tabel tbody td.nz-knop{grid-column:2;grid-row:3;justify-self:end;align-self:end;width:44px;height:0;position:relative;z-index:1}
+.nz-uitklap{position:absolute;right:-13px;bottom:-12px;height:44px;margin:0}
+.nz-lbl-t{display:inline-block;flex:none;min-width:92px;font-size:13px;color:var(--muted)}
+.nz-tabel tr.nz-open{border-bottom-color:transparent}
+.nz-tabel tr.nz-detail{display:block;padding:0;border-bottom:1px solid var(--rule)}.nz-tabel tbody tr.nz-detail>td{display:block;padding:4px 0 18px}
+}
+/* Heel smal (320 px): iets meer breedte voor de waarden, zodat een lange reden op twee regels past. */
+@media(max-width:359px){.nz-tabel tbody td.nz-venster,.nz-tabel tbody td.nz-toegang{gap:8px}.nz-tabel td.nz-venster .nz-lbl,.nz-tabel .nz-lbl-t{min-width:82px}.nz-tabel tbody td.nz-toegang{padding-right:26px}}
+</style>
+<noscript><style>.nz-tabel tr.nz-detail[hidden]{display:table-row}.nz-uitklap{visibility:hidden}@media(max-width:767px){.nz-tabel tr.nz-detail[hidden]{display:block}}</style></noscript>
+`;
+
+const VERSCHIL = `<details class="nz-verschil" id="nz-verschil">
+<summary>Zichtscore, kijkvenster en parktoegang: wat is het verschil?</summary>
+<dl>
+<div><dt>Zichtscore</dt><dd>Een cijfer van 0 tot 10 voor de rest van de nacht als geheel. De bewolking telt het zwaarst; ook zicht, mist, neerslag, vocht, wind en maanlicht tellen mee. Lichtvervuiling en parktoegang tellen niet mee in de zichtscore.</dd></div>
+<div><dt>Kijkvenster</dt><dd>De beste periode: minstens twee uur achter elkaar met weinig bewolking, goed zicht, droog weer en weinig maanlicht.</dd></div>
+<div><dt>Parktoegang</dt><dd>De bezoekregels van de beheerder, los van het weer. Een hoge score of een kijkvenster is geen toestemming om een gebied of parkeerplaats te betreden. In de tabel betekent "Overdag": van zonsopgang tot zonsondergang.</dd></div>
+</dl>
+<p>Een park kan dus een hoge score hebben zonder kijkvenster. Dat gebeurt als de nacht gemiddeld goed is, maar bijvoorbeeld wolken of maanlicht de goede uren steeds onderbreken.</p>
+</details>
+<script>if(window.matchMedia&&matchMedia("(min-width:768px)").matches)document.getElementById("nz-verschil").open=true;</script>`;
+
+/* Lichtvervuiling alleen zegt niet of de Melkweg vannacht te zien is. In het uitklapdeel staat de zin naast de score van
+   vannacht, dus daar noemt iedere Melkwegzin zelf de voorwaarde. */
+const LICHT_IN_DETAIL = {
+  "laag": "Weinig kunstlicht. Bij een heldere, donkere en maanloze nacht kan de Melkweg goed te zien zijn.",
+  "laag tot matig": "Bij een heldere, donkere en maanloze nacht kan de Melkweg zwak tot goed te zien zijn.",
+  "matig": "Ook bij een heldere, donkere en maanloze nacht is de Melkweg zwak of niet te zien."
+};
+/* Het uitklapdeel van één park. De runtime vult alleen de waarden van vannacht; licht en toegang staan vast in de HTML
+   en blijven dus leesbaar als de verwachting ontbreekt. */
+function parkDetail(p) {
+  const t = PARKTOEGANG[p.slug];
+  if (!t) throw new Error(`Nachtzicht: parktoegang ontbreekt voor ${p.slug} (scripts/parktoegang.config.js).`);
+  const bronnen = t.bronnen.map(([naam, url]) => `<a href="${esc(url)}" rel="noopener" translate="no">${esc(naam)}</a>`).join(" · ");
+  /* Gewone link: er gaat pas iets naar Google als de bezoeker hem opent. */
+  const [startNaam, startAdres] = t.startpunt, route = "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(startNaam.replace(/, start .*$/, "") + ", " + startAdres);
+  return `<tr class="nz-detail" id="nz-d-${p.slug}" hidden><td colspan="6">
+<dl class="nz-feitjes">
+<div><dt>Zichtscore vannacht</dt><dd class="nz-waarde nz-d-score">…</dd><dd>Voor de rest van de nacht als geheel.</dd></div>
+<div><dt>Kijkvenster vannacht</dt><dd class="nz-waarde nz-d-venster">…</dd><dd>Minstens twee uur achter elkaar goed.</dd></div>
+<div><dt>Lichtvervuiling</dt><dd class="nz-waarde">${esc(p.licht.naam)}</dd><dd>${esc(LICHT_IN_DETAIL[p.licht.naam] || p.licht.tekst)}</dd></div>
+</dl>
+<div class="nz-hoog" hidden></div>
+<div class="nz-dtoegang">
+<dl>
+<div class="nz-breed"><dt>Parktoegang</dt><dd>${esc(t.tekst)}</dd></div>
+<div><dt>Openingstijden park</dt><dd>${esc(t.open)}</dd></div>
+<div><dt>Adres en route</dt><dd translate="no">${esc(startNaam)}<br>${esc(startAdres)}</dd><dd><a class="nz-route" href="${esc(route)}" rel="noopener noreferrer">Plan je route in Google Maps</a></dd></div>
+<div><dt>Parkeren</dt><dd>${esc(t.parkeren)}</dd></div>
+<div><dt>Let op</dt><dd>${esc(t.letOp)}</dd></div>
+</dl>
+<p class="klein"><span>Borden ter plaatse en tijdelijke afsluitingen gaan altijd voor.</span> <span>Het adres is een officieel startpunt, niet per se een kijkplek.</span> <span>Gecontroleerd op ${esc(GECONTROLEERD)}.</span> <span>Bron:</span> ${bronnen}</p>
+</div>
+<p class="nz-naarpark"><a href="${BASIS}${p.slug}/">Komende nachten en bewolking per uur</a></p>
+</td></tr>`;
+}
+
 function overzichtPagina(parken, kern) {
   const canonical = `https://watishetweer.nl${BASIS}`;
   const titel = "Sterren kijken in Nederland: nationale parken";
   const beschrijving = "Vergelijk de geschatte lichtvervuiling en de omstandigheden voor vannacht in geselecteerde Nederlandse nationale parken.";
-  const rijen = parken.map((p, i) => `<tr data-park="${p.slug}"${i > 0 && parken[i - 1].licht.naam !== p.licht.naam ? ' class="nz-groep"' : ""}><th scope="row"><a href="${BASIS}${p.slug}/" translate="no">${esc(p.kort)}</a><span class="nz-licht-mob">Lichtvervuiling ${esc(p.licht.naam)}</span></th><td class="nz-licht-kol">${esc(p.licht.naam)}</td><td class="nz-n"><span class="nz-lbl">Vannacht</span><span class="nz-w">…</span></td><td class="nz-venster"><span class="nz-lbl" aria-hidden="true">Beste periode</span><span class="nz-w">…</span></td></tr>`).join("\n");
-  return kop({ titel, beschrijving, canonical, breed: true }) + `<p class="nz-terug"><a href="/">← Terug naar het weer</a></p>
+  const rijen = parken.map((p, i) => `<tr data-park="${p.slug}"${i > 0 && parken[i - 1].licht.naam !== p.licht.naam ? ' class="nz-groep"' : ""}><td class="nz-knop"><button type="button" class="nz-uitklap" aria-expanded="false" aria-controls="nz-d-${p.slug}" aria-label="Details van ${esc(p.kort)}"></button></td><th scope="row"><a href="${BASIS}${p.slug}/" translate="no">${esc(p.kort)}</a><span class="nz-licht-mob">Lichtvervuiling ${esc(p.licht.naam)}</span></th><td class="nz-licht-kol">${esc(p.licht.naam)}</td><td class="nz-toegang"><span class="nz-lbl-t">Parktoegang</span>${esc((PARKTOEGANG[p.slug] || {}).kort)}</td><td class="nz-n"><span class="nz-lbl">Vannacht</span><span class="nz-w">…</span></td><td class="nz-venster"><span class="nz-lbl" aria-hidden="true">Beste periode</span><span class="nz-w">…</span></td></tr>
+${parkDetail(p)}`).join("\n");
+  return kop({ titel, beschrijving, canonical, breed: true, extra: OVERZICHT_STIJL }) + `<p class="nz-terug"><a href="/">← Terug naar het weer</a></p>
 <h1>Sterren kijken in Nederland</h1>
-<p>Vergelijk de lichtvervuiling en de verwachte omstandigheden voor vannacht in ${parken.length} geselecteerde nationale parken. De parken zijn gegroepeerd op geschatte lichtvervuiling, van laag naar hoog. Binnen iedere categorie staan ze op alfabetische volgorde. Kies een park voor de komende nachten en de bewolking per uur.</p>
+<p>Vergelijk de lichtvervuiling en de verwachte omstandigheden voor vannacht in ${parken.length} geselecteerde nationale parken. De parken zijn gegroepeerd op geschatte lichtvervuiling, van laag naar hoog. Binnen iedere categorie staan ze op alfabetische volgorde. Kies een parknaam voor de komende nachten en de bewolking per uur, of klap het park uit voor uitleg en parktoegang. De beste parken in de samenvatting zijn gekozen op kijkomstandigheden, niet op lichtvervuiling of parktoegang. Controleer de parktoegang vóór vertrek.</p>
 <div class="nz-antwoordkader">
 <p id="nz-antwoord" class="nz-antwoord" aria-live="polite" hidden></p>
 <p id="nz-status" class="klein">De verwachting voor vannacht wordt geladen.</p>
 </div>
+${VERSCHIL}
 <div class="nz-tabel"><table>
-<thead><tr><th scope="col">Park</th><th scope="col" class="nz-licht-kol">Lichtvervuiling</th><th scope="col">Vannacht</th><th scope="col">Beste periode</th></tr></thead>
+<thead><tr><td></td><th scope="col">Park</th><th scope="col" class="nz-licht-kol">Lichtvervuiling</th><th scope="col">Parktoegang</th><th scope="col">Vannacht</th><th scope="col">Beste periode</th></tr></thead>
 <tbody>
 ${rijen}
 </tbody></table></div>

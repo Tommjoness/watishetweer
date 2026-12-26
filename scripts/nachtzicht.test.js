@@ -198,3 +198,6 @@ assert.deepStrictEqual(gewoon(K.maanTijdenOpVolgorde({op:null,opMs:null,onder:"0
   [{type:"onder",tijd:"02:05",ms:herfstOnder}], "ontbrekende gebeurtenis");
 
 console.log(`Nachtzicht: ${PARKEN.length} parken in de lijst, ${parken.length} met volledige lichtkaart; ${BEKEND.length} maanfasen binnen 5 minuten; kern en aanvraag gelijk aan de app; pagina-opbouw klopt.`);
+
+/* P26: parktoegang en uitklapbare parkrijen (eigen bestand; hier aangehaakt zodat de vaste testreeks gelijk blijft). */
+require("./nachtzicht-parktoegang.test.js");
