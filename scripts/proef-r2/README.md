@@ -27,3 +27,8 @@ de bron. De bestaande productiecache van tien minuten blijft ongewijzigd.
 Voor gebruik buiten de proef zijn onder meer echte R2-conflicttests, CPU- en
 latency-metingen, beleid voor gedeeltelijke updates, metingen van het aantal
 bronverzoeken en een afzonderlijk besluit over de routecache nodig.
+
+Bij meer dan 20 unieke berichten stopt de proef na het lezen van de index.
+De bestaande limiet blijft gelden. Een gedeeltelijke lijst wordt nooit gepubliceerd.
+De vorige momentopname blijft onvolledig tot de oorspronkelijke vijf minuten
+verstreken zijn. Daarna is de status onbekend tot een volledige verversing slaagt.

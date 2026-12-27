@@ -21,6 +21,8 @@ function worker(get, now = Date.now, budget = 25000, seed = null) {
       (state && (stamp < state.stamp || (stamp === state.stamp && raw !== state.raw)))
     )
       throw Error("invalid index");
+    // Een te grote index kan nooit volledig worden gepubliceerd.
+    if (f.meldingen.length > L.MAX_MELDINGEN) throw Error("too many alerts");
     const loaded = new Map();
     const result = await L.laadMeldingen(f.meldingen, loaded, {
       // De URL alleen bewijst niet dat gebied en ernst ongewijzigd zijn.

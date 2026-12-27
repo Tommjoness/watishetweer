@@ -127,6 +127,30 @@ async function race(existing, newLast) {
   assert.equal((await edge(db, now)(...point)).list[0].kleur, "oranje");
 }
 (async () => {
+  // Tel unieke links. Een dubbele vermelding mag de grens niet activeren.
+  {
+    const db = new LocalR2();
+    const rows = Array.from({ length: 30 }, (_, i) => melding(i + 1));
+    for (const [minute, count, status, requests] of [
+      [0, 20, "melding", 21],
+      [1, 21, "onvolledig", 1],
+      [5, 30, "onbekend", 1],
+      [6, 20, "melding", 21],
+    ]) {
+      t = start + minute * 60000;
+      let calls = 0;
+      const feed = source([...rows.slice(0, count), rows[0]], minute - 1);
+      const result = await writer(db, async url => {
+        calls++;
+        return feed(url);
+      }, now)();
+      assert.equal(calls, requests);
+      assert.equal(result.ok, count <= 20);
+      assert.equal((await edge(db, now)(...point)).status, status);
+    }
+    t = start;
+    console.log("20/21/30 unique links: request limit, expiry and recovery passed");
+  }
   // Dezelfde URL en bericht-ID, maar het waarschuwingsgebied verandert.
   {
     const db = new LocalR2(), read = edge(db, now);
