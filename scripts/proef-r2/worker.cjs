@@ -21,15 +21,10 @@ function worker(get, now = Date.now, budget = 25000, seed = null) {
       (state && (stamp < state.stamp || (stamp === state.stamp && raw !== state.raw)))
     )
       throw Error("invalid index");
-    const loaded = new Map(),
-      xml = new Map();
+    const loaded = new Map();
     const result = await L.laadMeldingen(f.meldingen, loaded, {
-      haalTekst: async (url) => {
-        const old = state?.xml.get(url);
-        const v = old && now() - old.at < 900000 ? old : { text: await get(url, signal), at: now() };
-        xml.set(url, v);
-        return v.text;
-      },
+      // De URL alleen bewijst niet dat gebied en ernst ongewijzigd zijn.
+      haalTekst: (url) => get(url, signal),
       regioBekend: (c) => regioBevat(c, 52, 5) !== null,
       is404: (e) => e.status === 404 || e.status === 410,
       bewaar: async () => {},
@@ -42,7 +37,7 @@ function worker(get, now = Date.now, budget = 25000, seed = null) {
     )
       throw Error("incomplete");
     const alerts = L.geldendeAlerts(f.meldingen.map((m) => loaded.get(m.url)));
-    state = { raw, stamp, at: now(), xml, warnings: alerts.map((alert) => ({ alert })) };
+    state = { raw, stamp, at: now(), warnings: alerts.map((alert) => ({ alert })) };
     failed = false;
     return {
       ok: true,

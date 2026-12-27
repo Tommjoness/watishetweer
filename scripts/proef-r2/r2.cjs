@@ -9,7 +9,7 @@ function unpack(record) {
     (state && (!Array.isArray(state.warnings) || !Number.isFinite(state.at) || !Number.isFinite(state.stamp)))
   )
     throw Error("invalid snapshot");
-  return { failed, state: state && { ...state, xml: new Map(state.xml) } };
+  return { failed, state };
 }
 function writer(bucket, get, now = Date.now) {
   let flight;
@@ -33,7 +33,7 @@ function writer(bucket, get, now = Date.now) {
       )
         return { ok: false, reason: "superseded" };
       if (!failed && now() - started >= 25000) return { ok: false, reason: "deadline" };
-      const body = JSON.stringify({ started, failed, state: state && { ...state, xml: [...state.xml] } });
+      const body = JSON.stringify({ started, failed, state });
       const saved = await bucket.put(key, body, {
         onlyIf: row ? { etagMatches: row.etag } : { etagDoesNotMatch: "*" },
       });

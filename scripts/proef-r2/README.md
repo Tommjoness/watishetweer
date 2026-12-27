@@ -7,7 +7,9 @@ geplande taak of wijziging aan de productie-API nodig.
 De aanroeper levert een bucket met get/put en een functie get(url, signal)
 die gevalideerde HTTP-antwoorden als tekst levert en bij fouten afbreekt.
 Roep de functie uit writer(bucket, get) aan om één keer te verversen.
-De XML-cache en de afgeleide waarschuwingen komen in één object met een
+Elke verversing leest de gekoppelde CAP-berichten opnieuw, ook bij dezelfde URL.
+Dit kan extra bronverzoeken kosten. De bronindex en de afgeleide waarschuwingen
+komen in één object met een
 voorwaardelijke schrijfactie. Een mislukte broncontrole markeert de vorige
 gegevens als onvolledig en verlengt hun gebruiksduur niet.
 
@@ -23,5 +25,5 @@ verversing is de uitkomst onbekend. Dit is geen limiet op de vertraging bij
 de bron. De bestaande productiecache van tien minuten blijft ongewijzigd.
 
 Voor gebruik buiten de proef zijn onder meer echte R2-conflicttests, CPU- en
-latency-metingen, beleid voor gedeeltelijke updates, gecontroleerde herlezing
-bij vervangen berichten en een afzonderlijk besluit over de routecache nodig.
+latency-metingen, beleid voor gedeeltelijke updates, metingen van het aantal
+bronverzoeken en een afzonderlijk besluit over de routecache nodig.

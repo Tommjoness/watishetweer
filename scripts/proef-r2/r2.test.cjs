@@ -127,6 +127,29 @@ async function race(existing, newLast) {
   assert.equal((await edge(db, now)(...point)).list[0].kleur, "oranje");
 }
 (async () => {
+  // Dezelfde URL en bericht-ID, maar het waarschuwingsgebied verandert.
+  {
+    const db = new LocalR2(), read = edge(db, now);
+    const elders = melding(1, { gebieden: [BIJ.groningen] });
+    const rood = melding(1, { niveau: 4 });
+    for (const [minuut, bericht, status, kleur] of [
+      [0, elders, "geen"],
+      [1, a, "melding", "geel"],
+      [2, rood, "melding", "rood"],
+      [3, elders, "geen"],
+    ]) {
+      t = start + minuut * 60000;
+      assert.equal(bericht.link, a.link);
+      assert((await writer(db, source([bericht], minuut - 1), now)()).ok);
+      const antwoord = await read(...point);
+      assert.equal(antwoord.status, status);
+      assert.equal(antwoord.list[0]?.kleur, kleur);
+    }
+    t += 60000;
+    assert.equal((await writer(db, source([elders], 3, true), now)()).ok, false);
+    assert.equal((await read(...point)).status, "onvolledig");
+    console.log("same URL: changed area, severity, removal and failed refresh passed");
+  }
   for (const seed of [false, true]) for (const last of [false, true]) await race(seed, last);
   console.log("4 races passed");
   t = start;
