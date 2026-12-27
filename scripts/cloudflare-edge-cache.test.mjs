@@ -261,7 +261,7 @@ async function run(context,route,fn){
     const url = new URL(`/api/${route}`, BASE);
     for (const veld of velden) url.searchParams.set(veld, basis[veld]);
     const sleutel = canoniekeCacheUrl(new Request(url), route);
-    assert.equal(new URL(sleutel).searchParams.get("__wiw_cache"), "v2");
+    assert.equal(new URL(sleutel).searchParams.get("__wiw_cache"), route === "waarschuwingen" ? "v3" : "v2");
     await cache.put(new Request(sleutel), jsonResponse({ test: true }));
 
     for (const veld of velden) {

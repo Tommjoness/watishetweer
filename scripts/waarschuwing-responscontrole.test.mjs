@@ -532,7 +532,7 @@ await asyncOk("Pages Function oude edge-HIT geen gezonde no-cache-sensor; header
     globalThis.caches = { default: { match: async k => opgeslagen.get(k.url)?.clone(), put: async () => { writes++; } } };
     for (const header of [null, H]) {
       const request = new Request("https://watishetweer.nl/api/waarschuwingen?lat=52.3508&lon=5.2647&land=NL");
-      const sleutel = {url:"https://watishetweer.nl/api/waarschuwingen?__wiw_cache=v2&lat=52.3508&lon=5.2647&land=NL"};
+      const sleutel = {url:"https://watishetweer.nl/api/waarschuwingen?__wiw_cache=v3&lat=52.3508&lon=5.2647&land=NL"};
       const h = new Headers({ "content-type": "application/json" }); if (header) h.set("X-WIW-Waarschuwing-Pad", header);
       opgeslagen.set(sleutel.url, new Response(JSON.stringify(body), { headers: h }));
       const r = await onRequest({ request, cache:globalThis.caches.default, env: {}, waitUntil: () => { achtergrond++; } });

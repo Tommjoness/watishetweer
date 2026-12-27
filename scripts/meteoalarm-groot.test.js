@@ -70,7 +70,7 @@ async function metOmgeving(fetchImpl,cache,fn){
   try{return await fn();}
   finally{globalThis.fetch=oudFetch;if(oudCaches===undefined)delete globalThis.caches;else globalThis.caches=oudCaches;}
 }
-const compatInCache=cache=>[...cache.map.keys()].filter(k=>k.startsWith(COMPAT+"?__wiw_feed_cache=v3"));
+const compatInCache=cache=>[...cache.map.keys()].filter(k=>k.startsWith(COMPAT+"?__wiw_feed_cache=v4"));
 
 const beurt=()=>new Promise(klaar=>setImmediate(klaar));
 const uitgesteld=()=>{
@@ -302,7 +302,7 @@ async function toetsPrimaireOpslag() {
     const handler=laad(),cache=new MemoryCache(),log=[],achtergrond=[];
     const {compacteFeed}=handler._intern;
     const zet=(leeftijdS)=>{
-      const sleutel=COMPAT+"?__wiw_feed_cache=v3";
+      const sleutel=COMPAT+"?__wiw_feed_cache=v4";
       cache.map.set(sleutel,new Response(JSON.stringify(compacteFeed(JSON.parse(feedTekst))),{headers:{
         "Content-Type":"application/json","X-WIW-Feed-Opgeslagen":String(Date.now()-leeftijdS*1000)}}));
     };
@@ -315,7 +315,7 @@ async function toetsPrimaireOpslag() {
       assert.equal(achtergrond.length,1,"wel één verversing op de achtergrond");
       await Promise.all(achtergrond);
       assert.equal(log.filter(u=>u===COMPAT).length,1);
-      const opgeslagen=Number((await cache.match(new Request(COMPAT+"?__wiw_feed_cache=v3"))).headers.get("x-wiw-feed-opgeslagen"));
+      const opgeslagen=Number((await cache.match(new Request(COMPAT+"?__wiw_feed_cache=v4"))).headers.get("x-wiw-feed-opgeslagen"));
       assert.ok(Date.now()-opgeslagen<5000,"verversing bewaart een nieuwe kopie");
 
       /* zonder waitUntil telt een kopie van 10 minuten niet: gewone download */
@@ -333,7 +333,7 @@ async function toetsPrimaireOpslag() {
 
       /* een kopie zonder opslagmoment telt nooit */
       log.length=0;
-      cache.map.set(COMPAT+"?__wiw_feed_cache=v3",new Response(feedTekst,{headers:{"Content-Type":"application/json"}}));
+      cache.map.set(COMPAT+"?__wiw_feed_cache=v4",new Response(feedTekst,{headers:{"Content-Type":"application/json"}}));
       await vraag(handler,{waitUntil:()=>{}});
       assert.equal(log.filter(u=>u===COMPAT).length,1,"kopie zonder opslagmoment wordt niet gebruikt");
     });
@@ -343,7 +343,7 @@ async function toetsPrimaireOpslag() {
   {
     const handler=laad(),cache=new MemoryCache(),log=[],achtergrond=[];
     const {compacteFeed}=handler._intern;
-    cache.map.set(COMPAT+"?__wiw_feed_cache=v3",new Response(JSON.stringify(compacteFeed(JSON.parse(feedTekst))),{headers:{
+    cache.map.set(COMPAT+"?__wiw_feed_cache=v4",new Response(JSON.stringify(compacteFeed(JSON.parse(feedTekst))),{headers:{
       "Content-Type":"application/json","X-WIW-Feed-Opgeslagen":String(Date.now()-600000)}}));
     await metOmgeving(nepFetch(log,{bodyMs:300}),cache,async()=>{
       const waitUntil=p=>{achtergrond.push(p);};
@@ -361,7 +361,7 @@ async function toetsPrimaireOpslag() {
     const log=[],achtergrond=[],cache=new MemoryCache();
     await metOmgeving(nepFetch(log,{bodyMs:10}),cache,async()=>{
       delete require.cache[PAD];
-      cache.map.set(COMPAT+"?__wiw_feed_cache=v3",new Response(feedTekst,{headers:{
+      cache.map.set(COMPAT+"?__wiw_feed_cache=v4",new Response(feedTekst,{headers:{
         "Content-Type":"application/json","X-WIW-Feed-Opgeslagen":String(Date.now()-600000)}}));
       const worker=(await import(path.join(__dirname,"..","api","waarschuwingen.mjs"))).default;
       const r=await worker.fetch(new Request("https://watishetweer.nl/api/waarschuwingen?lat=40.4168&lon=-3.7038&land=ES"),{},{waitUntil:p=>{achtergrond.push(p);}});
