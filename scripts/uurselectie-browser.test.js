@@ -356,6 +356,25 @@ let n=0;const ok=(c,m)=>{assert(c,m);n++;};const gelijk=(a,b,m)=>{assert.deepStr
         ok(m.docH===j0.docH,"J: paginahoogte ongewijzigd ("+j0.docH+" → "+m.docH+") "+w+"px "+taal);
         ok(await page.evaluate(()=>{const t=document.getElementById("wiw-hour-toggle");return t.scrollWidth<=t.clientWidth+1&&document.documentElement.scrollWidth<=document.documentElement.clientWidth;}),"J: geen afgekapte tekst of horizontale overflow "+w+"px "+taal);
         ok(mut<=2,"J: de knoptekst blijft stabiel, geen schrijflus met de vertaallaag ("+mut+" mutaties in 1,5 s) "+w+"px "+taal);
+        const knop=page.locator("#wiw-hour-toggle");
+        await knop.tap();await sleep(200);
+        const controleerKeuze=async bediening=>{
+          const na=await lees(page);
+          gelijk(na.gekozen,[sleutel("2026-07-23T05:00:00Z")],"J: gekozen uur behouden "+bediening);
+          const zichtbaar=await page.evaluate(()=>{
+            const rij=document.querySelector('#wiw-hour-table tbody tr[data-selected="1"]');
+            const r=rij&&rij.getBoundingClientRect();
+            // 12 px marge met 1 px tolerantie voor afronding van de scrollpositie.
+            return !!r&&r.height>0&&r.top>=11&&r.bottom<=innerHeight-11;
+          });
+          ok(zichtbaar,"J: gekozen uur volledig in beeld "+bediening+" "+w+"px "+taal);
+        };
+        await controleerKeuze("touch");
+        await knop.tap();await sleep(200);
+        await knop.focus();
+        await page.keyboard.press("Enter");await sleep(200);
+        await controleerKeuze("Enter");
+        ok(await knop.evaluate(k=>document.activeElement===k),"J: toetsenbordfocus blijft op de knop");
         await eerlijk(page,fouten,"verwijzing "+w+" "+taal);
       }finally{await context.close();}
     }

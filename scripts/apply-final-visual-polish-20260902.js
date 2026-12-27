@@ -76,7 +76,20 @@ function synchroniseerUren(){
   let knop=document.getElementById("wiw-hour-toggle");
   if(!knop){
     knop=document.createElement("button");knop.type="button";knop.id="wiw-hour-toggle";knop.className="wiw-hour-toggle";knop.setAttribute("aria-controls","wiw-hour-table");
-    knop.addEventListener("click",function(){urenUitgeklapt=!urenUitgeklapt;synchroniseerUren();});
+    knop.addEventListener("click",function(){
+      const keuze=!urenUitgeklapt&&mq.matches&&knop.dataset.uurToevoeging
+        &&document.querySelector('#wiw-hour-table tbody tr.wiw-hour-mobile-hidden[data-selected="1"]');
+      urenUitgeklapt=!urenUitgeklapt;
+      synchroniseerUren();
+      if(!keuze)return;
+      const rect=keuze.getBoundingClientRect();
+      if(rect.height && (rect.top<12||rect.bottom>window.innerHeight-12)){
+        const marge=keuze.style.scrollMarginBlock;
+        keuze.style.scrollMarginBlock="12px";
+        keuze.scrollIntoView({block:"nearest",inline:"nearest",behavior:"instant"});
+        keuze.style.scrollMarginBlock=marge;
+      }
+    });
     paneel.insertBefore(knop,scroll.nextSibling);
   }
   const mobiel=mq.matches;
