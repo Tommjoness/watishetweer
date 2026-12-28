@@ -108,6 +108,8 @@
 /* De vertaallaag vertaalt geen CSS-content: in het Engels (html lang="en-GB")
    staat de status hier in het Engels (audit 6 oktober, F08). */
 html[lang^="en"] #brief[data-q1-briefing-pending]::after,html[lang^="en"] #brief[data-knmi-briefing-pending]::after{content:"Updating the forecast…"}
+/* Temperatuur en wind hangen niet van de radar af en wachten daarom niet mee (P27); boven een cachesamenvatting wel. */
+#brief[data-knmi-rest-zichtbaar]:not([data-q1-briefing-pending]) .brief-rest{visibility:visible}
 #chart:has(#hit:focus-visible){outline:2px solid var(--ink);outline-offset:3px}
 /* De grafiek zelf draagt de focusrand bij toetsenbordgebruik; het tikvlak niet. */
 #hit:focus{outline:none}

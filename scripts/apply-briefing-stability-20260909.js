@@ -49,6 +49,15 @@ let knmiBriefingData=null,knmiBriefingToken=0;
    dan staat de modeltekst al in beeld en werkt de radar hem daarna bij; anders
    bleef het tekstvak bij een trage radar (4 tot 7,5 s) leeg. */
 const KNMI_BRIEFING_MAX_MS=1000;
+/* Alleen de neerslagzinnen hangen van de radar af. Temperatuur en wind (.brief-rest) mogen tijdens het wachten al
+   in beeld, behalve boven een cachesamenvatting (q1), waar alles voorlopig is. De briefing zelf blijft verborgen:
+   valt het omhulsel weg, dan blijft alles wachten. Bij een korte neerslagzin zou de status over de rest vallen. */
+function knmiBriefingRestTonen(el){
+  const rest=el.querySelector(".brief-rest");
+  if(!rest||!rest.textContent.trim()||el.hasAttribute("data-q1-briefing-pending")||el.textContent.length-rest.textContent.length<40)return;
+  el.setAttribute("data-knmi-rest-zichtbaar","");
+  el.removeAttribute("aria-hidden");
+}
 function knmiBriefingBegin(data){
   if(!data||knmiBriefingData===data)return null;
   const token=String(++knmiBriefingToken),el=document.getElementById("brief");
@@ -57,6 +66,8 @@ function knmiBriefingBegin(data){
     el.setAttribute("aria-hidden","true");
     el.setAttribute("aria-busy","true");
     el.setAttribute("data-knmi-briefing-pending",token);
+    el.removeAttribute("data-knmi-rest-zichtbaar");
+    knmiBriefingRestTonen(el);
   }
   setTimeout(()=>knmiBriefingEinde(null,token),KNMI_BRIEFING_MAX_MS);
   return token;
@@ -66,6 +77,7 @@ function knmiBriefingEinde(data,token){
   const el=document.getElementById("brief");
   if(!el||!token||el.getAttribute("data-knmi-briefing-pending")!==String(token))return;
   el.removeAttribute("data-knmi-briefing-pending");
+  el.removeAttribute("data-knmi-rest-zichtbaar");
   if(!el.hasAttribute("data-q1-briefing-pending")){
     el.style.visibility="";
     el.removeAttribute("aria-hidden");
@@ -91,6 +103,11 @@ const KNMI_FINALLY_NIEUW=`  }catch(e){}finally{
   }
 }`;
 
+/* De interpretatielaag zet eerst de neerslagzinnen en daarna de rest; het omhulsel houdt die twee uit elkaar, ook
+   na vertaling (de vertaallaag bewaart inline elementen, commentaarmarkeringen niet). */
+const REST_OUD='el.innerHTML=nbsp(voor+" "+rest);';
+const REST_NIEUW='el.innerHTML=nbsp(voor+\' <span class="brief-rest">\'+rest+"</span>");';
+
 function exactEen(bron,oud,nieuw,label){
   const n=String(bron).split(oud).length-1;
   if(n!==1)throw new Error(`${label}: verwacht exact één anker, gevonden ${n}.`);
@@ -107,6 +124,7 @@ function pasHtmlToe(html){
   bron=exactEen(bron,KNMI_STATE_OUD,KNMI_STATE_NIEUW,"knmi-briefing-state");
   bron=exactEen(bron,KNMI_REQUEST_OUD,KNMI_REQUEST_NIEUW,"knmi-briefing-start");
   bron=exactEen(bron,KNMI_FINALLY_OUD,KNMI_FINALLY_NIEUW,"knmi-briefing-einde");
+  bron=exactEen(bron,REST_OUD,REST_NIEUW,"briefing-rest");
   return bron;
 }
 
@@ -133,4 +151,4 @@ function main(){
 }
 
 if(require.main===module)main();
-module.exports={OUT,MARKER,KNMI_MARKER,Q1_OWNER,CACHE_BRIEF_OUD,CACHE_BRIEF_NIEUW,LOAD_START_OUD,LOAD_START_NIEUW,LOAD_EIND_OUD,LOAD_EIND_NIEUW,KNMI_STATE_OUD,KNMI_STATE_NIEUW,KNMI_REQUEST_OUD,KNMI_REQUEST_NIEUW,KNMI_FINALLY_OUD,KNMI_FINALLY_NIEUW,exactEen,pasHtmlToe,htmlBestanden,main};
+module.exports={OUT,MARKER,KNMI_MARKER,Q1_OWNER,CACHE_BRIEF_OUD,CACHE_BRIEF_NIEUW,LOAD_START_OUD,LOAD_START_NIEUW,LOAD_EIND_OUD,LOAD_EIND_NIEUW,KNMI_STATE_OUD,KNMI_STATE_NIEUW,KNMI_REQUEST_OUD,KNMI_REQUEST_NIEUW,KNMI_FINALLY_OUD,KNMI_FINALLY_NIEUW,REST_OUD,REST_NIEUW,exactEen,pasHtmlToe,htmlBestanden,main};
