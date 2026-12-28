@@ -541,6 +541,7 @@
     "Pollendata voor het huidige uur niet beschikbaar": "Pollen data for the current hour unavailable",
     "Geen pollendata voor deze locatie": "No pollen data for this location",
     "Geen noemenswaardige concentraties": "No significant concentrations",
+    "Luchtkwaliteit wordt opgehaald…": "Loading air quality…",
     "Luchtkwaliteit is voor deze locatie niet beschikbaar.": "Air quality is not available for this location.",
     "Pollenwaarden zijn een verwachting van CAMS; de werkelijke blootstelling kan lokaal verschillen.": "Pollen values are a CAMS forecast; actual exposure can vary locally.",
     "Pollenwaarden zijn een verwachting van CAMS; de werkelijke blootstelling kan lokaal verschillen. Het niveau (weinig tot zeer veel) volgt de pollenschaal van het National Allergy Bureau (AAAAI).": "Pollen values are a CAMS forecast; actual exposure can vary locally. The level (low to very high) follows the pollen scale of the National Allergy Bureau (AAAAI).",

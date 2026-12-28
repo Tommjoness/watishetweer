@@ -151,6 +151,7 @@ function hardenLoad(html){
   if(catchPos<0||eindPos<0)throw new Error("Catchgrenzen van load() niet gevonden.");
   const nieuweCatch=`  }catch(err){
     if(mijnBeurt!==laadTeller) return;
+    S.luchtBeurt=null;
     const oud=ls.get(KEY_D,null);
     const offline=typeof navigator!=="undefined"&&navigator.onLine===false;
     const timeout=!!(err&&err.name==="AbortError");
