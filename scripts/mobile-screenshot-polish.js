@@ -324,7 +324,14 @@ function corrigeerPollenPresentatie(){
 
 /* Bronnen zijn zelfstandige items. Ook een later/dynamisch toegevoegde KNMI-
    attributie wordt in dezelfde bronrij opgenomen; losse slash/middendot-tekst
-   mag nooit als zelfstandig teken blijven wrappen. */
+   mag nooit als zelfstandig teken blijven wrappen.
+   Een bron wordt herkend aan het webadres, niet aan de zichtbare naam: die kan al vertaald zijn als de Engelse
+   laag eerder klaar is dan de app. */
+const BRON_HOST={
+  "Open-Meteo":"open-meteo.com","Weather Data Provided by Visual Crossing":"visualcrossing.com","WeatherAPI.com":"weatherapi.com",
+  "CAMS":"atmosphere.copernicus.eu","MeteoAlarm":"meteoalarm.org","National Weather Service":"weather.gov",
+  "BigDataCloud":"bigdatacloud.com","© OpenStreetMap-bijdragers":"openstreetmap.org"
+};
 function structureerBronnen(){
   const footer=document.querySelector("footer");if(!footer)return false;
   const bron=[...footer.children].find(el=>el.classList&&el.classList.contains("bron")&&!/Privacy\s*&/i.test(el.textContent||""));
@@ -332,7 +339,7 @@ function structureerBronnen(){
   let knmi=false;
 
   if(!bron.classList.contains("bron-bronnen")){
-    const links=[...bron.querySelectorAll("a")],pak=naam=>links.find(a=>(a.textContent||"").trim()===naam);
+    const links=[...bron.querySelectorAll("a")],pak=naam=>links.find(a=>String(a.hostname||"").replace(/^www\./,"")===BRON_HOST[naam]);
     const open=pak("Open-Meteo"),cams=pak("CAMS"),alarm=pak("MeteoAlarm"),nws=pak("National Weather Service"),bdc=pak("BigDataCloud"),osm=pak("© OpenStreetMap-bijdragers");
     if(!open||!cams||!alarm||!nws||!bdc||!osm)return false;
     knmi=/\bKNMI\b/i.test(bron.textContent||"");

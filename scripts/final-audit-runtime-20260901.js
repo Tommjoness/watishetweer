@@ -352,7 +352,7 @@ function avondTegels(){try{uvMorgen();zonurenMorgen();}catch(_){}}
    bestaande tekst ("geen pollen"). */
 const POLLEN_SCHAAL={gras:[5,20,200],berk:[15,90,1500],els:[15,90,1500],olijf:[15,90,1500],bijvoet:[10,50,500],ambrosia:[10,50,500]};
 const POLLEN_WOORD={gras:"graspollen",berk:"berkenpollen",els:"elzenpollen",olijf:"olijfpollen",bijvoet:"bijvoetpollen",ambrosia:"ambrosiapollen"};
-const POLLEN_BRON=" Het niveau (weinig tot zeer veel) volgt de pollenschaal van het National Allergy Bureau (AAAAI).";
+const POLLEN_UITLEG="Pollenwaarden zijn een verwachting van CAMS; de werkelijke blootstelling kan lokaal verschillen. Het niveau (weinig tot zeer veel) volgt de pollenschaal van het National Allergy Bureau (AAAAI).";
 function pollenNiveau(){
   try{
     document.querySelectorAll("#aq .stat").forEach(t=>{
@@ -367,8 +367,9 @@ function pollenNiveau(){
       sub.textContent=woord+" "+POLLEN_WOORD[soort]+" verwacht voor dit uur.";
       val.setAttribute("data-pollen-niveau",niveau);
     });
-    const uitleg=[...document.querySelectorAll("#app p, #app .hint")].find(el=>/^Pollenwaarden zijn een verwachting van CAMS/.test(String(el.textContent||"").trim()));
-    if(uitleg&&!/National Allergy Bureau/.test(uitleg.textContent))uitleg.textContent=String(uitleg.textContent).trim()+POLLEN_BRON;
+    /* De hele uitleg in één keer, op het vaste element: de tekst die er staat kan al Engels zijn. */
+    const uitleg=document.getElementById("pollenhint");
+    if(uitleg&&uitleg.textContent!==POLLEN_UITLEG)uitleg.textContent=POLLEN_UITLEG;
   }catch(_){}
 }
 let luchtFrame=0;

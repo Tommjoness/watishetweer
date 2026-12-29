@@ -1547,6 +1547,7 @@
     [/^1 plaats gevonden\.$/, () => "1 place found."],
     [/^Zonsondergang over (\d+) uur en (\d+) (?:minuut|minuten), (vandaag|morgen) om (\d{1,2}:\d{2})\.$/, (m) => `Sunset in ${m[1]} ${meervoud(m[1], "hour", "hours")} and ${m[2]} ${meervoud(m[2], "minute", "minutes")}, ${vandaagMorgen(m[3])} at ${m[4]}.`],
     [/^Zonsopkomst over (\d+) uur en (\d+) (?:minuut|minuten), (vandaag|morgen) om (\d{1,2}:\d{2})\.$/, (m) => `Sunrise in ${m[1]} ${meervoud(m[1], "hour", "hours")} and ${m[2]} ${meervoud(m[2], "minute", "minutes")}, ${vandaagMorgen(m[3])} at ${m[4]}.`],
+    [/^(Zonsondergang|Zonsopkomst) over (\d+) uur, (vandaag|morgen) om (\d{1,2}:\d{2})\.$/, (m) => `${m[1] === "Zonsondergang" ? "Sunset" : "Sunrise"} in ${m[2]} ${meervoud(m[2], "hour", "hours")}, ${vandaagMorgen(m[3])} at ${m[4]}.`],
     [/^Actieve nacht tot zonsopkomst (\d{1,2}:\d{2})$/, (m) => `Current night, until sunrise at ${m[1]}`],
 
     /* Temperatuur, gevoel, wind */
@@ -1659,6 +1660,8 @@
     [new RegExp(`^Gemiddeld zicht: ${G} km$`), (m) => `Average visibility: ${getal(m[1])} km`],
     [new RegExp(`^(Slecht|Beperkt) zicht: ${G} km\\.$`), (m) => `${m[1] === "Slecht" ? "Poor" : "Reduced"} visibility: ${getal(m[2])} km.`],
     [/^(Maanondergang|Maanopkomst) om (\d{1,2}:\d{2})\.$/, (m) => `${m[1] === "Maanondergang" ? "Moonset" : "Moonrise"} at ${m[2]}.`],
+    /* Nacht waarin de maan eerst onder- en daarna weer opgaat (of vaker). */
+    [/^Maan: (maan (?:op|onder) \d{1,2}:\d{2}(?: · maan (?:op|onder) \d{1,2}:\d{2})+)$/, (m) => "Moon: " + m[1].replace(/maan op/g, "moonrise").replace(/maan onder/g, "moonset")],
     [/^(nieuwe maan|wassende sikkel|eerste kwartier|wassende maan|volle maan|afnemende maan|laatste kwartier|afnemende sikkel), (\d+) procent verlicht$/, (m) => `${MAANFASE[m[1]]}, ${m[2]} per cent illuminated`],
     [/^Beste periode: (\d{1,2}:\d{2})–(\d{1,2}:\d{2})\.$/, (m) => `Best period: ${m[1]}–${m[2]}.`],
     [/^Beste periode: nu tot (\d{1,2}:\d{2})\.$/, (m) => `Best period: now until ${m[1]}.`],
