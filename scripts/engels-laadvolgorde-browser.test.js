@@ -67,17 +67,18 @@ const lees=page=>page.evaluate(hosts=>{
   const net=x=>String(x||"").replace(/\s+/g," ").trim(),ziet=e=>!!e&&e.getClientRects().length>0&&getComputedStyle(e).visibility!=="hidden",regels=[];
   const app=document.getElementById("app"),w=document.createTreeWalker(document.body,NodeFilter.SHOW_ELEMENT);
   for(let e=w.currentNode;e;e=w.nextNode()){if(/^(SCRIPT|STYLE)$/.test(e.tagName))continue;const pad=(e.id?"#"+e.id:e.tagName.toLowerCase()+(e.classList[0]?"."+e.classList[0]:""));
+    /* Verborgen laadstatus: de app maakt die alleen aan als het laden even duurde. Een zichtbare telt volledig mee. */
+    const laad=e.closest("#state,#locatie-laadstatus");if(laad&&!ziet(laad))continue;
     for(const a of ["aria-label","title","placeholder","alt","hidden","role","lang"])if(e.hasAttribute(a))regels.push(pad+" @"+a+"="+net(e.getAttribute(a)));
     /* Zonurentegel: welke van twee juiste zinnen er staat, hangt ook in het Nederlands af van de laatste renderlaag. */
-    /* Laadstatus: blijft verborgen achter als het laden even duurde; hieronder apart getoetst. */
-    if(e.matches(".stat.zon .ssub")||e.closest("#state,#locatie-laadstatus"))continue;
+    if(e.matches(".stat.zon .ssub"))continue;
     let t="";for(const n of e.childNodes)if(n.nodeType===3)t+=n.data;if(net(t))regels.push(pad+" | "+net(t));}
   const footer=document.querySelector("#app footer"),links=[...footer.querySelectorAll("a[href]")].filter(a=>hosts.includes(a.hostname)||/knmi\.nl$/.test(a.hostname)),breed=document.documentElement.clientWidth;
   const rij=a=>{const b=a.getBoundingClientRect();return {naam:net(a.textContent),host:a.hostname,l:b.left,r:b.right,h:b.height};};
   return {volgorde:window.__volgorde||[],lang:document.documentElement.lang,regels:regels.filter(x=>!/zondag|#place|\bago\b|geleden/.test(x)),
     pollen:net(document.getElementById("pollenhint").textContent),zicht:net(document.getElementById("vissub").textContent),niveau:[...app.querySelectorAll("[data-pollen-niveau]")].map(e=>e.getAttribute("data-pollen-niveau")),
     label:net((footer.querySelector(".bronlabel")||{}).textContent),bronnen:links.filter(ziet).map(rij),hosts:[...new Set(links.map(a=>a.hostname))],
-    maan:[...document.querySelectorAll("#nights .nachtmaanregel")].map(e=>net(e.textContent)),laadt:["state","locatie-laadstatus"].some(id=>{const e=document.getElementById(id);return ziet(e)&&!!net(e.textContent);}),
+    maan:[...document.querySelectorAll("#nights .nachtmaanregel")].map(e=>net(e.textContent)),laad:["state","locatie-laadstatus"].map(id=>document.getElementById(id)).filter(Boolean).map(e=>({id:e.id,zichtbaar:ziet(e),rol:e.getAttribute("role"),live:e.getAttribute("aria-live")})),
     zon:(document.getElementById("gust")||{getAttribute(){return "";}}).getAttribute("aria-label")||"",
     breed,overloop:document.documentElement.scrollWidth-breed};
 },HOSTS);
@@ -86,7 +87,8 @@ const eis=(ok,tekst)=>{if(ok)return;if(METEN)fout.push(tekst);else assert(ok,tek
 /* Wat iedere Engelse weergave moet laten zien, los van de volgorde. */
 function toets(m,L,namen,taal){
   const T=x=>taal==="en"?vertaler.vertaal(x):x;
-  eis(!m.laadt,`${L}: laadstatus blijft staan`);
+  eis(m.laad.some(x=>x.id==="state"),`${L}: laadstatus #state ontbreekt`);
+  for(const x of m.laad){eis(!x.zichtbaar,`${L}: laadstatus #${x.id} blijft staan`);eis(x.rol==="status"&&x.live==="polite",`${L}: laadstatus #${x.id} wordt niet voorgelezen (${x.rol}, ${x.live})`);}
   eis(m.pollen===T(POLLEN_NL),`${L}: uitleg van de pollenschaal onvolledig: "${m.pollen}"`);
   eis(m.zicht===T("Goed zicht."),`${L}: zichttekst "${m.zicht}"`);
   /* CAMS levert pollen alleen voor Europa; buiten Europa hoort er geen niveau te staan. */
