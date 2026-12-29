@@ -104,7 +104,8 @@ function synchroniseerNachtzicht(){
 function synchroniseerZichttekst(){
   const waarde=document.getElementById("vis"),sub=document.getElementById("vissub");
   if(!waarde||!sub)return;
-  if(waarde.textContent.trim().startsWith("10+")&&/meer dan tien kilometer|tien kilometer of meer/i.test(sub.textContent))sub.textContent="Goed zicht.";
+  /* De meetwaarde beslist, niet de zin ernaast: die kan al vertaald zijn. */
+  if(waarde.textContent.trim().startsWith("10+")&&sub.textContent!=="Goed zicht.")sub.textContent="Goed zicht.";
 }
 
 function synchroniseerAlles(){synchroniseerUren();synchroniseerNachtzicht();synchroniseerZichttekst();}
