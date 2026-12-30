@@ -209,4 +209,10 @@ async function controleer(browserType,naam){
   /* Sectienavigatie: tikken navigeert alleen en haalt geen weer op (eigen bestand, zelfde browsers). */
   const nav=require("child_process").spawnSync(process.execPath,[path.join(__dirname,"browser-sectienavigatie-verzoeken.test.js")],{stdio:"inherit"});
   if(nav.status!==0)process.exit(nav.status||1);
+  /* P27: de radarwacht houdt alleen de neerslagzin tegen en laat die nooit de radar tegenspreken. */
+  const wacht=require("child_process").spawnSync(process.execPath,[path.join(__dirname,"scripts","radarwacht-browser.test.js")],{stdio:"inherit"});
+  assert.equal(wacht.status,0,"radarwacht van de samenvatting faalt");
+  /* Engels: de laadvolgorde van app en vertaling mag niets uitmaken voor pollenuitleg, bronnen en maanregels. */
+  const engels=require("child_process").spawnSync(process.execPath,[path.join(__dirname,"scripts","engels-laadvolgorde-browser.test.js")],{stdio:"inherit"});
+  assert.equal(engels.status,0,"Engelse weergave hangt af van de laadvolgorde");
 })().catch(err=>{console.error(err);process.exit(1);});

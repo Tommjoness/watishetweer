@@ -68,6 +68,9 @@ const verwacht = {
     "In Oss, July is the warmest month, with an average daytime high of 24 °C; in January, the average night-time low is 0 °C. Each year brings about 740 mm of precipitation and roughly 1,750 hours of sunshine.",
   "Geen gunstig kijkvenster door neerslag, bewolking en maanlicht.": "No favourable viewing window because of precipitation, cloud and moonlight.",
   "Zonsondergang over 1 uur en 1 minuten, vandaag om 21:46.": "Sunset in 1 hour and 1 minute, today at 21:46.",
+  "Zonsopkomst over 10 uur, morgen om 07:30.": "Sunrise in 10 hours, tomorrow at 07:30.",
+  "Zonsondergang over 1 uur, vandaag om 21:46.": "Sunset in 1 hour, today at 21:46.",
+  "Maan: maan onder 18:50 · maan op 04:34": "Moon: moonset 18:50 · moonrise 04:34",
   /* Externe tekstcontrole (3 okt): nachtlabel met beide dagen, "falling" in plaats van
      "there is snow" (dat kan ook "er ligt sneeuw" betekenen), Beaufortnamen van de Met
      Office, de twee-uurskans als hoogste uurkans en de kleur één keer in de waarschuwing. */
