@@ -69,6 +69,24 @@ const RUNTIME=`<script id="${RUNTIME_ID}">
 const mq=window.matchMedia("(max-width:900px)");
 let urenUitgeklapt=false,gepland=false;
 
+/* Brengt het gekozen uur na uitklappen vrij in beeld: niet onder de vaste tabelkop of de plaatsbalk (met zijn verloop), met
+   12 px ruimte. De plaatsbalk verschijnt pas bij omhoog scrollen: hij telt dus altijd mee als er gescrold wordt.
+   Een klik zonder aanwijzer (Enter, spatie of hulpsoftware: detail 0) zet ook de focus op dat uur, want de knop schuift onder de
+   tabel uit beeld. Een tik of muisklik laat de focus staan. */
+function toonGekozenUur(rij,zonderAanwijzer){
+  const kop=rij.closest("table").tHead,balk=document.getElementById("minibar"),rect=rij.getBoundingClientRect(),ruimte=12;
+  const kopHoogte=kop?kop.offsetHeight:0,balkHoogte=balk?balk.offsetHeight+Math.max(0,balk.scrollHeight-balk.clientHeight):0;
+  const bedekt=Math.max(kopHoogte,balkHoogte?balk.getBoundingClientRect().top+balkHoogte:0);
+  if(rect.height&&(rect.top<bedekt+ruimte||rect.bottom>window.innerHeight-ruimte)){
+    const marge=rij.style.scrollMarginBlock;
+    rij.style.scrollMarginBlock=(Math.max(kopHoogte,balkHoogte?balk.offsetTop+balkHoogte:0)+ruimte)+"px "+ruimte+"px";
+    rij.scrollIntoView({block:"nearest",inline:"nearest",behavior:"instant"});
+    rij.style.scrollMarginBlock=marge;
+  }
+  const uur=zonderAanwijzer&&rij.querySelector(".wiw-hour-pick");
+  if(uur)uur.focus({preventScroll:true});
+}
+
 function synchroniseerUren(){
   const scroll=document.getElementById("wiw-hour-scroll"),table=document.getElementById("wiw-hour-table"),paneel=document.getElementById("wiw-hour-panel");
   if(!scroll||!table||!paneel)return;
@@ -76,19 +94,12 @@ function synchroniseerUren(){
   let knop=document.getElementById("wiw-hour-toggle");
   if(!knop){
     knop=document.createElement("button");knop.type="button";knop.id="wiw-hour-toggle";knop.className="wiw-hour-toggle";knop.setAttribute("aria-controls","wiw-hour-table");
-    knop.addEventListener("click",function(){
+    knop.addEventListener("click",function(ev){
       const keuze=!urenUitgeklapt&&mq.matches&&knop.dataset.uurToevoeging
         &&document.querySelector('#wiw-hour-table tbody tr.wiw-hour-mobile-hidden[data-selected="1"]');
       urenUitgeklapt=!urenUitgeklapt;
       synchroniseerUren();
-      if(!keuze)return;
-      const rect=keuze.getBoundingClientRect();
-      if(rect.height && (rect.top<12||rect.bottom>window.innerHeight-12)){
-        const marge=keuze.style.scrollMarginBlock;
-        keuze.style.scrollMarginBlock="12px";
-        keuze.scrollIntoView({block:"nearest",inline:"nearest",behavior:"instant"});
-        keuze.style.scrollMarginBlock=marge;
-      }
+      if(keuze)toonGekozenUur(keuze,ev.detail===0);
     });
     paneel.insertBefore(knop,scroll.nextSibling);
   }

@@ -22,11 +22,14 @@
    G. Wintertijd (25 oktober 2026): "02:00 (zomertijd)" en "02:00 (wintertijd)" zijn eenduidig, ook voor de schermlezer, en de
       selectie blijft op hetzelfde instant als een verversing de provider-offset wijzigt.
    H. Engels: aanduidingen, knoppen, meldingen en lege toestand.
+   K. Uitklappen met een gekozen uur achter "Alle uren bekijken": dat uur staat vrij in beeld, niet onder de vaste tabelkop of
+      plaatsbalk; bij Enter en spatie is ook de focus daar zichtbaar, een tik verplaatst de focus niet.
+      Met --webkit draait alleen K, in WebKit (aangeroepen door browser-staff-audit-20260826.test.js).
 
    Draait na: npm run build:cloudflare */
 
 const fs=require("fs"),path=require("path"),http=require("http"),assert=require("assert");
-const {chromium}=require("playwright");
+const {chromium,webkit}=require("playwright");
 
 const OUT=process.env.WIW_PUBLIC||path.join(__dirname,"..","public");
 if(!fs.existsSync(path.join(OUT,"index.html")))throw new Error("public/index.html ontbreekt; draai eerst de build.");
@@ -115,9 +118,98 @@ const sleutel=iso0=>String(Date.parse(iso0));
 const eerlijk=async (page,fouten,wat)=>{assert.deepEqual(fouten,[],wat+": scriptfouten "+fouten.join(" | "));};
 let n=0;const ok=(c,m)=>{assert(c,m);n++;};const gelijk=(a,b,m)=>{assert.deepStrictEqual(a,b,m);n++;};
 
+/* ---------- K: uitklappen met een gekozen verborgen uur, op gewone telefoonhoogtes ---------- */
+const VRIJ=12,TOL=1;/* 12 px vrije ruimte, 1 px tolerantie voor afronding van de scrollpositie. */
+const beeld=page=>page.evaluate(()=>{
+  const rij=document.querySelector('#wiw-hour-table tbody tr[data-selected="1"]'),t=document.getElementById("wiw-hour-toggle"),a=document.activeElement;
+  const vrij=(e,b)=>{for(const y of [b.top+1,(b.top+b.bottom)/2,b.bottom-1])for(const f of [.02,.5,.98]){const x=document.elementFromPoint(b.left+(b.right-b.left)*f,y);if(!x||!e.contains(x))return false;}return true;};
+  /* Wat werkelijk vast over de tabel ligt, onafhankelijk van de productcode gemeten; de plaatsbalk met zijn verloop. */
+  const bar=document.getElementById("minibar"),bb=bar.getBoundingClientRect(),kop=document.querySelector("#wiw-hour-table thead th").getBoundingClientRect();
+  const dek=Math.max(0,kop.bottom,bb.height?bb.bottom+(parseFloat(getComputedStyle(bar,"::after").height)||0):0);
+  const r=rij.getBoundingClientRect(),f=a.getBoundingClientRect(),cs=getComputedStyle(a),ring=(parseFloat(cs.outlineWidth)||0)+Math.max(0,parseFloat(cs.outlineOffset)||0);
+  return {y:scrollY,x:scrollX,h:innerHeight,rij:rij.dataset.instant,top:r.top,bottom:r.bottom,hoog:r.height,dek,rijVrij:r.height>0&&vrij(rij,r),
+    open:t.getAttribute("aria-expanded"),focusUur:a.closest&&a.closest("#wiw-hour-table tbody tr")?a.closest("tr").dataset.instant:null,focusKnop:a===t,
+    ring:a.matches(":focus-visible")&&cs.outlineStyle!=="none"&&parseFloat(cs.outlineWidth)>=1,ringTop:f.top-ring,ringBottom:f.bottom+ring,focusVrij:f.height>0&&vrij(a,f),
+    naam:a.getAttribute("aria-label")||"",ingedrukt:a.getAttribute("aria-pressed"),overloop:document.documentElement.scrollWidth-document.documentElement.clientWidth};
+});
+async function uitklappen(browser,root,motor){
+  const nuIso="2026-07-22T12:10:00Z",vergroot=page=>page.addStyleTag({content:"#wiw-hour-table,#wiw-hour-table *,#wiw-hour-toggle{font-size:24px!important}#minibar *{font-size:30px!important}"});
+  for(const w of [320,360,390,430])for(const h of [568,664])for(const taal of ["nl","en"]){
+    const {context,page,fouten}=await open(browser,root,{w,h,nuIso,offsetS:7200,taal:taal==="en"?"en":undefined});
+    try{
+      const knop=page.locator("#wiw-hour-toggle");
+      /* rij: tabelrij (8 = eerste verborgen, -1 = laatste); boven: plaats van de knop in het scherm, null = midden. */
+      const stap=async(rij,hoe,boven,wat)=>{
+        const L=`K: ${motor} ${w}x${h} ${taal}, ${wat}, ${hoe}: `;
+        if(await knop.getAttribute("aria-expanded")==="true")await knop.evaluate(e=>e.click());
+        const uur=await page.evaluate(i=>{const r=[...document.querySelectorAll("#wiw-hour-table tbody tr")].at(i);uurKiesInstant(Number(r.dataset.instant),true);return r.dataset.instant;},rij);
+        await page.waitForFunction(()=>document.getElementById("wiw-hour-toggle").hasAttribute("data-uur-verwijzing"));
+        await page.evaluate(b=>{const e=document.getElementById("wiw-hour-toggle"),r=e.getBoundingClientRect();document.activeElement.blur();window.scrollTo(0,scrollY+r.top-(b===null?(innerHeight-r.height)/2:b));},boven);
+        await sleep(250);
+        const voor=await page.evaluate(()=>({y:scrollY,x:scrollX,onder:document.getElementById("wiw-hour-toggle").getBoundingClientRect().bottom}));
+        if(hoe==="tik")await page.touchscreen.tap(w/2,voor.onder-8);
+        else{await knop.evaluate(e=>e.focus({preventScroll:true}));await page.keyboard.press(hoe);}
+        await page.waitForFunction(()=>document.getElementById("wiw-hour-toggle").getAttribute("aria-expanded")==="true");await sleep(300);
+        const m=await beeld(page);
+        gelijk(m.rij,uur,L+"het gekozen uur blijft gekozen");
+        ok(m.rijVrij&&m.top>=m.dek+VRIJ-TOL&&m.bottom<=m.h-VRIJ+TOL,L+`gekozen uur vrij in beeld met ${VRIJ}px ruimte (rij ${m.top.toFixed(1)}-${m.bottom.toFixed(1)}, bedekt tot ${m.dek.toFixed(1)}, scherm ${m.h})`);
+        ok(m.x===voor.x&&m.overloop<=0,L+"geen horizontale verschuiving of overloop");
+        if(hoe==="tik")ok(m.focusUur===null,L+"een tik verplaatst de focus niet naar de tabel");
+        else{
+          gelijk(m.focusUur,uur,L+"focus staat op het gekozen uur");
+          ok(m.ring&&m.focusVrij&&m.ringTop>=m.dek&&m.ringBottom<=m.h,L+`focusring zichtbaar en onbedekt (${m.ringTop.toFixed(1)}-${m.ringBottom.toFixed(1)})`);
+          ok(m.naam&&m.ingedrukt==="true",L+"het gefocuste uur heeft een naam en de status gekozen ("+m.naam+")");
+        }
+        return {voor,m,L};
+      };
+      const a=await stap(8,"tik",null,"eerste verborgen uur, knop midden");ok(Math.abs(a.m.y-a.voor.y)<1,a.L+"geen scroll als het uur al vrij in beeld staat");
+      await stap(8,"tik",10,"eerste verborgen uur, knop bovenin");
+      await stap(8,"Enter",10,"eerste verborgen uur, knop bovenin");
+      await stap(17,"tik",null,"verborgen uur");
+      await stap(17,"Enter",null,"verborgen uur");
+      await stap(-1,"Space",null,"laatste uur");
+      if(h===568){await vergroot(page);await stap(17,"tik",null,"tekst 200%");await stap(8,"Space",10,"tekst 200%, knop bovenin");}
+      await eerlijk(page,fouten,`uitklappen ${motor} ${w}x${h} ${taal}`);
+    }finally{await context.close();}
+  }
+  /* Verversing, plaatswissel (heen, en terug uit de cache), inklappen en uitklappen zonder eigen keuze. */
+  const {context,page,fouten}=await open(browser,root,{w:390,h:664,nuIso,offsetS:7200});
+  try{
+    const knop=page.locator("#wiw-hour-toggle"),L=`K: ${motor} `,y=()=>page.evaluate(()=>scrollY);
+    /* WebKit scrolt een pas gefocuste knop pas bij het volgende beeld in zicht. Klapt de lijst eerder uit, dan mag die late scroll het gekozen uur niet wegduwen. */
+    await page.evaluate(()=>{uurKiesInstant(Number(document.querySelectorAll("#wiw-hour-table tbody tr")[9].dataset.instant),true);document.getElementById("wiw-hour-toggle").scrollIntoView({block:"center"});});await sleep(250);
+    const direct0=await y();await page.evaluate(()=>{const k=document.getElementById("wiw-hour-toggle");k.focus();k.click();});await sleep(400);
+    const direct=await beeld(page);ok(direct.rijVrij&&Math.abs(direct.y-direct0)<1,L+"direct uitklappen na focus: het gekozen uur blijft in beeld ("+direct0+" → "+direct.y+")");
+    await knop.evaluate(e=>e.click());await page.evaluate(()=>{const r=document.querySelector("#wiw-hour-table tbody tr");uurKiesInstant(Number(r.dataset.instant),true);document.activeElement.blur();});await sleep(200);
+    await knop.evaluate(e=>e.scrollIntoView({block:"center"}));await sleep(200);
+    let y0=await y();await knop.focus();await page.keyboard.press("Enter");await sleep(250);
+    let m=await beeld(page);ok(m.open==="true"&&m.focusKnop&&await y()===y0,L+"zonder eigen keuze: geen scroll en de focus blijft op de knop");
+    await page.keyboard.press("Enter");await sleep(250);
+    const uur=await page.evaluate(()=>{const r=document.querySelectorAll("#wiw-hour-table tbody tr")[17];uurKiesInstant(Number(r.dataset.instant),true);return r.dataset.instant;});await sleep(250);
+    await knop.focus();await page.keyboard.press("Enter");await sleep(300);y0=await y();
+    await page.evaluate(()=>{S.op=0;weatherNowVerversTick();});await sleep(900);
+    m=await beeld(page);gelijk([m.rij,m.focusUur,m.open],[uur,uur,"true"],L+"verversing behoudt keuze, focus en uitgeklapte lijst");ok(Math.abs(await y()-y0)<1&&m.rijVrij,L+"verversing scrolt niet");
+    for(const [lat,lon,naam] of [[52.0907,5.1214,"Utrecht"],[52.37,4.9,"Amsterdam"]]){
+      await page.evaluate(x=>{load(x[0],x[1],x[2],false,true,"NL");},[lat,lon,naam]);await page.waitForFunction(n=>S.label===n&&document.querySelectorAll("#wiw-hour-table tbody tr").length>8,naam);await sleep(700);
+      ok(Math.abs(await y()-y0)<1,L+"plaatswissel naar "+naam+" scrolt niet");
+    }
+    await knop.evaluate(e=>e.scrollIntoView({block:"center"}));await knop.tap();await sleep(250);
+    m=await page.evaluate(()=>({open:document.getElementById("wiw-hour-toggle").getAttribute("aria-expanded"),zichtbaar:[...document.querySelectorAll("#wiw-hour-table tbody tr")].filter(r=>r.offsetHeight).length}));
+    gelijk(m,{open:"false",zichtbaar:8},L+"inklappen toont weer acht uren");
+    await page.evaluate(()=>window.scrollTo(0,0));await sleep(200);await page.reload({waitUntil:"domcontentloaded"});await page.waitForFunction(()=>document.querySelectorAll("#wiw-hour-table tbody tr").length>8);await sleep(500);
+    gelijk(await knop.getAttribute("aria-expanded"),"false",L+"na herladen is de lijst ingeklapt");
+    await eerlijk(page,fouten,"uitklappen, verversing en plaatswissel "+motor);
+  }finally{await context.close();}
+}
+
 (async()=>{
   await new Promise(r=>server.listen(0,"127.0.0.1",r));
   const root="http://127.0.0.1:"+server.address().port;
+  if(process.argv.includes("--webkit")){
+    const b=await webkit.launch({headless:true});
+    try{await uitklappen(b,root,"WebKit");console.log(`Uurselectie uitklappen in WebKit: ${n} controles geslaagd.`);}finally{await b.close();server.close();}
+    return;
+  }
   const browser=await chromium.launch({headless:true,executablePath:require("./vind-browser.js").vindBrowser()||undefined});
   try{
     /* ---------- A–D, F: telefoon, juli (zomertijd, offset +02:00), 22 juli 14:10 lokaal = 12:10Z ---------- */
@@ -356,25 +448,6 @@ let n=0;const ok=(c,m)=>{assert(c,m);n++;};const gelijk=(a,b,m)=>{assert.deepStr
         ok(m.docH===j0.docH,"J: paginahoogte ongewijzigd ("+j0.docH+" → "+m.docH+") "+w+"px "+taal);
         ok(await page.evaluate(()=>{const t=document.getElementById("wiw-hour-toggle");return t.scrollWidth<=t.clientWidth+1&&document.documentElement.scrollWidth<=document.documentElement.clientWidth;}),"J: geen afgekapte tekst of horizontale overflow "+w+"px "+taal);
         ok(mut<=2,"J: de knoptekst blijft stabiel, geen schrijflus met de vertaallaag ("+mut+" mutaties in 1,5 s) "+w+"px "+taal);
-        const knop=page.locator("#wiw-hour-toggle");
-        await knop.tap();await sleep(200);
-        const controleerKeuze=async bediening=>{
-          const na=await lees(page);
-          gelijk(na.gekozen,[sleutel("2026-07-23T05:00:00Z")],"J: gekozen uur behouden "+bediening);
-          const zichtbaar=await page.evaluate(()=>{
-            const rij=document.querySelector('#wiw-hour-table tbody tr[data-selected="1"]');
-            const r=rij&&rij.getBoundingClientRect();
-            // 12 px marge met 1 px tolerantie voor afronding van de scrollpositie.
-            return !!r&&r.height>0&&r.top>=11&&r.bottom<=innerHeight-11;
-          });
-          ok(zichtbaar,"J: gekozen uur volledig in beeld "+bediening+" "+w+"px "+taal);
-        };
-        await controleerKeuze("touch");
-        await knop.tap();await sleep(200);
-        await knop.focus();
-        await page.keyboard.press("Enter");await sleep(200);
-        await controleerKeuze("Enter");
-        ok(await knop.evaluate(k=>document.activeElement===k),"J: toetsenbordfocus blijft op de knop");
         await eerlijk(page,fouten,"verwijzing "+w+" "+taal);
       }finally{await context.close();}
     }
@@ -393,6 +466,7 @@ let n=0;const ok=(c,m)=>{assert(c,m);n++;};const gelijk=(a,b,m)=>{assert.deepStr
         await eerlijk(page,fouten,"verwijzing desktop Engels");
       }finally{await context.close();}
     }
+    await uitklappen(browser,root,"Chromium");
     console.log(`Uurselectie: ${n} controles geslaagd (standaardkeuze, persistente selectie, tabel, verwijzingen, dagen, lege toestand (23:30), wintertijd, Engels, valuetext bij verversing en taalwissel, zichtbare verwijzing in de bediening, desktoptoetsenbord).`);
   }finally{await browser.close();server.close();}
 })().catch(e=>{console.error(e);process.exit(1);});
