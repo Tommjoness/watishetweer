@@ -215,4 +215,7 @@ async function controleer(browserType,naam){
   /* Engels: de laadvolgorde van app en vertaling mag niets uitmaken voor pollenuitleg, bronnen en maanregels. */
   const engels=require("child_process").spawnSync(process.execPath,[path.join(__dirname,"scripts","engels-laadvolgorde-browser.test.js")],{stdio:"inherit"});
   assert.equal(engels.status,0,"Engelse weergave hangt af van de laadvolgorde");
+  /* Uitklappen van de uurlijst in WebKit; de Chromium-ronde draait al mee in npm test. */
+  const uren=require("child_process").spawnSync(process.execPath,[path.join(__dirname,"scripts","uurselectie-browser.test.js"),"--webkit"],{stdio:"inherit"});
+  assert.equal(uren.status,0,"gekozen uur of focus niet zichtbaar na uitklappen in WebKit");
 })().catch(err=>{console.error(err);process.exit(1);});
