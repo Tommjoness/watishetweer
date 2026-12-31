@@ -302,6 +302,10 @@ function kleurToken(naam){return naam==="teal"?TEAL:naam==="carmine"?CARMINE:naa
    zo staat "Bewolkt" niet nogmaals als "kleine neerslagkans" naast 20%. */
 const basisDagen=dagen;
 dagen=function(){
+  const api=root.WeatherNowInterpretatie;
+  return api&&api.metDagAnalyses?api.metDagAnalyses(tekenDagRijen):tekenDagRijen();
+};
+function tekenDagRijen(){
   basisDagen();
   const kop=document.querySelector("#days .row.day.kop .drain"); if(kop)kop.textContent="Neerslag";
   const interpretatie=root.WeatherNowInterpretatie,beleid=root.WeatherNowKansbeleidV3;
@@ -313,7 +317,7 @@ dagen=function(){
     const huidig=neerslagWeerCode(a.code)?beleid.dagKansSamenvatting(a,basis):basis;
     cond.textContent=vervangExactForecastMoment(huidig,a.eersteTijd,h);
   });
-};
+}
 
 function vervangMaanSymbolen(){
   document.querySelectorAll("#nights .maanbij").forEach(el=>{

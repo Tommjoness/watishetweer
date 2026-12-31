@@ -3,6 +3,7 @@
 const assert=require("assert");
 const {
   analyseerNeerslagData,
+  metDagAnalyses,
   analyseerDagData,
   neerslagZin,
   neerslagKorteWeergave,
@@ -228,6 +229,29 @@ test("status en categorie volgen dezelfde afgeronde kans (decimale grenzen)",()=
     assert.equal(a.kans,kans,ruw+"%");
     assert.equal(a.status,status,ruw+"%: status volgt de afgeronde kans");
   }
+});
+
+test("dagrijen delen alleen identieke analyses binnen dezelfde render",()=>{
+  const d=basis(),tijd=d.current.time;
+  const lees=()=>analyseerDagData(d,0,tijd);
+  const a=metDagAnalyses(()=>{
+    const eerste=lees();
+    assert.strictEqual(lees(),eerste);
+    assert.notStrictEqual(metDagAnalyses(lees),eerste);
+    assert.strictEqual(lees(),eerste);
+    assert.notStrictEqual(analyseerDagData(d,1,tijd),eerste);
+    assert.notStrictEqual(analyseerDagData(d,0,123),eerste);
+    assert.notStrictEqual(analyseerDagData(d,0,"2026-07-31T20:00"),eerste);
+    assert.notStrictEqual(analyseerDagData(basis(),0,tijd),lees());
+    return eerste;
+  });
+  assert.equal(a.kans,4);
+  d.hourly.precipitation_probability[3]=90;
+  assert.equal(metDagAnalyses(lees).kans,90);
+  assert.throws(()=>metDagAnalyses(()=>{lees();throw new Error("tekenfout");}),/tekenfout/);
+  d.hourly.precipitation_probability[3]=65;
+  assert.equal(lees().kans,65);
+  assert.notStrictEqual(lees(),lees());
 });
 
 test("daganalyse van vandaag sluit verlopen dagpiek uit",()=>{
