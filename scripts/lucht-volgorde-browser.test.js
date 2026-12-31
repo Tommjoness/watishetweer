@@ -50,7 +50,7 @@ const SAMENSTELLINGEN=[
   ["geen pollendata (buiten Europa)",{modus:"normaal",gras:5,berk:0},"buiten",["aqi","pollen","zon"]],
   ["geen luchtdata",{modus:"geen"},"nl",["melding"]]];
 
-async function open(browser,root,{w,taal="nl",schema="light",pad="nl"}={}){
+async function open(browser,root,{w,taal="nl",schema="light",pad="nl",wachtOpLucht}={}){
   const mobiel=w<700;
   const context=await browser.newContext({viewport:{width:w,height:mobiel?844:936},deviceScaleFactor:1,locale:taal==="en"?"en-GB":"nl-NL",timezoneId:"Europe/Amsterdam",colorScheme:schema,serviceWorkers:"block",isMobile:mobiel,hasTouch:mobiel});
   const page=await context.newPage(),fouten=[];
@@ -67,6 +67,7 @@ async function open(browser,root,{w,taal="nl",schema="light",pad="nl"}={}){
     }
     if(u.hostname==="geocoding-api.open-meteo.com")return r.fulfill({json:{results:[]}});
     if(u.hostname==="air-quality-api.open-meteo.com"){
+      if(wachtOpLucht)await wachtOpLucht;
       if(AIR.modus==="geen")return r.fulfill({status:500,body:"{}"});
       const t=METING.slice(0,14)+"00",rij=v=>[v];
       return r.fulfill({json:{current:{european_aqi:22,us_aqi:30},hourly:{time:[t],grass_pollen:rij(AIR.gras),birch_pollen:rij(AIR.berk),alder_pollen:rij(0),mugwort_pollen:rij(0),ragweed_pollen:rij(0),olive_pollen:rij(0)}}});
@@ -130,10 +131,51 @@ function controleer(m,verwacht,w,L){
   ok(!m.hscroll,`${L}: horizontale scroll`);
 }
 
+// C437: de bron pas vrijgeven nadat de voettekst in beeld staat.
+async function controleerLateLucht(browser,root,taal,invoer,fout=false){
+  let vrij;
+  const wachtOpLucht=new Promise(resolve=>{vrij=resolve;});
+  AIR.modus=fout?"geen":"normaal";
+  const {context,page,fouten}=await open(browser,root,{w:360,taal,wachtOpLucht});
+  try{
+    const vak=page.locator("#aq");
+    assert.equal((await vak.innerText()).trim(),taal==="nl"?"Luchtkwaliteit wordt opgehaald…":"Loading air quality…");
+    const voet=page.locator("#app footer");
+    await voet.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    const voor=await voet.boundingBox();
+    assert(voor.y>=0&&voor.y<844);
+    if(invoer){
+      await page.evaluate(()=>{
+        window.voetCorrecties=0;
+        const scroll=window.scrollBy.bind(window);
+        window.scrollBy=(...args)=>{window.voetCorrecties++;return scroll(...args);};
+      });
+      await page.keyboard.press("ArrowUp");
+    }
+    vrij();
+    if(fout){
+      await page.waitForFunction(()=>/not available/.test(document.querySelector("#aq").innerText));
+    }else{
+      await page.waitForSelector("#aq .sval");
+      if(invoer){
+        assert.equal(await page.evaluate(()=>window.voetCorrecties),0,"Geen scrollcorrectie tijdens toetsenbordbediening");
+      }else{
+        const na=await voet.boundingBox();
+        assert(Math.abs(na.y-voor.y)<=2,"C437: voettekst versprongen "+voor.y+" → "+na.y);
+      }
+    }
+    assert.deepEqual(fouten,[]);
+  }finally{vrij();await context.close();}
+}
+
 server.listen(0,"127.0.0.1",async()=>{
   const root="http://127.0.0.1:"+server.address().port;
   const browser=await chromium.launch({headless:true,executablePath:require("./vind-browser.js").vindBrowser()||undefined});
   try{
+    await controleerLateLucht(browser,root,"nl",false);
+    await controleerLateLucht(browser,root,"en",true);
+    await controleerLateLucht(browser,root,"en",false,true);
     const breedtes=[320,360,390,430,768,900,901,1024,1366,1920];
     for(const [naam,air,pad,verwacht] of SAMENSTELLINGEN)for(const w of breedtes)for(const [taal,schema] of [["nl","light"],["en","dark"]]){
       Object.assign(AIR,{gras:0,berk:0},air);

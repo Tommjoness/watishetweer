@@ -1391,6 +1391,7 @@ async function load(lat,lon,label,stil,opslaan,land){
     }
     if(mijnBeurt!==laadTeller) return;   // er is inmiddels een nieuwere plaats gekozen
     S.d=vol;if(luchtVerversen)S.air=null;
+    S.luchtBeurt=luchtVerversen?mijnBeurt:null;
     S.op=Date.now(); if(!stil) S.dag=null;
     S.verversMislukt=false;
     if(opslaan) ls.set(KEY_P,{lat:coordOpslag(S.lat),lon:coordOpslag(S.lon),label:label,land:S.land});
@@ -1401,6 +1402,7 @@ async function load(lat,lon,label,stil,opslaan,land){
     urlBij();
     if(luchtVerversen)luchtBelofte.then(result=>{
       if(mijnBeurt!==laadTeller||S.d!==vol) return;
+      S.luchtBeurt=null;
       S.air=result.ok?result.value:null;
       if(result.ok)S.luchtOp=Date.now();
       ls.set(KEY_D,{d:S.d,air:S.air,airOp:S.luchtOp,label:S.label,lat:coordOpslag(S.lat),lon:coordOpslag(S.lon),op:S.op,land:S.land});
@@ -1408,6 +1410,7 @@ async function load(lat,lon,label,stil,opslaan,land){
     });
   }catch(err){
     if(mijnBeurt!==laadTeller) return;
+    S.luchtBeurt=null;
     const oud=ls.get(KEY_D,null);
     if(oud&&oud.d){
       S.d=oud.d;S.air=oud.air;S.label=oud.label;S.lat=oud.lat;S.lon=oud.lon;S.op=oud.op;S.luchtOp=Number(oud.airOp)||0;S.land=normLand(oud.land)||S.land;toonLichtvervuiling();
@@ -1449,7 +1452,52 @@ function actueelUurIndex(d){
   }
   return i<0?0:i;
 }
+/* Alleen de eerste mobiele opbouw. Bewaar de zichtbare voettekst wanneer
+   Nachtzicht of luchtgegevens later binnenkomen. Geen vaste tegelhoogtes. */
+function bewaakVoetBijLaden(){
+  if(typeof MutationObserver!=="function"||typeof matchMedia!=="function"||
+     !matchMedia("(max-width: 700px)").matches)return;
+  const voet=document.querySelector("#app footer");
+  const nacht=document.getElementById("nights"),luchtvak=document.getElementById("aq");
+  if(!voet||!nacht||!luchtvak)return;
+  let vorige=null,bezig=false,rust;
+  const positie=()=>({top:voet.getBoundingClientRect().top,y:window.scrollY,
+    nacht:nacht.offsetHeight,lucht:luchtvak.offsetHeight});
+  const kijker=new MutationObserver(()=>queueMicrotask(()=>{
+    const nu=positie();
+    if(vorige&&!bezig&&!location.hash&&vorige.top>=0&&vorige.top<innerHeight&&
+       (nu.nacht!==vorige.nacht||nu.lucht!==vorige.lucht)){
+      const verschil=nu.top-vorige.top;
+      if(Math.abs(verschil)>=1)window.scrollBy({top:verschil,behavior:"instant"});
+    }
+    vorige=positie();
+    if(nacht.childElementCount&&luchtvak.childElementCount&&S.luchtBeurt!==laadTeller)stop();
+  }));
+  function volg(){
+    if(!vorige||vorige.y!==window.scrollY)vorige=positie();
+    if(bezig)wacht();
+  }
+  function wacht(){
+    bezig=true;
+    clearTimeout(rust);
+    rust=setTimeout(()=>{bezig=false;vorige=positie();},250);
+  }
+  const invoer=["wheel","touchmove","pointerdown","keydown"];
+  function stop(){
+    kijker.disconnect();
+    clearTimeout(rust);clearTimeout(einde);
+    window.removeEventListener("scroll",volg);
+    for(const naam of invoer)window.removeEventListener(naam,wacht);
+  }
+  const einde=setTimeout(stop,12000);
+  for(const naam of invoer)window.addEventListener(naam,wacht,{passive:true});
+  window.addEventListener("scroll",volg,{passive:true});
+  for(const vak of [nacht,luchtvak])kijker.observe(vak,{childList:true});
+}
+
+let voetGestart=false;
 function tekenAlles(){
+  if(!voetGestart){voetGestart=true;bewaakVoetBijLaden();}
   const d=S.d,c=d.current,h=d.hourly;
   S.i0=actueelUurIndex(d);
 
@@ -3103,7 +3151,8 @@ function zonurenTegel(){
 function lucht(){
   const el=document.getElementById("aq");
   if(!S.air||!S.air.current){
-    el.innerHTML='<div class="stat"><div class="ssub">Luchtkwaliteit is voor deze locatie niet beschikbaar.</div></div>';
+    const melding=S.luchtBeurt===laadTeller?"Luchtkwaliteit wordt opgehaald…":"Luchtkwaliteit is voor deze locatie niet beschikbaar.";
+    el.innerHTML='<div class="stat"><div class="ssub">'+melding+'</div></div>';
     el.classList.remove("aq-cols-1","aq-cols-2","aq-cols-3","aq-cols-4");
     el.classList.add("aq-cols-1");
     return;
