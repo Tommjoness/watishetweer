@@ -77,9 +77,13 @@ function toonGekozenUur(rij,zonderAanwijzer){
   const kop=rij.closest("table").tHead,balk=document.getElementById("minibar"),rect=rij.getBoundingClientRect(),ruimte=12;
   const kopHoogte=kop?kop.offsetHeight:0,balkHoogte=balk?balk.offsetHeight+Math.max(0,balk.scrollHeight-balk.clientHeight):0;
   const bedekt=Math.max(kopHoogte,balkHoogte?balk.getBoundingClientRect().top+balkHoogte:0);
-  if(rect.height&&(rect.top<bedekt+ruimte||rect.bottom>window.innerHeight-ruimte)){
+  /* De vaste toestemmingsbalk kan bij een eerste bezoek de onderkant van de rij bedekken. */
+  const toestemming=document.getElementById("analytics-toestemming");
+  const grens=toestemming&&toestemming.getBoundingClientRect();
+  const onder=grens&&grens.height&&grens.bottom>0?Math.min(window.innerHeight,grens.top):window.innerHeight;
+  if(rect.height&&(rect.top<bedekt+ruimte||rect.bottom>onder-ruimte)){
     const marge=rij.style.scrollMarginBlock;
-    rij.style.scrollMarginBlock=(Math.max(kopHoogte,balkHoogte?balk.offsetTop+balkHoogte:0)+ruimte)+"px "+ruimte+"px";
+    rij.style.scrollMarginBlock=(Math.max(kopHoogte,balkHoogte?balk.offsetTop+balkHoogte:0)+ruimte)+"px "+(window.innerHeight-onder+ruimte)+"px";
     rij.scrollIntoView({block:"nearest",inline:"nearest",behavior:"instant"});
     rij.style.scrollMarginBlock=marge;
   }

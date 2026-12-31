@@ -169,6 +169,25 @@ async function uitklappen(browser,root,motor){
       await stap(17,"Enter",null,"verborgen uur");
       await stap(-1,"Space",null,"laatste uur");
       if(h===568){await vergroot(page);await stap(17,"tik",null,"tekst 200%");await stap(8,"Space",10,"tekst 200%, knop bovenin");}
+      if(w===390&&h===664){
+        /* De lokale build toont de toestemmingsbalk niet altijd. Simuleer de vaste onderrand zonder een keuze op te slaan. */
+        const grens=await page.evaluate(()=>{
+          let balk=document.getElementById("analytics-toestemming");
+          if(!balk){
+            balk=document.createElement("div");
+            balk.id="analytics-toestemming";
+            balk.style.cssText="position:fixed;inset:auto 10px 10px;height:125px;z-index:2147483000;background:white";
+            document.body.appendChild(balk);
+          }
+          return balk.getBoundingClientRect().top;
+        });
+        ok(grens>0&&grens<h,"toestemmingsbalk zichtbaar");
+        for(const invoer of ["Enter","Space","tik"]){
+          const {m,L}=await stap(-1,invoer,null,"open toestemmingsbalk");
+          ok(m.bottom<=grens-VRIJ+TOL,L+"hele rij boven de toestemmingsbalk");
+          if(invoer!=="tik")ok(m.ringBottom<grens,L+"focusring boven de toestemmingsbalk");
+        }
+      }
       await eerlijk(page,fouten,`uitklappen ${motor} ${w}x${h} ${taal}`);
     }finally{await context.close();}
   }
