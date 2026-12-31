@@ -137,3 +137,6 @@ console.log("MeteoAlarm-koppeling: regiovormen (CC BY 4.0), plaatsen in de juist
 if (require("child_process").spawnSync(process.execPath, [require("path").join(__dirname, "landfeed-meldingen.test.mjs")], { stdio: "inherit" }).status !== 0) process.exit(1);
 /* Intrekkingen, vervangen berichten en kleur per bron: om dezelfde reden een eigen proces. */
 if (require("child_process").spawnSync(process.execPath, [require("path").join(__dirname, "waarschuwing-berichttypen.test.mjs")], { stdio: "inherit" }).status !== 0) process.exit(1);
+
+/* Geïsoleerde R2-proef met een geheugenopslag, zonder netwerk of credentials. */
+if (require("child_process").spawnSync(process.execPath, [require("path").join(__dirname, "proef-r2/r2.test.cjs")], { stdio: "inherit" }).status !== 0) process.exit(1);
