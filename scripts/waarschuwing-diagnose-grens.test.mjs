@@ -77,7 +77,7 @@ export async function controleerDiagnoseGrens(bestaandeHeaders) {
         'Cloudflare-CDN-Cache-Control':'s-maxage=600, stale-while-revalidate=1800'});
       if (waarde !== null) headers.set(H, waarde);
       const entry = new Response(body, {headers});
-      const map = new Map([['https://example.invalid/api/waarschuwingen?__wiw_cache=v2&lat=52.3702&lon=4.8952&land=NL', entry]]);
+      const map = new Map([['https://example.invalid/api/waarschuwingen?__wiw_cache=v3&lat=52.3702&lon=4.8952&land=NL', entry]]);
       const cache = {async match(req) {return map.get(req.url)?.clone();}, async put() {writes++;}};
       const response = await onRequest({request, env:{}, cache, waitUntil() {achtergrond++;}});
       assert.equal(response.headers.get(H), verwacht, String(waarde));

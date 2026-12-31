@@ -13,7 +13,7 @@
 const assert = require("assert");
 const data = require("../lib/meteoalarm-gebieden-data.cjs");
 const { regioBevat, regioNaam } = require("../lib/meteoalarm-gebieden.cjs");
-const { uitCap, eldersSamenvatting } = require("../lib/waarschuwingen.cjs")._intern;
+const { uitCap, compacteFeed, eldersSamenvatting } = require("../lib/waarschuwingen.cjs")._intern;
 const { alleenPlaatsgebonden } = require("../lib/waarschuwing-scope.cjs");
 const v = require("../taal/vertaalkern.js").maakVertaler(require("../taal/en.js"));
 
@@ -50,6 +50,31 @@ const info = (code, gebied, niveau, soort, taal = "nl-NL") => ({
     { valueName: "awareness_type", value: soort }],
   area: [{ areaDesc: gebied, geocode: [{ valueName: "EMMA_ID", value: code }] }]
 });
+// Vereenvoudigd kustvlak. De ruimere NL812-code omvat ook Middelburg.
+{
+  const stad = [51.499, 3.610], water = [51.6, 3.7];
+  assert.strictEqual(regioBevat("NL812", ...stad), true);
+  const blokken = ["nl-NL", "en-GB"].map(taal => {
+    const i = info("NL812", "Zierikzee", 2, "1; Wind", taal);
+    i.area[0].polygon = ["51.58,3.68 51.62,3.68 51.62,3.72 51.58,3.72 51.58,3.68"];
+    i.parameter.push({ valueName: "use_polygon_over_geocode", value: "True" });
+    return i;
+  });
+  const bron = { warnings: [{ alert: { info: blokken } }] };
+  for (const data of [bron, compacteFeed(bron)]) for (const taal of ["nl", "en"]) {
+    assert.equal(uitCap(data, ...stad, Date.now(), taal).length, 0, "Middelburg buiten kustvlak");
+    assert.equal(uitCap(data, ...water, Date.now(), taal)[0].plaatsSpecifiek, true);
+  }
+  for (const i of blokken) i.parameter.at(-1).value = "False";
+  assert.equal(uitCap(bron, ...stad)[0].plaatsSpecifiek, true);
+  for (const i of blokken) {
+    i.parameter.at(-1).value = "true";
+    i.area[0].polygon = ["ongeldig"];
+  }
+  assert.equal(uitCap(bron, ...stad)[0].plaatsSpecifiek, false);
+  for (const i of blokken) delete i.area[0].polygon;
+  assert.equal(uitCap(bron, ...stad)[0].plaatsSpecifiek, true);
+}
 const feed = { warnings: [
   { alert: { info: [info("NL018", "Drenthe", 2, "1; Wind"), info("NL018", "Drenthe", 2, "1; Wind", "en-GB")] } },
   { alert: { info: [info("NL812", "Zierikzee", 2, "4; Fog")] } },

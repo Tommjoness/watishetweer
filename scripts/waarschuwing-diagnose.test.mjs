@@ -203,7 +203,7 @@ try {
     }
     const cache = new MemoryCache();
     globalThis.caches = { default: cache };
-    const leg = (url, tekst, leeftijdS) => cache.map.set(url + "?__wiw_feed_cache=v3", new Response(tekst, {
+    const leg = (url, tekst, leeftijdS) => cache.map.set(url + "?__wiw_feed_cache=v4", new Response(tekst, {
       headers: { "Content-Type": "application/json", "X-WIW-Feed-Opgeslagen": String(Date.now() - leeftijdS * 1000) } }));
     leg(COMPAT("ES"), '{"warnings":[]}', 60);
     leg(COMPAT("CZ"), '{"warnings":[]}', 600);
