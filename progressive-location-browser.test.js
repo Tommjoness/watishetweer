@@ -54,6 +54,9 @@ window.fetch=function(url){
     if(preview){window.__progressiveFetch.preview++;return Promise.resolve(${antwoord(snel)});}
     window.__progressiveFetch.full++;
     const nummer=window.__progressiveFetch.full;
+    // Plan de controles vóór de antwoordtimer. Bij traag parsen kan de
+    // eerste aanvraag al lopen voordat de browser het einde van de body leest.
+    if(nummer===1)window.__progressiveStart();
     const isSwitch=window.__progressiveMode==='switch'&&nummer>=2;
     const payload=isSwitch?${JSON.stringify(doelVolledig)}:${JSON.stringify(volledig)};
     const vertraging=window.__progressiveMode==='cold-slow'?900:(isSwitch?900:40);
@@ -63,10 +66,8 @@ window.fetch=function(url){
 };
 try{Object.defineProperty(navigator,'geolocation',{value:undefined,configurable:true});}catch(e){}
 </script>`;
-  html=html.replace("</head>",stub+"</head>");
-
   const reporter=`<script>
-(function(){
+window.__progressiveStart=function(){
   const zet=(k,v)=>document.body.setAttribute('data-'+k,String(v));
   const temp=()=>((document.getElementById('t')||{}).textContent||'').trim();
   const dagen=()=>document.querySelectorAll('#days .row.day:not(.kop)').length;
@@ -115,10 +116,14 @@ try{Object.defineProperty(navigator,'geolocation',{value:undefined,configurable:
       zet('switch-initial',initOk?'ok':'fout');
       window.__initialPlace=plaats();window.__initialDays=dagen();
       if(typeof load!=='function')throw new Error('load ontbreekt');
+      // Onder belasting kan de starttimer te laat afgaan. Meet beide fasen
+      // vanaf de werkelijke wissel, met dezelfde intervallen als voorheen.
+      setTimeout(controleerLaden,560-220);
+      setTimeout(controleerResultaat,1450-220);
       load(40.7128,-74.0060,'New York',false,true,'US');
     }catch(e){zet('switch-initial','exception');zet('switch-initial-exception',e&&e.message||e);}
   },220);
-  setTimeout(()=>{
+  function controleerLaden(){
     try{
       const app=document.getElementById('app'),s=status(),q=document.getElementById('q'),state=document.getElementById('state');
       const details=document.querySelector('.dashrow-chart');
@@ -134,8 +139,8 @@ try{Object.defineProperty(navigator,'geolocation',{value:undefined,configurable:
       zet('switch-pending-temp',temp());zet('switch-pending-place',plaats());zet('switch-status',statusTekst());
       zet('switch-preview-count',window.__progressiveFetch.preview);zet('switch-full-count',window.__progressiveFetch.full);
     }catch(e){zet('switch-pending','exception');zet('switch-pending-exception',e&&e.message||e);}
-  },560);
-  setTimeout(()=>{
+  }
+  function controleerResultaat(){
     try{
       const app=document.getElementById('app'),s=status(),q=document.getElementById('q'),stijl=app&&getComputedStyle(app);
       const ok=!!(app&&stijl&&s&&q)&&stijl.display!=='none'&&stijl.visibility==='visible'
@@ -145,10 +150,10 @@ try{Object.defineProperty(navigator,'geolocation',{value:undefined,configurable:
         &&window.__progressiveFetch.preview===0&&window.__progressiveFetch.full===2&&dagen()>=7;
       zet('switch-full',ok?'ok':'fout');zet('switch-full-temp',temp());zet('switch-full-place',plaats());zet('switch-full-days',dagen());
     }catch(e){zet('switch-full','exception');zet('switch-full-exception',e&&e.message||e);}
-  },1450);
-})();
+  }
+};
 </script>`;
-  return html.replace("</body>",reporter+"</body>");
+  return html.replace("</head>",stub+reporter+"</head>");
 }
 
 function draai(mode,budget){
